@@ -444,6 +444,87 @@ describe('guardar a faixa no aparelho', () => {
     expect(await store.check('mus-2')).toBe('ok')
   })
 
+  it('URL em voo iniciada durante o abrir do apagar não é apagada', async () => {
+    // O `remove` confere o voo antes de abrir o balde; um `keep` da mesma URL
+    // que começa nesse vão tem que segurar o apagar depois do abrir também.
+    const shared: AudioTrack = { group: 'Referência', name: 'Cantado', url: 'https://cdn/x-f01.m4a?h=1' }
+    let releaseOpen!: () => void
+    const openGate = new Promise<void>((r) => (releaseOpen = r))
+    let releaseAfter!: () => void
+    const afterGate = new Promise<void>((r) => (releaseAfter = r))
+    let blockAfter = false
+    let afterEntered = false
+    const hooks: CacheHooks = {
+      gateOpen: () => null,
+      afterPut: async (url) => {
+        if (blockAfter && url === shared.url) {
+          afterEntered = true
+          await afterGate
+        }
+      },
+    }
+    const { store, buckets, openCalls } = depsOf({
+      fetchMock: fetchOf(new Uint8Array(10).fill(7)),
+      hooks,
+    })
+    expect((await store.keep('mus-1', shared)).ok).toBe(true)
+    const baseline = openCalls.length
+    hooks.gateOpen = (n) => (n === baseline + 1 ? openGate : null)
+    blockAfter = true
+    const pendingRemove = store.remove('mus-1')
+    await vi.waitFor(() => expect(openCalls.length).toBe(baseline + 1))
+    const pendingKeep = store.keep('mus-2', { ...shared })
+    await vi.waitFor(() => expect(afterEntered).toBe(true))
+    releaseOpen()
+    await pendingRemove
+    releaseAfter()
+    const done = await pendingKeep
+    expect(done.ok).toBe(true)
+    expect(store.record('mus-2')?.url).toBe(shared.url)
+    expect(await pinnedBody(buckets, shared.url)).not.toBeNull()
+    expect(await store.check('mus-2')).toBe('ok')
+  })
+
+  it('tirar não desconta o voo de outra loja', async () => {
+    // O desconto do voo próprio vale só para o job desta loja: um `keep` de
+    // outra loja com a mesma URL não anula o voo de outra música aqui.
+    const shared: AudioTrack = { group: 'Referência', name: 'Cantado', url: 'https://cdn/x-f02.m4a?h=1' }
+    let releaseAfter!: () => void
+    const afterGate = new Promise<void>((r) => (releaseAfter = r))
+    let blockAfter = false
+    let afterEntered = false
+    const hooks: CacheHooks = {
+      afterPut: async (url) => {
+        if (blockAfter && url === shared.url) {
+          afterEntered = true
+          await afterGate
+        }
+      },
+    }
+    const { store, buckets, storage } = depsOf({
+      fetchMock: fetchOf(new Uint8Array(10).fill(7)),
+      hooks,
+    })
+    expect((await store.keep('mus-1', shared)).ok).toBe(true)
+    blockAfter = true
+    const pendingKeep = store.keep('mus-2', { ...shared })
+    await vi.waitFor(() => expect(afterEntered).toBe(true))
+    const gated = gatedFetch(100, { 'Content-Length': '100' })
+    const other = storeWith({ storage, fetchMock: gated.fetchMock })
+    const pendingOther = other.keep('mus-1', { ...shared })
+    await vi.waitFor(() => expect(gated.fetchMock).toHaveBeenCalled())
+    await store.remove('mus-1')
+    expect(await pinnedBody(buckets, shared.url)).not.toBeNull()
+    other.cancel('mus-1')
+    gated.release()
+    await expect(pendingOther).resolves.toEqual({ ok: false, reason: 'aborted' })
+    releaseAfter()
+    const done = await pendingKeep
+    expect(done.ok).toBe(true)
+    expect(await pinnedBody(buckets, shared.url)).not.toBeNull()
+    expect(await store.check('mus-2')).toBe('ok')
+  })
+
   it('resposta 200 vazia mantém A guardada', async () => {
     const { store, storage } = depsOf({ fetchMock: fetchOf(new Uint8Array(10).fill(1)) })
     expect((await store.keep('mus-1', TRACK_A)).ok).toBe(true)
