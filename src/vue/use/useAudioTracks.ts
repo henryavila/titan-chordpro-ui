@@ -149,6 +149,12 @@ export function useAudioTracks(opts: UseAudioTracksOpts) {
   function isPlayable(t: AudioTrack): boolean {
     const kept = pinnedUrl.value
     if (kept != null && t.url === kept) return true
+    // A replaced file still covers its track offline through the old kept
+    // file: the record shares the group and name but not the URL. Count it
+    // as playable so the offline pick keeps the musician's track instead of
+    // switching to another cached one, and so tapping its row switches back.
+    const pinned = pinnedChoice.value
+    if (pinned && t.group === pinned.group && t.name === pinned.name) return true
     if (cachedUrls.value.has(t.url)) return true
     // Offline, while the probe of the list on screen pends, an unknown track
     // counts as playable so the selection never crosses a null. A neighbour

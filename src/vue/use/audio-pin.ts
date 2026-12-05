@@ -14,7 +14,9 @@ export type AudioPinKeepOk = {
   record: AudioPinRecord
   replaced: AudioPinRecord | null
 }
-export type AudioPinKeepFail = { ok: false; reason: 'aborted' | 'fail' | 'space' }
+export type AudioPinKeepFail =
+  | { ok: false; reason: 'aborted' | 'fail' }
+  | { ok: false; reason: 'space'; total?: number | null }
 export type AudioPinKeepResult = AudioPinKeepOk | AudioPinKeepFail
 export type AudioPinCheck = 'none' | 'ok' | 'missing'
 export type AudioPinProgress = (fraction: number | null) => void
@@ -36,7 +38,7 @@ export type AudioPinStore = {
   match(url: string): Promise<Blob | null>
   keep(songId: string, track: AudioTrack, opts?: AudioPinKeepOpts): Promise<AudioPinKeepResult>
   cancel(songId: string): void
-  remove(songId: string): Promise<void>
+  remove(songId: string, expectedUrl?: string): Promise<void>
   check(songId: string): Promise<AudioPinCheck>
   choice(): { group: string; name: string } | null
   setChoice(c: { group: string; name: string }): void
@@ -195,7 +197,7 @@ export function createAudioPinStore(deps: AudioPinDeps = {}): AudioPinStore {
     url: string,
     signal: AbortSignal,
     onProgress?: AudioPinProgress,
-  ): Promise<{ bytes: Uint8Array; type: string }> {
+  ): Promise<{ bytes: Uint8Array; type: string; total: number | null }> {
     const fetchFn = fetchApi(deps)
     if (!fetchFn) throw new Error('fetch unavailable')
     const res = await fetchFn(url, { mode: 'cors', credentials: 'omit', signal })
@@ -207,7 +209,7 @@ export function createAudioPinStore(deps: AudioPinDeps = {}): AudioPinStore {
       const buf = new Uint8Array(await res.arrayBuffer())
       if (!buf.length) throw pinFail('empty body')
       onProgress?.(total ? Math.min(1, buf.length / total) : null)
-      return { bytes: buf, type }
+      return { bytes: buf, type, total }
     }
     const reader = res.body.getReader()
     const chunks: Uint8Array[] = []
@@ -237,7 +239,7 @@ export function createAudioPinStore(deps: AudioPinDeps = {}): AudioPinStore {
       bytes.set(c, at)
       at += c.length
     }
-    return { bytes, type }
+    return { bytes, type, total }
   }
 
   return {
@@ -302,7 +304,7 @@ export function createAudioPinStore(deps: AudioPinDeps = {}): AudioPinStore {
       let storedUrl: string | null = null
       try {
         if (controller.signal.aborted) return { ok: false, reason: 'aborted' }
-        let data: { bytes: Uint8Array; type: string }
+        let data: { bytes: Uint8Array; type: string; total: number | null }
         try {
           data = await download(track.url, controller.signal, opts.onProgress)
         } catch (err) {
@@ -329,7 +331,7 @@ export function createAudioPinStore(deps: AudioPinDeps = {}): AudioPinStore {
           if (!current()) {
             return { ok: false, reason: 'aborted' }
           }
-          if (isQuotaError(err)) return { ok: false, reason: 'space' }
+          if (isQuotaError(err)) return { ok: false, reason: 'space', total: data.total ?? null }
           return { ok: false, reason: 'fail' }
         }
         storedUrl = track.url
@@ -379,12 +381,22 @@ export function createAudioPinStore(deps: AudioPinDeps = {}): AudioPinStore {
       }
     },
 
-    async remove(songId: string): Promise<void> {
+    async remove(songId: string, expectedUrl?: string): Promise<void> {
       if (!songId) return
+      const rec = readRecord(songId)
       const running = jobs.get(songId)
+      // Tirar a guardada não cancela o baixar novo: só aborta quando o voo é
+      // da própria faixa removida (mesma URL) ou quando não há registro.
       // Só desconta o voo próprio: um job de outra loja não está no inflight desta.
       const ownUrl = running && ownJobs.has(running) ? running.url : undefined
-      if (running) {
+      // A troca escreveu o registro novo (B) antes de resolver, e o músico
+      // tirou a guardada velha (A): tirar A remove só A, nunca B. Sem o
+      // esperado não dá para saber: mantém o comportamento para os chamados antigos.
+      if (expectedUrl && rec && rec.url !== expectedUrl) {
+        await deleteUrlIfUnused(expectedUrl, ownUrl)
+        return
+      }
+      if (running && (!rec || running.url === rec.url)) {
         jobs.delete(songId)
         try {
           running.controller.abort()
@@ -392,7 +404,6 @@ export function createAudioPinStore(deps: AudioPinDeps = {}): AudioPinStore {
           /* never throws */
         }
       }
-      const rec = readRecord(songId)
       withStorage((storage) => {
         storage.removeItem(audioPinStorageKey(songId))
       }, undefined)

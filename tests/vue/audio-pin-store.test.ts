@@ -378,7 +378,7 @@ describe('guardar a faixa no aparelho', () => {
     expect(await store.check('mus-1')).toBe('ok')
   })
 
-  it('tirar no meio do put pendente não deixa arquivo nem registro', async () => {
+  it('tirar no meio do put pendente mantém o baixar novo até virar guardada', async () => {
     let releasePut!: () => void
     const putGate = new Promise<void>((r) => (releasePut = r))
     let blockPut = false
@@ -393,16 +393,21 @@ describe('guardar a faixa no aparelho', () => {
     blockPut = true
     const pending = store.keep('mus-1', TRACK_B)
     await vi.waitFor(() => expect(putCalls).toContain(TRACK_B.url))
+    // Tira a guardada (A) enquanto B grava: B continua e vira a guardada.
     await store.remove('mus-1')
     releasePut()
-    await expect(pending).resolves.toEqual({ ok: false, reason: 'aborted' })
-    expect(store.record('mus-1')).toBeNull()
+    const done = await pending
+    expect(done.ok).toBe(true)
+    if (!done.ok) return
+    expect(done.record.url).toBe(TRACK_B.url)
+    expect(done.replaced).toBeNull()
+    expect(store.record('mus-1')?.url).toBe(TRACK_B.url)
     expect(await pinnedBody(buckets, TRACK_A.url)).toBeNull()
-    expect(await pinnedBody(buckets, TRACK_B.url)).toBeNull()
-    expect(await store.check('mus-1')).toBe('none')
+    expect(await pinnedBody(buckets, TRACK_B.url)).not.toBeNull()
+    expect(await store.check('mus-1')).toBe('ok')
   })
 
-  it('tirar no meio do baixar cancela e não deixa arquivo nem registro', async () => {
+  it('tirar no meio do baixar mantém o novo até virar guardada', async () => {
     const { store, buckets, storage } = depsOf({
       fetchMock: fetchOf(new Uint8Array(10).fill(1)),
     })
@@ -411,13 +416,18 @@ describe('guardar a faixa no aparelho', () => {
     const storeB = storeWith({ storage, fetchMock: gated.fetchMock })
     const pending = storeB.keep('mus-1', TRACK_B)
     await vi.waitFor(() => expect(gated.fetchMock).toHaveBeenCalled())
+    // Tira a guardada (A) enquanto B baixa: B continua e vira a guardada.
     await storeB.remove('mus-1')
     gated.release()
-    await expect(pending).resolves.toEqual({ ok: false, reason: 'aborted' })
-    expect(store.record('mus-1')).toBeNull()
+    const done = await pending
+    expect(done.ok).toBe(true)
+    if (!done.ok) return
+    expect(done.record.url).toBe(TRACK_B.url)
+    expect(done.replaced).toBeNull()
+    expect(store.record('mus-1')?.url).toBe(TRACK_B.url)
     expect(await pinnedBody(buckets, TRACK_A.url)).toBeNull()
-    expect(await pinnedBody(buckets, TRACK_B.url)).toBeNull()
-    expect(await store.check('mus-1')).toBe('none')
+    expect(await pinnedBody(buckets, TRACK_B.url)).not.toBeNull()
+    expect(await store.check('mus-1')).toBe('ok')
   })
 
   it('duas músicas na mesma URL: A solta X enquanto B grava X e o arquivo fica', async () => {
@@ -669,7 +679,7 @@ describe('guardar a faixa no aparelho', () => {
       fetchMock: fetchOf(new Uint8Array(10).fill(2), { 'Content-Length': '10' }),
     })
     const res = await limited.keep('mus-1', TRACK_B)
-    expect(res).toEqual({ ok: false, reason: 'space' })
+    expect(res).toEqual({ ok: false, reason: 'space', total: 10 })
     expect(store.record('mus-1')?.url).toBe(TRACK_A.url)
     expect(await store.match(TRACK_A.url)).not.toBeNull()
     expect(await store.check('mus-1')).toBe('ok')
@@ -779,5 +789,96 @@ describe('guardar a faixa no aparelho', () => {
     expect((await store.keep('mus-1', TRACK_A)).ok).toBe(true)
     expect((await store.keep('mus-2', TRACK_B)).ok).toBe(true)
     expect(persist).toHaveBeenCalledTimes(1)
+  })
+
+  it('F07: sem espaço carrega o tamanho que o baixar leu (sem HEAD)', async () => {
+    const failUrls = new Set<string>()
+    const { store, storage } = depsOf({
+      fetchMock: fetchOf(new Uint8Array(10).fill(1), { 'Content-Length': '10' }),
+      hooks: { failPut: (url) => (failUrls.has(url) ? quotaError() : null) },
+    })
+    expect((await store.keep('mus-1', TRACK_A)).ok).toBe(true)
+    failUrls.add(TRACK_B.url)
+    const limited = storeWith({
+      storage,
+      fetchMock: fetchOf(new Uint8Array(10).fill(2), { 'Content-Length': '10' }),
+    })
+    const res = await limited.keep('mus-1', TRACK_B)
+    expect(res).toEqual({ ok: false, reason: 'space', total: 10 })
+  })
+
+  it('F07: sem espaço sem tamanho conhecido volta sem número', async () => {
+    const failUrls = new Set<string>()
+    const { store, storage } = depsOf({
+      fetchMock: fetchOf(new Uint8Array(10).fill(1)),
+      hooks: { failPut: (url) => (failUrls.has(url) ? quotaError() : null) },
+    })
+    expect((await store.keep('mus-1', TRACK_A)).ok).toBe(true)
+    failUrls.add(TRACK_B.url)
+    const limited = storeWith({ storage, fetchMock: fetchOf(new Uint8Array(10).fill(2)) })
+    const res = await limited.keep('mus-1', TRACK_B)
+    expect(res).toEqual({ ok: false, reason: 'space', total: null })
+  })
+
+  it('F08: tirar a guardada no meio da troca não cancela o baixar novo', async () => {
+    const { store, buckets, storage } = depsOf({
+      fetchMock: fetchOf(new Uint8Array(10).fill(1)),
+    })
+    expect((await store.keep('mus-1', TRACK_A)).ok).toBe(true)
+    const total = 100
+    const { fetchMock, release } = gatedFetch(total, { 'Content-Length': String(total) })
+    const storeB = storeWith({ storage, fetchMock })
+    const pending = storeB.keep('mus-1', TRACK_B)
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    // Tira a guardada (A) enquanto B baixa: B continua.
+    await store.remove('mus-1')
+    release()
+    const done = await pending
+    expect(done.ok).toBe(true)
+    if (!done.ok) return
+    expect(done.record.url).toBe(TRACK_B.url)
+    expect(store.record('mus-1')?.url).toBe(TRACK_B.url)
+    expect(await pinnedBody(buckets, TRACK_B.url)).not.toBeNull()
+  })
+
+  it('F02: tirar A depois que B gravou o registro mantém B', async () => {
+    let releasePut!: () => void
+    const putGate = new Promise<void>((r) => (releasePut = r))
+    let blockPut = false
+    const hooks: CacheHooks = {
+      gatePut: (url) => (blockPut && url === TRACK_B.url ? putGate : null),
+    }
+    const { store, buckets, storage, putCalls } = depsOf({
+      fetchMock: fetchOf(new Uint8Array(10).fill(1)),
+      hooks,
+    })
+    expect((await store.keep('mus-1', TRACK_A)).ok).toBe(true)
+    blockPut = true
+    const pending = store.keep('mus-1', TRACK_B)
+    await vi.waitFor(() => expect(putCalls).toContain(TRACK_B.url))
+    // B ainda está no `put`, mas o registro novo já foi escrito por outra
+    // via (o vão entre escrever e resolver): tirar A (esperado) não pode
+    // apagar B nem abortar o voo.
+    storage.setItem(
+      audioPinStorageKey('mus-1'),
+      JSON.stringify({
+        key: audioTrackKey({ group: TRACK_B.group, name: TRACK_B.name }),
+        group: TRACK_B.group,
+        name: TRACK_B.name,
+        url: TRACK_B.url,
+        bytes: 10,
+        at: Date.now(),
+      }),
+    )
+    await store.remove('mus-1', TRACK_A.url)
+    expect(store.record('mus-1')?.url).toBe(TRACK_B.url)
+    releasePut()
+    const done = await pending
+    expect(done.ok).toBe(true)
+    if (!done.ok) return
+    expect(done.record.url).toBe(TRACK_B.url)
+    expect(store.record('mus-1')?.url).toBe(TRACK_B.url)
+    expect(await pinnedBody(buckets, TRACK_B.url)).not.toBeNull()
+    expect(await store.check('mus-1')).toBe('ok')
   })
 })

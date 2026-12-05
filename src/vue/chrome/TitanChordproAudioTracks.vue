@@ -27,6 +27,8 @@ const props = withDefaults(
     pinFoot?: AudioPinFoot
     /** Known download size for the no-space warning, null without Content-Length. */
     pinSpaceBytes?: number | null
+    /** A background re-keep out of space keeps the current track: no tap hint. */
+    pinSpaceRetains?: boolean
   }>(),
   {
     failed: () => new Set<string>(),
@@ -37,6 +39,7 @@ const props = withDefaults(
     pinProgress: () => null,
     pinFoot: 'rule' as AudioPinFoot,
     pinSpaceBytes: null,
+    pinSpaceRetains: false,
   },
 )
 
@@ -183,7 +186,9 @@ function spaceSize(): string | null {
         <TitanChordproIcon name="alertTri" :size="16" />
         <span>
           <b>Sem espaço no aparelho</b>
-          <span v-if="spaceSize()">Esta faixa pede {{ spaceSize() }}. Libere espaço e toque de novo no ícone.</span>
+          <span v-if="pinSpaceRetains && spaceSize()">Esta faixa pede {{ spaceSize() }}. A atual continua no aparelho. Libere espaço.</span>
+          <span v-else-if="pinSpaceRetains">A atual continua no aparelho. Libere espaço.</span>
+          <span v-else-if="spaceSize()">Esta faixa pede {{ spaceSize() }}. Libere espaço e toque de novo no ícone.</span>
           <span v-else>Libere espaço e toque de novo no ícone.</span>
         </span>
       </div>
