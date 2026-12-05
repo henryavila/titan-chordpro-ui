@@ -36,14 +36,16 @@ export default defineConfig({
       fileName: () => 'vue/index.js',
     },
     cssCodeSplit: false,
-    rollupOptions: {
+    rolldownOptions: {
       // VexFlow is an optional peer: a host that never shows a `{x_titan_start_of_score}` block
       // should not ship an engraver. The score layer imports it lazily and
       // falls back to the source text when it is not installed.
       external: ['@coderline/alphatab', 'vue', 'jspdf', 'vexflow', '@henryavila/titan-chordpro-ui', '@henryavila/titan-chordpro-ui/pdf', '@henryavila/titan-chordpro-ui/slides', '@henryavila/titan-chordpro-ui/bundle'],
       output: {
         globals: { vue: 'Vue' },
-        inlineDynamicImports: true,
+        // One published file: runtime `import()` of VexFlow is inlined instead of
+        // becoming a sibling chunk. (`inlineDynamicImports` is the deprecated alias.)
+        codeSplitting: false,
         entryFileNames: 'vue/index.js',
         assetFileNames: (info) =>
           info.names?.some((n) => n.endsWith('.css')) ? 'vue/style.css' : 'vue/[name][extname]',

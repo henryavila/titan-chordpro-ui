@@ -56,7 +56,7 @@ export default defineConfig({
   build: {
     outDir: pages ? '../dist-demo' : 'dist',
     emptyOutDir: true,
-    rollupOptions: {
+    rolldownOptions: {
       input: {
         index: `${root}demo/index.html`,
         standalone: `${root}demo/standalone.html`,
