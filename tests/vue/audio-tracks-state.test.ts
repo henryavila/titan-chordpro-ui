@@ -401,6 +401,105 @@ describe('useAudioTracks', () => {
     expect(api.track.value).toMatchObject({ url: 'https://cdn.sda/outro-piano.m4a' })
   })
 
+  it('offline song change to a cached next track never shows null while probing', async () => {
+    const storage = memoryStorage()
+    storage.setItem(
+      AUDIO_TRACK_CHOICE_KEY,
+      JSON.stringify({ group: 'Com guia', name: 'Piano' }),
+    )
+    const { buckets, pin } = pinOn(storage)
+    const { api, source, songId, online } = hookOf({
+      source: SONG_PIANO,
+      songId: 's1',
+      online: true,
+      pin,
+    })
+    await flushPromises()
+    expect(api.track.value).toMatchObject({ url: PIANO_GUIA })
+
+    // The next song's file is in the automatic bucket, but nobody probed it yet.
+    putIn(buckets, 'titan-chordpro-audio-ref-v1', 'https://cdn.sda/outro-piano.m4a')
+    online.value = false
+    await flushPromises()
+
+    source.value = SONG_OTHER_PIANO
+    songId.value = 's2'
+    // The probe of the new list is still in flight: the unknown track counts
+    // as playable, so the selection never passes through null.
+    expect(api.track.value).not.toBeNull()
+    expect(api.track.value).toMatchObject({ name: 'Piano' })
+    await flushPromises()
+    expect(api.track.value).toMatchObject({ url: 'https://cdn.sda/outro-piano.m4a' })
+  })
+
+  it('offline song change with nothing playable turns null only after the probe', async () => {
+    const storage = memoryStorage()
+    storage.setItem(
+      AUDIO_TRACK_CHOICE_KEY,
+      JSON.stringify({ group: 'Com guia', name: 'Piano' }),
+    )
+    const { buckets, pin } = pinOn(storage)
+    putIn(buckets, 'titan-chordpro-audio-ref-v1', PIANO_GUIA)
+    const { api, source, songId, online } = hookOf({
+      source: SONG_PIANO,
+      songId: 's1',
+      online: true,
+      pin,
+    })
+    await flushPromises()
+    online.value = false
+    await flushPromises()
+    expect(api.track.value).toMatchObject({ url: PIANO_GUIA })
+
+    const NOWHERE = choOf([
+      ['Referência', 'Cantado', 'https://cdn.sda/nowhere-cantado.m4a'],
+      ['Com guia', 'Piano', 'https://cdn.sda/nowhere-piano.m4a'],
+    ])
+    source.value = NOWHERE
+    songId.value = 's2'
+    // Still probing the new list: unknown counts as playable, so no null yet.
+    expect(api.track.value).not.toBeNull()
+    await flushPromises()
+    expect(api.track.value).toBeNull()
+    expect(api.labelText.value).toBe('')
+  })
+
+  it('offline song change prefers a known cached track over a known absent chosen one', async () => {
+    const storage = memoryStorage()
+    storage.setItem(
+      AUDIO_TRACK_CHOICE_KEY,
+      JSON.stringify({ group: 'Com guia', name: 'Piano' }),
+    )
+    const { buckets, pin } = pinOn(storage)
+    const { api, source, songId, online } = hookOf({
+      source: SONG_PIANO,
+      songId: 's1',
+      online: true,
+      pin,
+    })
+    await flushPromises()
+    expect(api.track.value).toMatchObject({ url: PIANO_GUIA })
+
+    // Only the fallback of the next song is in the automatic bucket.
+    putIn(buckets, 'titan-chordpro-audio-ref-v1', 'https://cdn.sda/outro-cantado.m4a')
+    online.value = false
+    await flushPromises()
+    // Prefetch confirmed the neighbour list: the chosen Piano is known
+    // absent, the Cantado is known cached.
+    await api.probeUrls([
+      'https://cdn.sda/outro-cantado.m4a',
+      'https://cdn.sda/outro-piano.m4a',
+    ])
+
+    source.value = SONG_OTHER_PIANO
+    songId.value = 's2'
+    // The second probe is still in flight, but the choice is already known:
+    // the cached Cantado wins immediately over the absent chosen Piano.
+    expect(api.track.value).toMatchObject({ url: 'https://cdn.sda/outro-cantado.m4a' })
+    await flushPromises()
+    expect(api.track.value).toMatchObject({ url: 'https://cdn.sda/outro-cantado.m4a' })
+  })
+
   it('shows the group only when another group repeats the name', async () => {
     const two = choOf([
       ['Com guia', 'Piano', PIANO_GUIA],
