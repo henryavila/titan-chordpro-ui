@@ -312,6 +312,28 @@ describe('useAudioTracks', () => {
     expect(pin.record('s1')).toBeNull()
   })
 
+  it('a track kept in the session still plays after going offline', async () => {
+    const storage = memoryStorage()
+    const { buckets, pin } = pinOn(storage)
+    const { api, online } = hookOf({ source: SONG_PIANO, songId: 's1', online: true, pin })
+    await flushPromises()
+    expect(api.track.value).toMatchObject({ name: 'Cantado' })
+
+    // The empty offline selection reads (and caches) the absent record.
+    online.value = false
+    await flushPromises()
+    expect(api.track.value).toBeNull()
+    online.value = true
+    await flushPromises()
+
+    // The keep lands in this session, after that first read of the record.
+    pinFor(storage, 's1', 'Referência', 'Playback', PLAYBACK)
+    putIn(buckets, 'titan-chordpro-audio-pinned-v1', PLAYBACK)
+    online.value = false
+    await flushPromises()
+    expect(api.track.value).toMatchObject({ name: 'Playback', url: PLAYBACK })
+  })
+
   it('offline opens nothing when no track can play', async () => {
     const { api, online } = hookOf({
       source: SONG_PIANO,
@@ -440,8 +462,7 @@ describe('useAudioTracks', () => {
     expect(api.track.value).toMatchObject({ url: 'https://cdn.sda/outro-piano.m4a' })
   })
 
-  it('offline song change with nothing playable turns null only after the probe', async () => {
-    const storage = memoryStorage()
+  it('offline song change with nothing playable turns null only after the probe', async () => {    const storage = memoryStorage()
     storage.setItem(
       AUDIO_TRACK_CHOICE_KEY,
       JSON.stringify({ group: 'Com guia', name: 'Piano' }),
@@ -901,6 +922,173 @@ describe('useAudioPinView', () => {
     expect(await api.matchFallback(NEW_URL)).not.toBeNull()
   })
 
+  it('a file evicted while offline re-keeps when the network returns', async () => {
+    const fake = makeFakePin()
+    fake.records.set('s1', {
+      key: audioTrackKey(PIANO),
+      group: PIANO.group,
+      name: PIANO.name,
+      url: PIANO.url,
+      bytes: 8,
+      at: Date.now(),
+    })
+    fake.setCheck(async () => 'missing')
+    fake.holdKeeps()
+    const { api, online } = pinViewOf({ fake, online: false })
+    await flushPromises()
+    await flushPromises()
+    expect(fake.keptCalls.length).toBe(0)
+    expect(api.statusOf(PIANO)).toBe('none')
+
+    online.value = true
+    await flushPromises()
+    await flushPromises()
+    expect(fake.keptCalls.some((c) => c.track.url === PIANO_GUIA)).toBe(true)
+    expect(api.statusOf(PIANO)).toBe('busy')
+    fake.pending[0]!.resolve({
+      ok: true,
+      record: {
+        key: audioTrackKey(PIANO),
+        group: PIANO.group,
+        name: PIANO.name,
+        url: PIANO.url,
+        bytes: 8,
+        at: Date.now(),
+      },
+      replaced: null,
+    })
+    await flushPromises()
+    expect(api.statusOf(PIANO)).toBe('saved')
+  })
+
+  it('a stale file opened offline re-keeps the new URL when the network returns', async () => {
+    const OLD_URL = 'https://cdn.sda/piano-guia.m4a?h=velho'
+    const NEW_URL = 'https://cdn.sda/piano-guia.m4a?h=novo'
+    const oldTrack = { group: 'Com guia', name: 'Piano', url: OLD_URL }
+    const newTrack = { group: 'Com guia', name: 'Piano', url: NEW_URL }
+    const fake = makeFakePin()
+    fake.records.set('s1', {
+      key: audioTrackKey(oldTrack),
+      group: oldTrack.group,
+      name: oldTrack.name,
+      url: OLD_URL,
+      bytes: 8,
+      at: Date.now(),
+    })
+    fake.blobs.set(OLD_URL, new Blob([new Uint8Array(6)]))
+    fake.setCheck(async () => 'ok')
+    fake.holdKeeps()
+    const { api, online } = pinViewOf({ fake, tracks: [CANTADO_TRACK, newTrack], track: newTrack, online: false })
+    await flushPromises()
+    await flushPromises()
+    expect(fake.keptCalls.length).toBe(0)
+    expect(api.statusOf(newTrack)).toBe('saved')
+
+    online.value = true
+    await flushPromises()
+    await flushPromises()
+    expect(fake.keptCalls.some((c) => c.track.url === NEW_URL)).toBe(true)
+    expect(api.statusOf(newTrack)).toBe('busy')
+  })
+
+  it('online the player streams the new URL instead of the old kept file', async () => {
+    const OLD_URL = 'https://cdn.sda/piano-guia.m4a?h=velho'
+    const NEW_URL = 'https://cdn.sda/piano-guia.m4a?h=novo'
+    const newTrack = { group: 'Com guia', name: 'Piano', url: NEW_URL }
+    const fake = makeFakePin()
+    fake.records.set('s1', {
+      key: audioTrackKey(newTrack),
+      group: newTrack.group,
+      name: newTrack.name,
+      url: OLD_URL,
+      bytes: 8,
+      at: Date.now(),
+    })
+    fake.blobs.set(OLD_URL, new Blob([new Uint8Array(6)]))
+    fake.setCheck(async () => 'ok')
+    fake.holdKeeps()
+    const { api } = pinViewOf({ fake, tracks: [CANTADO_TRACK, newTrack], track: newTrack, online: true })
+    await flushPromises()
+    await flushPromises()
+    expect(fake.keptCalls.some((c) => c.track.url === NEW_URL)).toBe(true)
+    expect(await api.matchFallback(NEW_URL)).toBeNull()
+  })
+
+  it('an evicted file is not shown as kept when its track left the list', async () => {
+    const fake = makeFakePin()
+    fake.records.set('s1', {
+      key: audioTrackKey(PIANO),
+      group: PIANO.group,
+      name: PIANO.name,
+      url: PIANO.url,
+      bytes: 8,
+      at: Date.now(),
+    })
+    fake.setCheck(async () => 'missing')
+    const { api } = pinViewOf({ fake, tracks: [CANTADO_TRACK], track: CANTADO_TRACK })
+    await flushPromises()
+    await flushPromises()
+    expect(fake.keptCalls.length).toBe(0)
+    expect(api.keptLabel.value).toBeNull()
+    expect(api.statusOf(PIANO)).toBe('none')
+  })
+
+  it('an evicted stale file is not shown as kept while it re-keeps', async () => {
+    const OLD_URL = 'https://cdn.sda/piano-guia.m4a?h=velho'
+    const NEW_URL = 'https://cdn.sda/piano-guia.m4a?h=novo'
+    const oldTrack = { group: 'Com guia', name: 'Piano', url: OLD_URL }
+    const newTrack = { group: 'Com guia', name: 'Piano', url: NEW_URL }
+    const fake = makeFakePin()
+    fake.records.set('s1', {
+      key: audioTrackKey(oldTrack),
+      group: oldTrack.group,
+      name: oldTrack.name,
+      url: OLD_URL,
+      bytes: 8,
+      at: Date.now(),
+    })
+    fake.setCheck(async () => 'missing')
+    fake.holdKeeps()
+    const { api } = pinViewOf({ fake, tracks: [CANTADO_TRACK, newTrack], track: newTrack })
+    await flushPromises()
+    await flushPromises()
+    expect(fake.keptCalls.some((c) => c.track.url === NEW_URL)).toBe(true)
+    expect(api.statusOf(newTrack)).toBe('busy')
+    expect(api.keptLabel.value).toBeNull()
+  })
+
+  it('the no-space warning ignores error responses without a size', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('erro', { status: 500, headers: { 'Content-Length': '999' } })),
+    )
+    const { api, fake } = pinViewOf({})
+    await flushPromises()
+    fake.holdKeeps()
+    const done = api.tap(PIANO)
+    fake.pending[0]!.resolve({ ok: false, reason: 'space' })
+    await done
+    await flushPromises()
+    expect(api.statusOf(PIANO)).toBe('space')
+    expect(api.spaceBytes.value).toBeNull()
+  })
+
+  it('the no-space warning shows the size the server reports', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('cheio', { status: 200, headers: { 'Content-Length': '7000000' } })),
+    )
+    const { api, fake } = pinViewOf({})
+    await flushPromises()
+    fake.holdKeeps()
+    const done = api.tap(PIANO)
+    fake.pending[0]!.resolve({ ok: false, reason: 'space' })
+    await done
+    await flushPromises()
+    expect(api.statusOf(PIANO)).toBe('space')
+    expect(api.spaceBytes.value).toBe(7000000)
+  })
+
   it('a running keep belongs to its song and shows again on return', async () => {
     const { api, fake, songId } = pinViewOf({})
     await flushPromises()
@@ -929,6 +1117,47 @@ describe('useAudioPinView', () => {
     })
     await done
     expect(api.statusOf(PIANO)).toBe('saved')
+  })
+
+  it('a song change never keeps the previous song tracks under the new song', async () => {
+    const OLD_URL = 'https://cdn.sda/piano-guia.m4a?h=velho'
+    const NEW_URL = 'https://cdn.sda/piano-guia.m4a?h=novo'
+    const oldTrack = { group: 'Com guia', name: 'Piano', url: OLD_URL }
+    const newTrack = { group: 'Com guia', name: 'Piano', url: NEW_URL }
+    const fake = makeFakePin()
+    fake.records.set('s2', {
+      key: audioTrackKey(newTrack),
+      group: newTrack.group,
+      name: newTrack.name,
+      url: NEW_URL,
+      bytes: 8,
+      at: Date.now(),
+    })
+    fake.blobs.set(NEW_URL, new Blob([new Uint8Array(6)]))
+    fake.holdKeeps()
+    const { api, songId, tracks } = pinViewOf({
+      fake,
+      songId: 's1',
+      tracks: [CANTADO_TRACK, oldTrack],
+      track: oldTrack,
+    })
+    await flushPromises()
+    await flushPromises()
+
+    // The setlist id lands before the new tracks: a keep started from the
+    // old list must be aborted once the new list arrives, before it stores
+    // the wrong file under the new song.
+    songId.value = 's2'
+    await flushPromises()
+    await flushPromises()
+    expect(fake.keptCalls.some((c) => c.songId === 's2' && c.track.url === OLD_URL)).toBe(true)
+
+    tracks.value = [CANTADO_TRACK, newTrack]
+    await flushPromises()
+    await flushPromises()
+    expect(fake.pending.filter((p) => p.songId === 's2').length).toBe(0)
+    expect(fake.pin.record('s2')?.url).toBe(NEW_URL)
+    expect(api.statusOf(newTrack)).toBe('saved')
   })
 
   it('the footer reads rule, no-space, and offline', async () => {
