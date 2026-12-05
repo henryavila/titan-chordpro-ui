@@ -840,4 +840,45 @@ describe('guardar a faixa no aparelho', () => {
     expect(store.record('mus-1')?.url).toBe(TRACK_B.url)
     expect(await pinnedBody(buckets, TRACK_B.url)).not.toBeNull()
   })
+
+  it('F02: tirar A depois que B gravou o registro mantém B', async () => {
+    let releasePut!: () => void
+    const putGate = new Promise<void>((r) => (releasePut = r))
+    let blockPut = false
+    const hooks: CacheHooks = {
+      gatePut: (url) => (blockPut && url === TRACK_B.url ? putGate : null),
+    }
+    const { store, buckets, storage, putCalls } = depsOf({
+      fetchMock: fetchOf(new Uint8Array(10).fill(1)),
+      hooks,
+    })
+    expect((await store.keep('mus-1', TRACK_A)).ok).toBe(true)
+    blockPut = true
+    const pending = store.keep('mus-1', TRACK_B)
+    await vi.waitFor(() => expect(putCalls).toContain(TRACK_B.url))
+    // B ainda está no `put`, mas o registro novo já foi escrito por outra
+    // via (o vão entre escrever e resolver): tirar A (esperado) não pode
+    // apagar B nem abortar o voo.
+    storage.setItem(
+      audioPinStorageKey('mus-1'),
+      JSON.stringify({
+        key: audioTrackKey({ group: TRACK_B.group, name: TRACK_B.name }),
+        group: TRACK_B.group,
+        name: TRACK_B.name,
+        url: TRACK_B.url,
+        bytes: 10,
+        at: Date.now(),
+      }),
+    )
+    await store.remove('mus-1', TRACK_A.url)
+    expect(store.record('mus-1')?.url).toBe(TRACK_B.url)
+    releasePut()
+    const done = await pending
+    expect(done.ok).toBe(true)
+    if (!done.ok) return
+    expect(done.record.url).toBe(TRACK_B.url)
+    expect(store.record('mus-1')?.url).toBe(TRACK_B.url)
+    expect(await pinnedBody(buckets, TRACK_B.url)).not.toBeNull()
+    expect(await store.check('mus-1')).toBe('ok')
+  })
 })

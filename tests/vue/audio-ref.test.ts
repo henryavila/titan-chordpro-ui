@@ -7,6 +7,11 @@ import TitanChordproAudioRef from '../../src/vue/chrome/TitanChordproAudioRef.vu
 import TitanChordproAudioTracks from '../../src/vue/chrome/TitanChordproAudioTracks.vue'
 import { AUDIO_SKIP_SEC, useAudioRef, type AudioRefOpts } from '../../src/vue/use/useAudioRef'
 import { useAudioRefBind } from '../../src/vue/use/useAudioRefBind'
+import { useAudioPinView } from '../../src/vue/use/useAudioPinView'
+import type { AudioPinStore } from '../../src/vue/use/audio-pin'
+import type { AudioPinKeepResult } from '../../src/vue/use/audio-pin'
+import { audioTrackKey } from '../../src/core/index'
+import type { AudioPinRecord } from '../../src/core/index'
 import type { AudioTrack } from '../../src/core/index'
 import { JESUS_1, loadFixture } from '../helpers/load-fixture'
 
@@ -1472,14 +1477,130 @@ describe('TitanChordproAudioTracks pin icons', () => {
     keptPlain.unmount()
   })
 
-  it('F08/F19: a troca mostra a faixa nova e o pé continua a regra', () => {
-    const w = mount(TitanChordproAudioTracks, {
+  it('F08/F19: a troca mostra a faixa nova e sem rede toca a velha', async () => {
+    const rule = mount(TitanChordproAudioTracks, {
       props: { ...trackBase, pinFoot: 'rule' },
     })
-    expect(w.get('[data-audio-tracks-foot]').text()).toContain(
+    expect(rule.get('[data-audio-tracks-foot]').text()).toContain(
       'Uma faixa por música fica no aparelho e toca sem rede.',
     )
-    w.unmount()
+    rule.unmount()
+
+    // F08: a troca de verdade. A guardada, B baixa, A sai, B vira a guardada
+    // com primeiro aviso (sem Saiu).
+    type Pending = { track: AudioTrack; resolve: (r: AudioPinKeepResult) => void }
+    const records = new Map<string, AudioPinRecord>()
+    const pending: Pending[] = []
+    let auto = true
+    const pin: AudioPinStore = {
+      record: (id: string) => records.get(id) ?? null,
+      match: async (url: string) => {
+        for (const rec of records.values()) {
+          if (rec.url === url) return new Blob([new Uint8Array(4)])
+        }
+        return null
+      },
+      keep: (songId: string, track: AudioTrack, opts = {}) =>
+        new Promise<AudioPinKeepResult>((resolve) => {
+          const run = () => {
+            const previous = records.get(songId) ?? null
+            const next: AudioPinRecord = {
+              key: audioTrackKey(track),
+              group: track.group,
+              name: track.name,
+              url: track.url,
+              bytes: 8,
+              at: Date.now(),
+            }
+            if (auto) {
+              records.set(songId, next)
+              resolve({ ok: true, record: next, replaced: previous })
+            } else {
+              pending.push({
+                track,
+                resolve: (r: AudioPinKeepResult) => {
+                  if (r.ok) records.set(songId, r.record)
+                  resolve(r)
+                },
+              })
+              opts.onProgress?.(null)
+            }
+          }
+          run()
+        }),
+      cancel: () => {},
+      remove: async (songId: string) => {
+        records.delete(songId)
+      },
+      check: async (id: string) => (records.has(id) ? 'ok' : 'none'),
+      choice: () => null,
+      setChoice: () => {},
+    }
+    const tracks = ref<AudioTrack[]>([...faixas])
+    const track = ref<AudioTrack | null>(faixas[2]!)
+    const songId = ref('s1')
+    const online = ref(true)
+    let api!: ReturnType<typeof useAudioPinView>
+    const Host = defineComponent({
+      setup() {
+        api = useAudioPinView({ pin, songId, tracks, track, online })
+        return () => null
+      },
+    })
+    const w = mount(Host)
+    mounted.push(w)
+    await flushPromises()
+    await api.tap(faixas[2]!)
+    expect(api.statusOf(faixas[2]!)).toBe('saved')
+    auto = false
+    const swap = api.tap(faixas[4]!)
+    expect(api.statusOf(faixas[4]!)).toBe('busy')
+    await api.tap(faixas[2]!)
+    expect(api.statusOf(faixas[2]!)).toBe('none')
+    expect(api.statusOf(faixas[4]!)).toBe('busy')
+    records.delete('s1')
+    pending[0]!.resolve({
+      ok: true,
+      record: {
+        key: audioTrackKey(faixas[4]!),
+        group: faixas[4]!.group,
+        name: faixas[4]!.name,
+        url: faixas[4]!.url,
+        bytes: 8,
+        at: Date.now(),
+      },
+      replaced: null,
+    })
+    const res = await swap
+    expect(res?.replaced).toBeNull()
+    expect(api.statusOf(faixas[4]!)).toBe('saved')
+    expect(api.keptLabel.value).toBe('Piano · Só instrumento')
+
+    // F19: com o arquivo trocado e o novo ainda sem baixar, sem rede o
+    // aparelho toca o velho guardado em vez da URL nova inalcançável.
+    const OLD_URL = 'https://cdn.sda/piano-guia.m4a?h=velho'
+    const NEW_URL = 'https://cdn.sda/piano-guia.m4a?h=novo'
+    const oldTrack = { group: 'Com guia', name: 'Piano', url: OLD_URL }
+    const newTrack = { group: 'Com guia', name: 'Piano', url: NEW_URL }
+    records.set(
+      's1',
+      {
+        key: audioTrackKey(newTrack),
+        group: newTrack.group,
+        name: newTrack.name,
+        url: OLD_URL,
+        bytes: 8,
+        at: Date.now(),
+      },
+    )
+    tracks.value = [faixas[0]!, newTrack]
+    await flushPromises()
+    await flushPromises()
+    expect(api.coversOffline(newTrack)).toBe(true)
+    online.value = false
+    await flushPromises()
+    expect(api.offlinePlayUrl(newTrack)).toBe(OLD_URL)
+    expect(await api.matchFallback(NEW_URL)).not.toBeNull()
   })
 })
 

@@ -284,6 +284,39 @@ describe('useAudioTracks', () => {
     expect(api.track.value).toMatchObject({ name: 'Playback', url: PLAYBACK })
   })
 
+  it('F01: offline after a replaced file keeps the chosen track via the old file', async () => {
+    const OLD_URL = 'https://cdn.sda/piano-guia.m4a?h=velho'
+    const NEW_URL = 'https://cdn.sda/piano-guia.m4a?h=novo'
+    const src = choOf([
+      ['Referência', 'Cantado', CANTADO],
+      ['Com guia', 'Piano', NEW_URL],
+    ])
+    const storage = memoryStorage()
+    // The musician's track was replaced on the host: same key, new URL.
+    // The old file is still on the device, the new one was never stored.
+    pinFor(storage, 's1', 'Com guia', 'Piano', OLD_URL)
+    storage.setItem(AUDIO_TRACK_CHOICE_KEY, JSON.stringify({ group: 'Com guia', name: 'Piano' }))
+    const { buckets, pin } = pinOn(storage)
+    // Any other track is cached: the player must not switch to it.
+    putIn(buckets, 'titan-chordpro-audio-ref-v1', CANTADO)
+    const { api, online } = hookOf({ source: src, songId: 's1', online: true, pin })
+    await flushPromises()
+    expect(api.track.value).toMatchObject({ name: 'Piano', url: NEW_URL })
+
+    online.value = false
+    await flushPromises()
+    // The unreachable new URL still shows: the old kept file covers it.
+    expect(api.track.value).toMatchObject({ name: 'Piano', url: NEW_URL })
+
+    // Tapping the replaced row switches back to it instead of staying away.
+    api.select({ group: 'Referência', name: 'Cantado', url: CANTADO })
+    await flushPromises()
+    expect(api.track.value).toMatchObject({ name: 'Cantado' })
+    api.select({ group: 'Com guia', name: 'Piano', url: NEW_URL })
+    await flushPromises()
+    expect(api.track.value).toMatchObject({ name: 'Piano', url: NEW_URL })
+  })
+
   it('re-probes the automatic cache when going offline', async () => {
     const storage = memoryStorage()
     const { buckets, pin } = pinOn(storage)
@@ -1163,6 +1196,48 @@ describe('useAudioPinView', () => {
     expect(fake.pending.filter((p) => p.songId === 's2').length).toBe(0)
     expect(fake.pin.record('s2')?.url).toBe(NEW_URL)
     expect(api.statusOf(newTrack)).toBe('saved')
+  })
+
+  it('F04: lista vazia da música nova cancela a re-guarda vinda da anterior', async () => {
+    const OLD_URL = 'https://cdn.sda/piano-guia.m4a?h=velho'
+    const NEW_URL = 'https://cdn.sda/piano-guia.m4a?h=novo'
+    const oldTrack = { group: 'Com guia', name: 'Piano', url: OLD_URL }
+    const newTrack = { group: 'Com guia', name: 'Piano', url: NEW_URL }
+    const fake = makeFakePin()
+    fake.records.set('s2', {
+      key: audioTrackKey(newTrack),
+      group: newTrack.group,
+      name: newTrack.name,
+      url: NEW_URL,
+      bytes: 8,
+      at: Date.now(),
+    })
+    fake.blobs.set(NEW_URL, new Blob([new Uint8Array(6)]))
+    fake.holdKeeps()
+    const { songId, tracks, fake: f } = pinViewOf({
+      fake,
+      songId: 's1',
+      tracks: [CANTADO_TRACK, oldTrack],
+      track: oldTrack,
+    })
+    await flushPromises()
+    await flushPromises()
+
+    // O id novo chega com a lista velha: a re-guarda começa do arquivo errado.
+    songId.value = 's2'
+    await flushPromises()
+    await flushPromises()
+    expect(f.keptCalls.some((c) => c.songId === 's2' && c.track.url === OLD_URL)).toBe(true)
+    expect(f.pending.filter((p) => p.songId === 's2').length).toBe(1)
+
+    // A lista nova ainda está vazia (carregando): mesmo vazia, cancela,
+    // senão o arquivo da música anterior cai na música nova.
+    tracks.value = []
+    await flushPromises()
+    await flushPromises()
+    expect(f.pending.filter((p) => p.songId === 's2').length).toBe(0)
+    expect(f.cancelled).toContain('s2')
+    expect(f.pin.record('s2')?.url).toBe(NEW_URL)
   })
 
   it('the footer reads rule, no-space, and offline', async () => {
