@@ -61,12 +61,13 @@ describe('useAudioPrefetch', () => {
   it('offline probes the neighbour opening charts without fetching', async () => {
     const online = ref(false)
     const probed: string[][] = []
-    const seenCharts: Array<string | undefined> = []
+    const trackCalls: Array<{ src: string; chart?: string }> = []
+    const openCalls: Array<{ src: string; chart?: string }> = []
     const setlist = setlistOf(
       [
-        { id: 's1', source: A },
-        { id: 's2', source: B },
-        { id: 's3', source: C },
+        { id: 's1', chartId: 'p1', source: A },
+        { id: 's2', chartId: 'p2', source: B },
+        { id: 's3', chartId: 'p3', source: C },
       ],
       1,
     )
@@ -74,11 +75,16 @@ describe('useAudioPrefetch', () => {
       setlist: setlist as never,
       prefetchAll: () => false,
       hostSource: () => B,
-      screenChartId: () => '',
-      chartPicked: () => undefined,
+      screenChartId: () => 'onScreen',
+      chartPicked: ((id: string, programmed: string) =>
+        id === 's1' && programmed === 'p1' ? 'pickS1' : undefined) as never,
       choice: ref(null),
-      openingTrackOf: () => null,
-      tracksOf: ((src: string) => {
+      openingTrackOf: ((src: string, chart?: string) => {
+        openCalls.push({ src, chart })
+        return null
+      }) as never,
+      tracksOf: ((src: string, chart?: string) => {
+        trackCalls.push({ src, chart })
         if (src === A) return [{ group: 'Referência', name: 'Cantado', url: 'https://cdn.sda/a-cantado.m4a' }]
         if (src === B) return [{ group: 'Referência', name: 'Cantado', url: 'https://cdn.sda/b-cantado.m4a' }]
         return [{ group: 'Referência', name: 'Cantado', url: 'https://cdn.sda/c-cantado.m4a' }]
@@ -91,11 +97,16 @@ describe('useAudioPrefetch', () => {
     await flushPromises()
     await flushPromises()
     expect(mockedFill).not.toHaveBeenCalled()
+    expect(openCalls).toEqual([])
     const flat = probed.flat()
     expect(flat).toContain('https://cdn.sda/a-cantado.m4a')
     expect(flat).toContain('https://cdn.sda/b-cantado.m4a')
     expect(flat).toContain('https://cdn.sda/c-cantado.m4a')
-    expect(seenCharts).toEqual([])
+    // One chart per song: the neighbour keeps its valid pick, the song on
+    // screen uses the chart on screen, the other neighbour its program.
+    expect(trackCalls.find((c) => c.src === A)?.chart).toBe('pickS1')
+    expect(trackCalls.find((c) => c.src === B)?.chart).toBe('onScreen')
+    expect(trackCalls.find((c) => c.src === C)?.chart).toBe('p3')
   })
 
   it('keeps a valid pick for the neighbour chart', async () => {
@@ -131,6 +142,7 @@ describe('useAudioPrefetch', () => {
   it('drops the pick when the programmed chart changed', async () => {
     const online = ref(true)
     const seen: Array<{ src: string; chart?: string }> = []
+    const pickCalls: Array<[string, string]> = []
     const setlist = setlistOf(
       [
         { id: 's1', source: A },
@@ -143,8 +155,13 @@ describe('useAudioPrefetch', () => {
       prefetchAll: () => false,
       hostSource: () => A,
       screenChartId: () => '',
-      chartPicked: ((id: string, programmed: string) =>
-        id === 's2' && programmed === 'p1' ? 'stalePick' : undefined) as never,
+      chartPicked: ((id: string, programmed: string) => {
+        pickCalls.push([id, programmed])
+        // The musician's stored pick was made under program p1; the host
+        // drops it once the program is p2, so only p1 still resolves.
+        if (id === 's2' && programmed === 'p1') return 'stalePick'
+        return undefined
+      }) as never,
       choice: ref(null),
       openingTrackOf: ((src: string, chart?: string) => {
         seen.push({ src, chart })
@@ -154,6 +171,10 @@ describe('useAudioPrefetch', () => {
       online: online as never,
     } as never)
     await flushPromises()
+    // The wiring must hand the current program to the host: with the old
+    // single-argument call the stub would see `undefined` and the drop rule
+    // inside the stub would hide the defect.
+    expect(pickCalls).toContainEqual(['s2', 'p2'])
     const forS2 = seen.find((s) => s.src === B)
     expect(forS2?.chart).toBe('p2')
   })
