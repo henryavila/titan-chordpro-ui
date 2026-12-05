@@ -43,8 +43,9 @@ export default defineConfig({
       external: ['@coderline/alphatab', 'vue', 'jspdf', 'vexflow', '@henryavila/titan-chordpro-ui', '@henryavila/titan-chordpro-ui/pdf', '@henryavila/titan-chordpro-ui/slides', '@henryavila/titan-chordpro-ui/bundle'],
       output: {
         globals: { vue: 'Vue' },
-        // One published file: runtime `import()` of VexFlow is inlined instead of
-        // becoming a sibling chunk. (`inlineDynamicImports` is the deprecated alias.)
+        // One published file: the library is not split into sibling chunks
+        // (`inlineDynamicImports` was the deprecated alias). The optional VexFlow
+        // `import()` stays an external dynamic import because `vexflow` is external.
         codeSplitting: false,
         entryFileNames: 'vue/index.js',
         assetFileNames: (info) =>
