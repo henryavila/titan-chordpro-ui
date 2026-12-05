@@ -6,7 +6,7 @@ import {
   formatAudioClock,
   type AudioTrack,
 } from '@henryavila/titan-chordpro-ui'
-import defaultArt from '../assets/audio-ref-default.jpg'
+import { defaultArt } from '../assets/default-art'
 import TitanChordproIcon from '../icon/TitanChordproIcon.vue'
 import TitanChordproDialogShell from '../ui/TitanChordproDialogShell.vue'
 import TitanChordproAudioPin from './TitanChordproAudioPin.vue'
