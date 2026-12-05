@@ -176,7 +176,6 @@ const NOTATION_AUDIO = new Set([
   'x_audio_art_w',
   'x_audio_art_h',
 ])
-
 /** Title, artist, audio, and `{x_chart_default}` inside tab or score are notation. */
 function ignoredInsideNotation(name: string): boolean {
   if (songIdentityMetaKey(name)) return true
