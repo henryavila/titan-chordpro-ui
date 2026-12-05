@@ -44,6 +44,9 @@ export function useAudioTracks(opts: UseAudioTracksOpts) {
 
   /** URLs of the current list already in the automatic bucket. */
   const cachedUrls = ref<ReadonlySet<string>>(new Set<string>())
+  /** URLs whose cache state was already probed (hit or miss). Only a track
+   * still outside this set counts as unknown while the probe pends. */
+  const knownUrls = ref<ReadonlySet<string>>(new Set<string>())
   /**
    * The probe of the list on screen is still running. While it pends, a track
    * whose cache state is still unknown counts as playable for the offline
@@ -76,6 +79,7 @@ export function useAudioTracks(opts: UseAudioTracksOpts) {
     })
     hits.forEach((u) => keep.add(u))
     cachedUrls.value = keep
+    knownUrls.value = new Set([...knownUrls.value, ...list.map((t) => t.url)])
     probePending.value = false
   }
   watch(tracks, () => {
@@ -109,6 +113,8 @@ export function useAudioTracks(opts: UseAudioTracksOpts) {
         }
       }),
     )
+    const seen = (urls ?? []).filter((u) => !!u)
+    if (seen.length) knownUrls.value = new Set([...knownUrls.value, ...seen])
     if (!hits.size) return
     cachedUrls.value = new Set([...cachedUrls.value, ...hits])
   }
@@ -139,9 +145,11 @@ export function useAudioTracks(opts: UseAudioTracksOpts) {
     if (kept != null && t.url === kept) return true
     if (cachedUrls.value.has(t.url)) return true
     // Offline, while the probe of the list on screen pends, an unknown track
-    // counts as playable so the selection never crosses a null. Only tracks
-    // of the list on screen qualify; neighbour lists stay strict.
-    if (!opts.online.value && probePending.value && tracks.value.some((c) => c.url === t.url)) {
+    // counts as playable so the selection never crosses a null. A neighbour
+    // already probed and found absent is known, not unknown: it stays
+    // unplayable so a known cached track wins at once. Only tracks of the
+    // list on screen qualify; neighbour lists stay strict.
+    if (!opts.online.value && probePending.value && !knownUrls.value.has(t.url) && tracks.value.some((c) => c.url === t.url)) {
       return true
     }
     return false
