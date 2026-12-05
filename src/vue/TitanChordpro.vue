@@ -122,10 +122,7 @@ import { useSongSwipe } from './use/useSongSwipe'
 import { SWIPE_EDGE_PX, SWIPE_FADE_MS, swipeRailPx } from './use/song-swipe'
 import { useSurfaceGuard } from './use/useSurfaceGuard'
 import { useWakeLock } from './use/useWakeLock'
-import { useAudioRef } from './use/useAudioRef'
-import { useAudioRefBind } from './use/useAudioRefBind'
-import { createAudioPinStore } from './use/audio-pin'
-import { useAudioTracks } from './use/useAudioTracks'
+import { useAudioHost } from './use/useAudioHost'
 import { useAudioPrefetch } from './use/useAudioPrefetch'
 import { useOnline } from './use/useOnline'
 import { useAutoScroll } from './use/useAutoScroll'
@@ -974,7 +971,6 @@ const audioIdentity = computed(
   () => (setlist.on.value ? (setlist.current.value?.id ?? '') : props.songId || ''),
 )
 const isOnline = useOnline(computed(() => props.online))
-const audioPin = createAudioPinStore()
 const audioChartSource = computed(() => {
   if (isEdit.value) return ''
   try {
@@ -983,26 +979,29 @@ const audioChartSource = computed(() => {
     return ''
   }
 })
-const {
-  tracks: audioTracks,
-  track: audioTrack,
-  choice: audioChoice,
-  select: selectAudioTrack,
-  labelText: audioLabelText,
-  isPlayable: isAudioPlayable,
-  cacheMatch: audioCacheMatch,
-  openingTrackOf: audioOpeningOf, tracksOf: audioTracksOf,
-  probeUrls: probeAudioCache,
-} = useAudioTracks({
+const audioHost = useAudioHost({
   source: audioChartSource,
   songId: audioIdentity,
   online: isOnline,
-  pin: audioPin,
+  title: audioTitle,
+  artist: audioArtist,
+  art: audioArt,
+  toast: toastMsg,
 })
-const audioUrl = computed(() => audioTrack.value?.url ?? null)
-const audioAlbum = computed(() => audioLabelText.value)
-const audioKey = computed(() => audioTracks.value.map((t) => t.url).join('|'))
-const audio = useAudioRef(audioUrl, { identity: audioIdentity, cacheMatch: audioCacheMatch })
+const {
+  bind: audioRefBind,
+  tracksOpen: audioTracksOpen,
+  audio,
+  url: audioUrl,
+  key: audioKey,
+  album: audioAlbum,
+  selectTrack: selectAudioTrack,
+  trackChoice: audioChoice,
+  openingTrackOf: audioOpeningOf,
+  tracksOf: audioTracksOf,
+  probeUrls: probeAudioCache,
+  onPin,
+} = audioHost
 
 /**
  * What TitanChordpro is reading. In a rehearsal the list decides; otherwise the
@@ -2044,17 +2043,6 @@ const fsTitle = computed(() => {
   // What is left is the wide bar with nothing to take: there the chrome stays
   // and only the reading column tightens, so that is what it says.
   return fs.value ? 'Sair do modo imersivo' : 'Modo imersivo'
-})
-
-const { bind: audioRefBind, tracksOpen: audioTracksOpen } = useAudioRefBind({
-  audio,
-  title: audioTitle,
-  artist: audioArtist,
-  art: audioArt,
-  tracks: audioTracks,
-  track: audioTrack,
-  playable: isAudioPlayable,
-  online: isOnline,
 })
 
 const viewHeadBind = computed((): ViewHeadModel => ({
@@ -3133,6 +3121,7 @@ defineExpose({
         @skip="audio.skip"
         @seek="audio.seek"
         @track="selectAudioTrack"
+        @pin="onPin"
       />
     </TitanChordproWideDock>
 
@@ -3166,6 +3155,7 @@ defineExpose({
         @skip="audio.skip"
         @seek="audio.seek"
         @track="selectAudioTrack"
+        @pin="onPin"
         @reveal="showChrome"
       />
     </TitanChordproPhoneDock>

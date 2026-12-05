@@ -1,10 +1,13 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent, nextTick, ref, type Ref } from 'vue'
+import { computed, defineComponent, nextTick, ref, type Ref } from 'vue'
 import { setAudioTracks, setAudioUrl, setRehearsalAudio } from '../../src/core/index'
 import { TitanChordpro } from '../../src/vue/index'
 import TitanChordproAudioRef from '../../src/vue/chrome/TitanChordproAudioRef.vue'
+import TitanChordproAudioTracks from '../../src/vue/chrome/TitanChordproAudioTracks.vue'
 import { AUDIO_SKIP_SEC, useAudioRef, type AudioRefOpts } from '../../src/vue/use/useAudioRef'
+import { useAudioRefBind } from '../../src/vue/use/useAudioRefBind'
+import type { AudioTrack } from '../../src/core/index'
 import { JESUS_1, loadFixture } from '../helpers/load-fixture'
 
 const observers: ((entries: unknown[]) => void)[] = []
@@ -1318,5 +1321,268 @@ describe('viewer track list: Escape and auto-hide', () => {
     expect(w.find('[data-audio-tracks]').exists()).toBe(false)
     expect(dock.classList.contains('is-hidden'), 'closing the list frees auto-hide').toBe(true)
     w.unmount()
+  })
+})
+
+describe('TitanChordproAudioTracks pin icons', () => {
+  const faixas: AudioTrack[] = [
+    { group: 'Referência', name: 'Cantado', url: 'https://cdn.sda/cantado.m4a?h=1' },
+    { group: 'Referência', name: 'Playback', url: 'https://cdn.sda/playback.m4a?h=1' },
+    { group: 'Com guia', name: 'Piano', url: 'https://cdn.sda/piano-guia.m4a?h=1' },
+    { group: 'Com guia', name: 'Violão', url: 'https://cdn.sda/violao-guia.m4a?h=1' },
+    { group: 'Só instrumento', name: 'Piano', url: 'https://cdn.sda/piano-solo.m4a?h=1' },
+  ]
+  const trackBase = {
+    tracks: faixas,
+    track: faixas[2]!,
+    title: 'Nova Manhã',
+    hasPin: true as boolean,
+    pinState: (() => 'none' as const),
+    pinProgress: (() => null as number | null),
+    pinFoot: 'rule' as 'rule' | 'space' | 'offline',
+  }
+
+  function rowFor(w: ReturnType<typeof mount>, name: string, group: string) {
+    return w
+      .get('[data-audio-tracks]')
+      .findAll('[data-audio-track-row]')
+      .find((n) => n.attributes('data-audio-track') === name && n.attributes('data-audio-group') === group)!
+  }
+
+  it('shows one download icon per row when the song has identity', () => {
+    const w = mount(TitanChordproAudioTracks, { props: trackBase })
+    const pins = w.findAll('[data-audio-pin]')
+    expect(pins.length).toBe(5)
+    const piano = rowFor(w, 'Piano', 'Com guia').get('[data-audio-pin]')
+    expect(piano.attributes('aria-label')).toBe('Guardar Piano · Com guia no aparelho')
+    expect(piano.attributes('aria-pressed')).toBe('false')
+    w.unmount()
+  })
+
+  it('hides every icon without song identity', () => {
+    const w = mount(TitanChordproAudioTracks, { props: { ...trackBase, hasPin: false } })
+    expect(w.findAll('[data-audio-pin]').length).toBe(0)
+    expect(w.find('[data-audio-tracks-foot]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('renders the five states with their labels and taps', async () => {
+    const states = new Map<string, 'none' | 'busy' | 'saved' | 'fail' | 'space'>([
+      ['Referência|Cantado', 'none'],
+      ['Referência|Playback', 'busy'],
+      ['Com guia|Piano', 'saved'],
+      ['Com guia|Violão', 'fail'],
+      ['Só instrumento|Piano', 'space'],
+    ])
+    const w = mount(TitanChordproAudioTracks, {
+      props: {
+        ...trackBase,
+        pinState: (t: AudioTrack) => states.get(`${t.group}|${t.name}`) ?? 'none',
+        pinProgress: (t: AudioTrack) =>
+          t.group === 'Referência' && t.name === 'Playback' ? 0.4 : null,
+      },
+    })
+    const busy = rowFor(w, 'Playback', 'Referência').get('[data-audio-pin]')
+    expect(busy.attributes('aria-label')).toBe('Guardando Playback, 40%. Tocar para parar')
+    expect(busy.find('[data-audio-pin-ring]').exists()).toBe(true)
+    const saved = rowFor(w, 'Piano', 'Com guia').get('[data-audio-pin]')
+    expect(saved.attributes('aria-label')).toBe('Piano · Com guia está no aparelho. Tocar para tirar')
+    expect(saved.attributes('aria-pressed')).toBe('true')
+    expect(saved.find('[data-icon=check]').exists()).toBe(true)
+    const fail = rowFor(w, 'Violão', 'Com guia').get('[data-audio-pin]')
+    expect(fail.text()).toContain('Tentar de novo')
+    expect(fail.attributes('aria-label')).toBe('Violão não baixou. Tentar de novo')
+    const space = rowFor(w, 'Piano', 'Só instrumento').get('[data-audio-pin]')
+    expect(space.text()).toContain('Sem espaço')
+    expect(space.attributes('aria-label')).toBe(
+      'Sem espaço no aparelho para Piano · Só instrumento. Tentar de novo',
+    )
+    await space.trigger('click')
+    expect(w.emitted('pin')?.[0]).toEqual([faixas[4]])
+    w.unmount()
+  })
+
+  it('a failed playback shows Não toca instead of a pin button', () => {
+    const w = mount(TitanChordproAudioTracks, {
+      props: { ...trackBase, failed: new Set([faixas[3]!.url]) },
+    })
+    const row = rowFor(w, 'Violão', 'Com guia')
+    expect(row.text()).toContain('Não toca')
+    expect(row.find('[data-audio-pin]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('offline unplayable rows show Sem rede instead of a pin button', () => {
+    const w = mount(TitanChordproAudioTracks, {
+      props: { ...trackBase, offline: true, playable: (t: AudioTrack) => t.url === faixas[2]!.url },
+    })
+    const off = rowFor(w, 'Cantado', 'Referência')
+    expect(off.text()).toContain('Sem rede')
+    expect(off.find('[data-audio-pin]').exists()).toBe(false)
+    const kept = rowFor(w, 'Piano', 'Com guia')
+    expect(kept.find('[data-audio-pin]').exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('the footer reads the rule, the no-space warning, or offline', () => {
+    const rule = mount(TitanChordproAudioTracks, { props: trackBase })
+    expect(rule.get('[data-audio-tracks-foot]').text()).toContain(
+      'Uma faixa por música fica no aparelho e toca sem rede.',
+    )
+    rule.unmount()
+
+    const space = mount(TitanChordproAudioTracks, {
+      props: { ...trackBase, pinFoot: 'space', pinSpaceBytes: 7_000_000 },
+    })
+    const warn = space.get('[data-audio-tracks-foot]')
+    expect(warn.text()).toContain('Sem espaço no aparelho')
+    expect(warn.text()).toContain('7 MB')
+    space.unmount()
+
+    const plain = mount(TitanChordproAudioTracks, {
+      props: { ...trackBase, pinFoot: 'space' },
+    })
+    expect(plain.get('[data-audio-tracks-foot]').text()).toContain('Sem espaço no aparelho')
+    expect(plain.get('[data-audio-tracks-foot]').text()).not.toContain('MB')
+    plain.unmount()
+
+    const off = mount(TitanChordproAudioTracks, { props: { ...trackBase, pinFoot: 'offline' } })
+    expect(off.get('[data-audio-tracks-foot]').text()).toContain(
+      'Sem rede. Só a faixa do aparelho toca.',
+    )
+    off.unmount()
+  })
+})
+
+describe('TitanChordproAudioRef pin card', () => {
+  const faixas: AudioTrack[] = [
+    { group: 'Referência', name: 'Cantado', url: 'https://cdn.sda/cantado.m4a?h=1' },
+    { group: 'Referência', name: 'Playback', url: 'https://cdn.sda/playback.m4a?h=1' },
+    { group: 'Com guia', name: 'Piano', url: 'https://cdn.sda/piano-guia.m4a?h=1' },
+    { group: 'Com guia', name: 'Violão', url: 'https://cdn.sda/violao-guia.m4a?h=1' },
+    { group: 'Só instrumento', name: 'Piano', url: 'https://cdn.sda/piano-solo.m4a?h=1' },
+  ]
+  const cardBase = {
+    playing: false,
+    current: 12,
+    duration: 90,
+    error: false,
+    title: 'Nova Manhã',
+    artist: 'Coral Exemplo',
+    art: 'https://cdn.sda/a.jpg?h=1',
+    tracks: faixas,
+    track: faixas[2]!,
+    hasPin: true as boolean,
+    pinStateOf: (() => 'none') as () => 'none' | 'busy' | 'saved' | 'fail' | 'space',
+    pinProgressOf: (() => null) as () => number | null,
+    keptLabel: null as string | null,
+    pinBusy: false as boolean,
+    pinBusyProgress: null as number | null,
+    pinVisible: true as boolean,
+  }
+
+  async function openCard(props: Record<string, unknown> = {}) {
+    const w = mount(TitanChordproAudioRef, { props: { ...cardBase, ...props } })
+    await w.get('[data-audio-open]').trigger('click')
+    return w
+  }
+
+  it('the card icon acts on the playing track and emits pin', async () => {
+    const w = await openCard()
+    const icon = w.get('[data-audio-pin-card]')
+    expect(icon.attributes('aria-label')).toBe('Guardar Piano · Com guia no aparelho')
+    await icon.trigger('click')
+    expect(w.emitted('pin')?.[0]).toEqual([faixas[2]])
+    w.unmount()
+  })
+
+  it('the card icon renders busy, saved, fail and space', async () => {
+    const busy = await openCard({ pinStateOf: () => 'busy' as const, pinProgressOf: () => 0.4 as const })
+    expect(busy.get('[data-audio-pin-card]').attributes('aria-label')).toBe(
+      'Guardando Piano · Com guia, 40%. Tocar para parar',
+    )
+    expect(busy.get('[data-audio-pin-card]').find('[data-audio-pin-ring]').exists()).toBe(true)
+    busy.unmount()
+
+    const saved = await openCard({ pinStateOf: () => 'saved' as const, keptLabel: 'Piano · Com guia' })
+    expect(saved.get('[data-audio-pin-card]').attributes('aria-pressed')).toBe('true')
+    expect(saved.get('[data-audio-kept]').text()).toContain('No aparelho: Piano · Com guia')
+    saved.unmount()
+
+    const fail = await openCard({ pinStateOf: () => 'fail' as const })
+    expect(fail.get('[data-audio-pin-card]').attributes('aria-label')).toBe(
+      'Piano · Com guia não baixou. Tentar de novo',
+    )
+    fail.unmount()
+
+    const space = await openCard({ pinStateOf: () => 'space' as const })
+    expect(space.get('[data-audio-pin-card]').attributes('aria-label')).toBe(
+      'Sem espaço no aparelho para Piano · Com guia. Tentar de novo',
+    )
+    space.unmount()
+  })
+
+  it('the kept line names the track and shows Sem rede when offline', async () => {
+    const w = await openCard({ pinStateOf: () => 'saved' as const, keptLabel: 'Piano · Com guia' })
+    expect(w.get('[data-audio-kept]').text()).toContain('No aparelho:')
+    expect(w.get('[data-audio-kept]').text()).not.toContain('Sem rede')
+    w.unmount()
+
+    const off = await openCard({ pinStateOf: () => 'saved' as const, keptLabel: 'Piano · Com guia', offline: true })
+    expect(off.get('[data-audio-kept]').text()).toContain('Sem rede')
+    off.unmount()
+  })
+
+  it('no icon and no kept line without song identity', async () => {
+    const w = await openCard({ hasPin: false, keptLabel: 'Piano · Com guia' })
+    expect(w.find('[data-audio-pin-card]').exists()).toBe(false)
+    expect(w.find('[data-audio-kept]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('phone headphones show the ring while a keep runs', () => {
+    const w = mount(TitanChordproAudioRef, {
+      props: { ...cardBase, inline: true, pinBusy: true, pinBusyProgress: 0.4 },
+    })
+    expect(w.get('[data-audio-open]').classes()).toContain('is-busy')
+    expect(w.find('[data-audio-pin-ring]').exists()).toBe(true)
+    expect(w.get('[data-audio-open]').attributes('aria-label')).toContain('guardando a faixa')
+    w.unmount()
+  })
+})
+
+describe('useAudioRefBind track list flag', () => {
+  it('resets the open list when the song changes', async () => {
+    const songId = ref('s1')
+    let api!: ReturnType<typeof useAudioRefBind>
+    const Host = defineComponent({
+      setup() {
+        api = useAudioRefBind({
+          audio: {
+            playing: ref(false),
+            current: ref(0),
+            duration: ref(0),
+            error: ref(false),
+            failed: ref(new Set<string>()),
+          },
+          title: ref('T'),
+          artist: ref('A'),
+          art: ref(null),
+          tracks: ref([]),
+          track: ref(null),
+          playable: () => true,
+          online: ref(true),
+          songId,
+        })
+        return () => null
+      },
+    })
+    const w = mount(Host)
+    mounted.push(w)
+    api.tracksOpen.value = true
+    expect(api.tracksOpen.value).toBe(true)
+    songId.value = 's2'
+    await nextTick()
+    expect(api.tracksOpen.value).toBe(false)
   })
 })

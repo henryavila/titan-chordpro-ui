@@ -1,4 +1,4 @@
-import { computed, ref, type ComputedRef, type Ref } from 'vue'
+import { computed, ref, watch, type ComputedRef, type Ref } from 'vue'
 import type { AudioArt, AudioTrack } from '@henryavila/titan-chordpro-ui'
 import type { useAudioRef } from './useAudioRef'
 
@@ -38,12 +38,23 @@ export function useAudioRefBind(deps: {
   track: Ref<AudioTrack | null>
   playable: (t: AudioTrack) => boolean
   online: Ref<boolean>
+  /** Song identity. A new song never inherits the open track list. */
+  songId: Ref<string>
 }): {
   bind: ComputedRef<AudioRefBind>
   /** Which track list the musician is choosing: like any open sheet, it pins the chrome. */
   tracksOpen: Ref<boolean>
 } {
   const tracksOpen = ref(false)
+  // The flag outlives the card that opened the list (song change, phone/wide
+  // switch): reset it with the song, or the chrome stays pinned and Escape
+  // does nothing visible. The card itself also clears it on unmount.
+  watch(
+    () => deps.songId.value,
+    () => {
+      tracksOpen.value = false
+    },
+  )
   const bind = computed((): AudioRefBind => ({
     playing: deps.audio.playing.value,
     current: deps.audio.current.value,
