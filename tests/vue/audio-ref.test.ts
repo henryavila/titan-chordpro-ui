@@ -148,15 +148,18 @@ describe('useAudioRef', () => {
 
     audio.skip(1)
     expect(el.currentTime).toBe(AUDIO_SKIP_SEC)
-    audio.skip(-1)
-    expect(el.currentTime).toBe(0)
 
     url.value = 'https://cdn.sda/a.m4a?h=2'
     await flushPromises()
     expect(el.pause).toHaveBeenCalled()
     expect(el.src).toBe('https://cdn.sda/a.m4a?h=2')
     expect(audio.playing.value).toBe(true)
-    expect(audio.current.value).toBe(0)
+    el.emit('loadedmetadata')
+    await flushPromises()
+    expect(audio.current.value).toBe(AUDIO_SKIP_SEC)
+
+    audio.skip(-1)
+    expect(el.currentTime).toBe(0)
   })
 
   it('restarts from 0 when the song changes even if the file URL is the same', async () => {
@@ -247,6 +250,7 @@ describe('useAudioRef', () => {
     })
     await audio.play()
     expect(audio.error.value).toBe(false)
+    expect(audio.failed.value.size).toBe(0)
     expect(audio.playing.value).toBe(false)
   })
 
@@ -270,6 +274,227 @@ describe('useAudioRef', () => {
     expect(audio.error.value).toBe(false)
     el.emit('error')
     expect(audio.error.value).toBe(true)
+  })
+
+  it('keeps the position and keeps playing when the track changes', async () => {
+    const url = ref<string | null>('https://cdn.sda/sung.m4a?h=1')
+    const identity = ref('song-1')
+    const el = fakeAudio()
+    const audio = hookOf(url, {
+      identity,
+      createAudio: () => el as unknown as HTMLAudioElement,
+      cacheMatch: async () => null,
+      cacheFill: async () => {},
+    })
+    await flushPromises()
+    await audio.play()
+    expect(audio.playing.value).toBe(true)
+    audio.skip(1)
+    expect(el.currentTime).toBe(AUDIO_SKIP_SEC)
+
+    url.value = 'https://cdn.sda/playback.m4a?h=1'
+    await flushPromises()
+    expect(el.src).toBe('https://cdn.sda/playback.m4a?h=1')
+    expect(audio.playing.value).toBe(true)
+    el.emit('loadedmetadata')
+    await flushPromises()
+    expect(el.currentTime).toBe(AUDIO_SKIP_SEC)
+    expect(audio.current.value).toBe(AUDIO_SKIP_SEC)
+  })
+
+  it('keeps the position and stays paused when the track changes', async () => {
+    const url = ref<string | null>('https://cdn.sda/sung.m4a?h=1')
+    const identity = ref('song-1')
+    const el = fakeAudio()
+    const audio = hookOf(url, {
+      identity,
+      createAudio: () => el as unknown as HTMLAudioElement,
+      cacheMatch: async () => null,
+      cacheFill: async () => {},
+    })
+    await flushPromises()
+    audio.skip(1)
+    expect(el.currentTime).toBe(AUDIO_SKIP_SEC)
+
+    url.value = 'https://cdn.sda/playback.m4a?h=1'
+    await flushPromises()
+    expect(el.pause).toHaveBeenCalled()
+    expect(audio.playing.value).toBe(false)
+    expect(el.play).not.toHaveBeenCalled()
+    el.emit('loadedmetadata')
+    await flushPromises()
+    expect(el.currentTime).toBe(AUDIO_SKIP_SEC)
+    expect(audio.current.value).toBe(AUDIO_SKIP_SEC)
+  })
+
+  it('keeps the position when switching from a cached blob to the network and back', async () => {
+    const sung = 'https://cdn.sda/sung.m4a?h=1'
+    const playback = 'https://cdn.sda/playback.m4a?h=1'
+    const url = ref<string | null>(sung)
+    const identity = ref('song-1')
+    const el = fakeAudio()
+    const blob = new Blob([new Uint8Array(8)], { type: 'audio/mp4' })
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:sung')
+    const audio = hookOf(url, {
+      identity,
+      createAudio: () => el as unknown as HTMLAudioElement,
+      cacheMatch: async (u: string) => (u === sung ? blob : null),
+      cacheFill: async () => {},
+    })
+    await flushPromises()
+    expect(audio.fromCache.value).toBe(true)
+    audio.skip(1)
+    expect(el.currentTime).toBe(AUDIO_SKIP_SEC)
+
+    url.value = playback
+    await flushPromises()
+    expect(el.src).toBe(playback)
+    expect(audio.fromCache.value).toBe(false)
+    el.emit('loadedmetadata')
+    await flushPromises()
+    expect(audio.current.value).toBe(AUDIO_SKIP_SEC)
+
+    url.value = sung
+    await flushPromises()
+    expect(el.src).toBe('blob:sung')
+    expect(audio.fromCache.value).toBe(true)
+    el.emit('loadedmetadata')
+    await flushPromises()
+    expect(audio.current.value).toBe(AUDIO_SKIP_SEC)
+  })
+
+  it('starts from 0 when the identity and the URL change together', async () => {
+    const url = ref<string | null>('https://cdn.sda/sung.m4a?h=1')
+    const identity = ref('song-1')
+    const el = fakeAudio()
+    const audio = hookOf(url, {
+      identity,
+      createAudio: () => el as unknown as HTMLAudioElement,
+      cacheMatch: async () => null,
+      cacheFill: async () => {},
+    })
+    await flushPromises()
+    await audio.play()
+    audio.skip(1)
+    expect(el.currentTime).toBe(AUDIO_SKIP_SEC)
+
+    identity.value = 'song-2'
+    url.value = 'https://cdn.sda/sung.m4a?h=2'
+    await flushPromises()
+    el.emit('loadedmetadata')
+    await flushPromises()
+    expect(el.currentTime).toBe(0)
+    expect(audio.current.value).toBe(0)
+  })
+
+  it('resets when the URL becomes null', async () => {
+    const url = ref<string | null>('https://cdn.sda/sung.m4a?h=1')
+    const identity = ref('song-1')
+    const el = fakeAudio()
+    const audio = hookOf(url, {
+      identity,
+      createAudio: () => el as unknown as HTMLAudioElement,
+      cacheMatch: async () => null,
+      cacheFill: async () => {},
+    })
+    await flushPromises()
+    await audio.play()
+    audio.skip(1)
+
+    url.value = null
+    await flushPromises()
+    expect(el.src).toBe('')
+    expect(el.currentTime).toBe(0)
+    expect(audio.current.value).toBe(0)
+    expect(audio.playing.value).toBe(false)
+  })
+
+  it('restores only the latest position when switching again before metadata', async () => {
+    const url = ref<string | null>('https://cdn.sda/sung.m4a?h=1')
+    const identity = ref('song-1')
+    const el = fakeAudio()
+    const audio = hookOf(url, {
+      identity,
+      createAudio: () => el as unknown as HTMLAudioElement,
+      cacheMatch: async () => null,
+      cacheFill: async () => {},
+    })
+    await flushPromises()
+    audio.skip(1)
+    expect(el.currentTime).toBe(AUDIO_SKIP_SEC)
+
+    url.value = 'https://cdn.sda/playback.m4a?h=1'
+    await flushPromises()
+    // No loadedmetadata yet: seeking updates the position that will be restored.
+    audio.seek(20)
+    url.value = 'https://cdn.sda/piano.m4a?h=1'
+    await flushPromises()
+    el.emit('loadedmetadata')
+    await flushPromises()
+    expect(el.src).toBe('https://cdn.sda/piano.m4a?h=1')
+    expect(el.currentTime).toBe(20)
+    expect(audio.current.value).toBe(20)
+
+    // A stale restore from the cancelled loads must not run again.
+    el.currentTime = 0
+    el.emit('loadedmetadata')
+    await flushPromises()
+    expect(el.currentTime).toBe(0)
+  })
+
+  it('clamps the kept position to the new track duration', async () => {
+    const url = ref<string | null>('https://cdn.sda/sung.m4a?h=1')
+    const identity = ref('song-1')
+    const el = fakeAudio()
+    const audio = hookOf(url, {
+      identity,
+      createAudio: () => el as unknown as HTMLAudioElement,
+      cacheMatch: async () => null,
+      cacheFill: async () => {},
+    })
+    await flushPromises()
+    audio.skip(1)
+    expect(el.currentTime).toBe(AUDIO_SKIP_SEC)
+
+    el.duration = 4
+    url.value = 'https://cdn.sda/short.m4a?h=1'
+    await flushPromises()
+    el.emit('loadedmetadata')
+    await flushPromises()
+    expect(el.currentTime).toBe(4)
+    expect(audio.current.value).toBe(4)
+  })
+
+  it('remembers a URL that failed and forgets it after a successful play', async () => {
+    const url = ref<string | null>('https://cdn.sda/broken.m4a?h=1')
+    const el = fakeAudio()
+    const audio = hookOf(url, {
+      createAudio: () => el as unknown as HTMLAudioElement,
+      cacheMatch: async () => null,
+      cacheFill: async () => {},
+    })
+    await flushPromises()
+    el.emit('error')
+    expect(audio.failed.value.has('https://cdn.sda/broken.m4a?h=1')).toBe(true)
+
+    el.emit('play')
+    expect(audio.failed.value.has('https://cdn.sda/broken.m4a?h=1')).toBe(false)
+  })
+
+  it('adds a failed URL when play() rejects with a non-abort error', async () => {
+    const url = ref<string | null>('https://cdn.sda/broken.m4a?h=1')
+    const el = fakeAudio()
+    const audio = hookOf(url, {
+      createAudio: () => el as unknown as HTMLAudioElement,
+      cacheMatch: async () => null,
+      cacheFill: async () => {},
+    })
+    await flushPromises()
+    el.play.mockImplementation(async () => {
+      throw new DOMException('Failed to load', 'NotSupportedError')
+    })
+    await audio.play()
+    expect(audio.failed.value.has('https://cdn.sda/broken.m4a?h=1')).toBe(true)
   })
 })
 
