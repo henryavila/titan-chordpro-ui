@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   AUDIO_ART_DEFAULT_PX,
   audioTrackKey,
@@ -9,8 +9,10 @@ import {
 import defaultArt from '../assets/audio-ref-default.jpg'
 import TitanChordproIcon from '../icon/TitanChordproIcon.vue'
 import TitanChordproDialogShell from '../ui/TitanChordproDialogShell.vue'
+import TitanChordproAudioPin from './TitanChordproAudioPin.vue'
 import TitanChordproAudioTracks from './TitanChordproAudioTracks.vue'
 import { audioTrackLabelText } from '../audio-track-label'
+import type { AudioPinFoot, AudioPinRowState } from '../use/useAudioPinView'
 
 const props = withDefaults(
   defineProps<{
@@ -34,11 +36,38 @@ const props = withDefaults(
     /** Offline rule: which tracks can still play. */
     playable?: (t: AudioTrack) => boolean
     offline?: boolean
+    /** No song identity, no pin affordances (G5). */
+    hasPin?: boolean
+    /** Download icon state by track (list rows and the card icon). */
+    pinStateOf?: (t: AudioTrack) => AudioPinRowState
+    /** Keep progress by track, null while indeterminate. */
+    pinProgressOf?: (t: AudioTrack) => number | null
+    /** List footer variant. */
+    pinFoot?: AudioPinFoot
+    /** Known download size for the no-space warning, null without Content-Length. */
+    pinSpaceBytes?: number | null
+    /** Kept track label for the card line. */
+    keptLabel?: string | null
+    /** A keep is running for this song: the phone headphones show the ring. */
+    pinBusy?: boolean
+    /** Progress of the running keep, null while indeterminate. */
+    pinBusyProgress?: number | null
+    /** The card icon hides where the list hides it (failed or offline track). */
+    pinVisible?: boolean
   }>(),
   {
     failed: () => new Set<string>(),
     playable: () => true,
     offline: false,
+    hasPin: false,
+    pinStateOf: () => 'none' as AudioPinRowState,
+    pinProgressOf: () => null,
+    pinFoot: 'rule' as AudioPinFoot,
+    pinSpaceBytes: null,
+    keptLabel: null,
+    pinBusy: false,
+    pinBusyProgress: null,
+    pinVisible: true,
   },
 )
 
@@ -48,6 +77,7 @@ const emit = defineEmits<{
   seek: [t: number]
   track: [t: AudioTrack]
   reveal: []
+  pin: [t: AudioTrack]
 }>()
 
 /** The legacy sung/playback pair keeps its selectors; newer tracks do not. */
@@ -143,6 +173,59 @@ function onSeek(e: PointerEvent) {
   const t = ((e.clientX - box.left) / box.width) * props.duration
   emit('seek', t)
 }
+
+/** Download icon state of the playing track for the card icon. */
+function cardPinStateOf(t: AudioTrack | null): AudioPinRowState {
+  if (!t) return 'none'
+  try {
+    return props.pinStateOf(t)
+  } catch {
+    return 'none'
+  }
+}
+const cardPinState = computed(() => cardPinStateOf(props.track))
+
+function cardPinProgressOf(t: AudioTrack | null): number | null {
+  if (!t) return null
+  try {
+    return props.pinProgressOf(t)
+  } catch {
+    return null
+  }
+}
+const cardPinProgress = computed(() => cardPinProgressOf(props.track))
+
+function cardPinAria(t: AudioTrack): string {
+  const label = labelTextOf(t)
+  const st = cardPinStateOf(t)
+  if (st === 'busy') {
+    const f = cardPinProgressOf(t)
+    return f == null
+      ? `Guardando ${label}. Tocar para parar`
+      : `Guardando ${label}, ${Math.round(f * 100)}%. Tocar para parar`
+  }
+  if (st === 'saved') return `${label} está no aparelho. Tocar para tirar`
+  if (st === 'fail') return `${label} não baixou. Tentar de novo`
+  if (st === 'space') return `Sem espaço no aparelho para ${label}. Tentar de novo`
+  return `Guardar ${label} no aparelho`
+}
+
+const phonesAria = computed(() => {
+  if (props.hasPin && props.pinBusy) {
+    const f = props.pinBusyProgress
+    return f == null
+      ? 'Abrir referência; guardando a faixa no aparelho'
+      : `Abrir referência; guardando a faixa no aparelho, ${Math.round(f * 100)}%`
+  }
+  return 'Abrir referência'
+})
+
+// The flag outlives the card (song change, phone/wide switch): the card that
+// owned the list clears it on unmount, so the chrome does not stay pinned
+// with nothing to close.
+onUnmounted(() => {
+  if (listOpen.value) listOpen.value = false
+})
 </script>
 
 <template>
@@ -161,11 +244,35 @@ function onSeek(e: PointerEvent) {
         v-if="inline"
         type="button"
         class="titan-chordpro-audio-ref-phones"
+        :class="{ 'is-busy': hasPin && pinBusy }"
         data-audio-open
-        aria-label="Abrir referência"
+        :aria-label="phonesAria"
         title="Abrir referência"
         @click="openCard"
       >
+        <svg
+          v-if="hasPin && pinBusy"
+          class="titan-chordpro-audio-ref-ring"
+          :class="{ 'is-spin': pinBusyProgress == null }"
+          data-audio-pin-ring
+          width="38"
+          height="38"
+          viewBox="0 0 38 38"
+          aria-hidden="true"
+        >
+          <circle cx="19" cy="19" r="16" fill="none" stroke="var(--line)" stroke-width="2" />
+          <circle
+            cx="19"
+            cy="19"
+            r="16"
+            fill="none"
+            stroke="var(--chord)"
+            stroke-width="2"
+            stroke-linecap="round"
+            :stroke-dasharray="pinBusyProgress == null ? '26 100.5' : `${((pinBusyProgress ?? 0) * 100.5).toFixed(1)} 100.5`"
+            transform="rotate(-90 19 19)"
+          />
+        </svg>
         <TitanChordproIcon name="headphones" :size="20" />
       </button>
       <template v-else>
@@ -220,7 +327,13 @@ function onSeek(e: PointerEvent) {
           :failed="failed"
           :playable="playable"
           :offline="offline"
+          :has-pin="hasPin"
+          :pin-state="pinStateOf"
+          :pin-progress="pinProgressOf"
+          :pin-foot="pinFoot"
+          :pin-space-bytes="pinSpaceBytes"
           @pick="onPick"
+          @pin="emit('pin', $event)"
           @close="listOpen = false"
         />
       </div>
@@ -264,6 +377,16 @@ function onSeek(e: PointerEvent) {
               <span class="titan-chordpro-audio-pick-name">{{ trackLabel }}</span>
               <TitanChordproIcon name="chevronDown" :size="13" />
             </button>
+            <TitanChordproAudioPin
+              v-if="hasPin && pinVisible"
+              kind="card"
+              :state="cardPinState"
+              :progress="cardPinProgress"
+              :pressed="cardPinState === 'saved' ? 'true' : cardPinState === 'none' ? 'false' : undefined"
+              :label="track ? cardPinAria(track) : 'Guardar faixa no aparelho'"
+              :title="cardPinState === 'saved' ? 'No aparelho. Tocar para tirar' : cardPinState === 'none' ? 'Guardar no aparelho' : undefined"
+              @tap="track && emit('pin', track)"
+            />
           </template>
           <template v-else-if="canSwitch">
             <button
@@ -278,6 +401,16 @@ function onSeek(e: PointerEvent) {
               :title="`Ouvir ${labelTextOf(t)}`"
               @click="emit('track', t)"
             >{{ labelTextOf(t) }}</button>
+            <TitanChordproAudioPin
+              v-if="hasPin && pinVisible && track"
+              kind="card"
+              :state="cardPinState"
+              :progress="cardPinProgress"
+              :pressed="cardPinState === 'saved' ? 'true' : cardPinState === 'none' ? 'false' : undefined"
+              :label="cardPinAria(track)"
+              :title="cardPinState === 'saved' ? 'No aparelho. Tocar para tirar' : cardPinState === 'none' ? 'Guardar no aparelho' : undefined"
+              @tap="emit('pin', track)"
+            />
           </template>
           <span
             v-else-if="track"
@@ -286,7 +419,22 @@ function onSeek(e: PointerEvent) {
             :data-audio-group="track.group"
             class="is-on is-solo"
           >{{ trackLabel }}</span>
+          <TitanChordproAudioPin
+            v-if="hasPin && pinVisible && track && !canSwitch && !useSelector"
+            kind="card"
+            :state="cardPinState"
+            :progress="cardPinProgress"
+            :pressed="cardPinState === 'saved' ? 'true' : cardPinState === 'none' ? 'false' : undefined"
+            :label="cardPinAria(track)"
+            :title="cardPinState === 'saved' ? 'No aparelho. Tocar para tirar' : cardPinState === 'none' ? 'Guardar no aparelho' : undefined"
+            @tap="emit('pin', track)"
+          />
         </div>
+        <p v-if="hasPin && keptLabel" class="titan-chordpro-audio-kept" data-audio-kept>
+          <span class="titan-chordpro-audio-kept-dot" aria-hidden="true"><TitanChordproIcon name="check" :size="10" /></span>
+          <span class="titan-chordpro-audio-kept-text">No aparelho: <b>{{ keptLabel }}</b></span>
+          <span v-if="offline" class="titan-chordpro-audio-kept-off"><TitanChordproIcon name="wifiOff" :size="12" />Sem rede</span>
+        </p>
       </div>
 
       <button
@@ -359,7 +507,13 @@ function onSeek(e: PointerEvent) {
           :failed="failed"
           :playable="playable"
           :offline="offline"
+          :has-pin="hasPin"
+          :pin-state="pinStateOf"
+          :pin-progress="pinProgressOf"
+          :pin-foot="pinFoot"
+          :pin-space-bytes="pinSpaceBytes"
           @pick="onPick"
+          @pin="emit('pin', $event)"
           @close="listOpen = false"
         />
       </TitanChordproDialogShell>
@@ -378,7 +532,13 @@ function onSeek(e: PointerEvent) {
         :failed="failed"
         :playable="playable"
         :offline="offline"
+        :has-pin="hasPin"
+        :pin-state="pinStateOf"
+        :pin-progress="pinProgressOf"
+        :pin-foot="pinFoot"
+        :pin-space-bytes="pinSpaceBytes"
         @pick="onPick"
+        @pin="emit('pin', $event)"
         @close="listOpen = false"
       />
     </TitanChordproDialogShell>

@@ -56,6 +56,7 @@ import {
   type StrumPatternSet,
 } from '@henryavila/titan-chordpro-ui'
 import type {
+  AudioTrack,
   ChartBlock,
   ChartStore,
   Lens,
@@ -126,6 +127,7 @@ import { useAudioRef } from './use/useAudioRef'
 import { useAudioRefBind } from './use/useAudioRefBind'
 import { createAudioPinStore } from './use/audio-pin'
 import { useAudioTracks } from './use/useAudioTracks'
+import { useAudioPinView } from './use/useAudioPinView'
 import { useAudioPrefetch } from './use/useAudioPrefetch'
 import { useOnline } from './use/useOnline'
 import { useAutoScroll } from './use/useAutoScroll'
@@ -138,6 +140,7 @@ import defaultArt from './assets/audio-ref-default.jpg'
 import type { TitanChordproProps, EditMode, RehearsalFocus, WriteMode } from './public'
 import { resolveEditMode } from './public'
 import { applyThemeVars, cycleTheme, themeIcon, themeLabel } from './use/useTheme'
+import { audioTrackLabelText } from './audio-track-label'
 import TitanChordproIcon from './icon/TitanChordproIcon.vue'
 import TitanChordproIconButton from './ui/TitanChordproIconButton.vue'
 import type { TitanChordproIconName } from './icon/paths'
@@ -1002,7 +1005,24 @@ const {
 const audioUrl = computed(() => audioTrack.value?.url ?? null)
 const audioAlbum = computed(() => audioLabelText.value)
 const audioKey = computed(() => audioTracks.value.map((t) => t.url).join('|'))
-const audio = useAudioRef(audioUrl, { identity: audioIdentity, cacheMatch: audioCacheMatch })
+const audioPinView = useAudioPinView({
+  pin: audioPin,
+  songId: audioIdentity,
+  tracks: audioTracks,
+  track: audioTrack,
+  online: isOnline,
+})
+/** The kept file still covers its track offline after the host replaced it. */
+function isAudioPlayableCombined(t: AudioTrack): boolean {
+  return isAudioPlayable(t) || audioPinView.coversOffline(t)
+}
+/** The kept bucket first, then the automatic cache, then the network. */
+async function audioCacheMatchCombined(url: string): Promise<Blob | null> {
+  const direct = await audioCacheMatch(url)
+  if (direct) return direct
+  return audioPinView.matchFallback(url)
+}
+const audio = useAudioRef(audioUrl, { identity: audioIdentity, cacheMatch: audioCacheMatchCombined })
 
 /**
  * What TitanChordpro is reading. In a rehearsal the list decides; otherwise the
@@ -2053,9 +2073,35 @@ const { bind: audioRefBind, tracksOpen: audioTracksOpen } = useAudioRefBind({
   art: audioArt,
   tracks: audioTracks,
   track: audioTrack,
-  playable: isAudioPlayable,
+  playable: isAudioPlayableCombined,
   online: isOnline,
+  songId: audioIdentity,
 })
+
+const isPinVisible = computed(() => {
+  const t = audioTrack.value
+  if (!t) return false
+  if (audio.failed.value.has(t.url)) return false
+  return isAudioPlayableCombined(t)
+})
+
+async function onAudioPin(t: AudioTrack) {
+  const done = await audioPinView.tap(t)
+  if (!done) return
+  const newLabel = audioTrackLabelText(t, audioTracks.value)
+  const old = done.replaced
+  if (old && old.url !== done.record.url) {
+    const oldTrack = audioTracks.value.find((c) => c.group === old.group && c.name === old.name)
+    const oldLabel = oldTrack
+      ? audioTrackLabelText(oldTrack, audioTracks.value)
+      : old.group
+        ? `${old.name} · ${old.group}`
+        : old.name
+    toastMsg(`No aparelho: ${newLabel} · Saiu ${oldLabel}`)
+    return
+  }
+  toastMsg(`No aparelho: ${newLabel}`)
+}
 
 const viewHeadBind = computed((): ViewHeadModel => ({
   variant: (phone.value ? 'phone' : 'wide') as 'phone' | 'wide',
@@ -3129,10 +3175,20 @@ defineExpose({
         :key="audioKey"
         v-bind="audioRefBind"
         v-model:list-open="audioTracksOpen"
+        :has-pin="audioPinView.hasPin.value"
+        :pin-state-of="(t) => audioPinView.statusOf(t)"
+        :pin-progress-of="(t) => audioPinView.progressOf(t)"
+        :pin-foot="audioPinView.foot.value"
+        :pin-space-bytes="audioPinView.spaceBytes.value"
+        :kept-label="audioPinView.keptLabel.value"
+        :pin-busy="audioPinView.busy.value"
+        :pin-busy-progress="audioPinView.busyProgress.value"
+        :pin-visible="isPinVisible"
         @toggle="audio.toggle"
         @skip="audio.skip"
         @seek="audio.seek"
         @track="selectAudioTrack"
+        @pin="onAudioPin"
       />
     </TitanChordproWideDock>
 
@@ -3162,10 +3218,20 @@ defineExpose({
         inline
         v-model:list-open="audioTracksOpen"
         :chrome-gone="chromeHidden"
+        :has-pin="audioPinView.hasPin.value"
+        :pin-state-of="(t) => audioPinView.statusOf(t)"
+        :pin-progress-of="(t) => audioPinView.progressOf(t)"
+        :pin-foot="audioPinView.foot.value"
+        :pin-space-bytes="audioPinView.spaceBytes.value"
+        :kept-label="audioPinView.keptLabel.value"
+        :pin-busy="audioPinView.busy.value"
+        :pin-busy-progress="audioPinView.busyProgress.value"
+        :pin-visible="isPinVisible"
         @toggle="audio.toggle"
         @skip="audio.skip"
         @seek="audio.seek"
         @track="selectAudioTrack"
+        @pin="onAudioPin"
         @reveal="showChrome"
       />
     </TitanChordproPhoneDock>
