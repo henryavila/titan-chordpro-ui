@@ -1,31 +1,46 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   AUDIO_ART_DEFAULT_PX,
-  audioTrackLabel,
+  audioTrackKey,
   formatAudioClock,
   type AudioTrack,
 } from '@henryavila/titan-chordpro-ui'
 import defaultArt from '../assets/audio-ref-default.jpg'
 import TitanChordproIcon from '../icon/TitanChordproIcon.vue'
+import TitanChordproDialogShell from '../ui/TitanChordproDialogShell.vue'
+import TitanChordproAudioTracks from './TitanChordproAudioTracks.vue'
+import { audioTrackLabelText } from '../audio-track-label'
 
-const props = defineProps<{
-  playing: boolean
-  current: number
-  duration: number
-  error: boolean
-  title: string
-  artist: string
-  art?: string | null
-  artWidth?: number
-  artHeight?: number
-  tracks: AudioTrack[]
-  track: AudioTrack | null
-  /** Phone dock: headphones on the Cifra/Letra row. */
-  inline?: boolean
-  /** Zen / auto-hide: close the card and float the headphones. */
-  chromeGone?: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    playing: boolean
+    current: number
+    duration: number
+    error: boolean
+    title: string
+    artist: string
+    art?: string | null
+    artWidth?: number
+    artHeight?: number
+    tracks: AudioTrack[]
+    track: AudioTrack | null
+    /** Phone dock: headphones on the Cifra/Letra row. */
+    inline?: boolean
+    /** Zen / auto-hide: close the card and float the headphones. */
+    chromeGone?: boolean
+    /** URLs that failed to play in this session. */
+    failed?: ReadonlySet<string>
+    /** Offline rule: which tracks can still play. */
+    playable?: (t: AudioTrack) => boolean
+    offline?: boolean
+  }>(),
+  {
+    failed: () => new Set<string>(),
+    playable: () => true,
+    offline: false,
+  },
+)
 
 const emit = defineEmits<{
   toggle: []
@@ -44,18 +59,41 @@ function legacyKindOf(t: AudioTrack): string | undefined {
 }
 
 function labelTextOf(t: AudioTrack): string {
-  const l = audioTrackLabel(t, props.tracks)
-  return l.group ? `${l.name} · ${l.group}` : l.name
+  return audioTrackLabelText(t, props.tracks)
 }
 
 const trackLabel = computed(() => (props.track ? labelTextOf(props.track) : ''))
 const canSwitch = computed(() => props.tracks.length > 1)
+/** Pills stay only for one group with up to 3 tracks; otherwise one selector. */
+const useSelector = computed(() => {
+  if (props.tracks.length <= 1) return false
+  if (new Set(props.tracks.map((t) => t.group)).size === 1 && props.tracks.length <= 3) return false
+  return true
+})
 
 const open = ref(false)
+const listOpen = ref(false)
+const rootEl = ref<HTMLElement | null>(null)
+/** The phone sheet covers the viewer, not the card. */
+const sheetHost = ref<HTMLElement | null>(null)
+function onKey(e: KeyboardEvent) {
+  if (e.key === 'Escape' && listOpen.value) listOpen.value = false
+}
+onMounted(() => {
+  sheetHost.value =
+    (rootEl.value?.closest('[data-titan-chordpro-root]') as HTMLElement | null) ?? null
+  window.addEventListener('keydown', onKey)
+})
+onUnmounted(() => {
+  window.removeEventListener('keydown', onKey)
+})
 watch(
   () => props.chromeGone,
   (gone) => {
-    if (gone) open.value = false
+    if (gone) {
+      open.value = false
+      listOpen.value = false
+    }
   },
 )
 const artBroken = ref(false)
@@ -95,6 +133,11 @@ function openCard() {
   emit('reveal')
 }
 
+function onPick(t: AudioTrack) {
+  listOpen.value = false
+  emit('track', t)
+}
+
 function onSeek(e: PointerEvent) {
   const el = e.currentTarget as HTMLElement
   const box = el.getBoundingClientRect()
@@ -106,8 +149,9 @@ function onSeek(e: PointerEvent) {
 
 <template>
   <div
+    ref="rootEl"
     class="titan-chordpro-hit titan-chordpro-audio-ref"
-    :class="{ 'is-playing': playing, 'is-closed': !open, 'is-inline': inline }"
+    :class="{ 'is-playing': playing, 'is-closed': !open, 'is-inline': inline, 'is-tracks': listOpen && !inline }"
     data-audio-ref
     role="region"
     aria-label="Áudio de referência"
@@ -164,6 +208,26 @@ function onSeek(e: PointerEvent) {
       </template>
     </template>
 
+    <template v-else-if="listOpen && !inline">
+      <div
+        class="titan-chordpro-audio-tracks-panel"
+        role="dialog"
+        aria-modal="false"
+        aria-label="Faixas"
+      >
+        <TitanChordproAudioTracks
+          :tracks="tracks"
+          :track="track"
+          :title="title"
+          :failed="failed"
+          :playable="playable"
+          :offline="offline"
+          @pick="onPick"
+          @close="listOpen = false"
+        />
+      </div>
+    </template>
+
     <template v-else>
       <div class="titan-chordpro-audio-ref-art" data-audio-art>
         <img
@@ -185,12 +249,28 @@ function onSeek(e: PointerEvent) {
           :class="{ 'is-switch': canSwitch }"
           data-audio-kind
           role="group"
-          :aria-label="canSwitch ? 'Tipo de áudio' : trackLabel"
+          :aria-label="useSelector && track ? `Faixa atual: ${trackLabel}` : canSwitch ? 'Tipo de áudio' : trackLabel"
         >
-          <template v-if="canSwitch">
+          <template v-if="useSelector && track">
+            <button
+              type="button"
+              class="titan-chordpro-audio-pick"
+              data-audio-tracks-open
+              :data-audio-track="track.name"
+              :data-audio-group="track.group"
+              aria-haspopup="dialog"
+              :aria-expanded="listOpen ? 'true' : 'false'"
+              :aria-label="`Faixa: ${trackLabel}. Trocar faixa`"
+              @click="listOpen = true"
+            >
+              <span class="titan-chordpro-audio-pick-name">{{ trackLabel }}</span>
+              <TitanChordproIcon name="chevronDown" :size="13" />
+            </button>
+          </template>
+          <template v-else-if="canSwitch">
             <button
               v-for="t in tracks"
-              :key="`${t.group} ${t.name}`"
+              :key="audioTrackKey(t)"
               type="button"
               :data-audio-kind="legacyKindOf(t)"
               :data-audio-track="t.name"
@@ -222,7 +302,9 @@ function onSeek(e: PointerEvent) {
         <TitanChordproIcon name="x" :size="14" />
       </button>
 
-      <p v-if="error" class="titan-chordpro-audio-ref-error">Não foi possível tocar</p>
+      <p v-if="error" class="titan-chordpro-audio-ref-error">
+        <TitanChordproIcon name="alertTri" :size="14" />Não foi possível tocar esta faixa
+      </p>
 
       <template v-else>
         <div class="titan-chordpro-audio-ref-transport">
@@ -269,5 +351,38 @@ function onSeek(e: PointerEvent) {
         </div>
       </template>
     </template>
+
+    <Teleport v-if="listOpen && inline && sheetHost" :to="sheetHost">
+      <TitanChordproDialogShell variant="sheet" label="Faixas" :closable="false" @close="listOpen = false">
+        <TitanChordproAudioTracks
+          :tracks="tracks"
+          :track="track"
+          :title="title"
+          :failed="failed"
+          :playable="playable"
+          :offline="offline"
+          @pick="onPick"
+          @close="listOpen = false"
+        />
+      </TitanChordproDialogShell>
+    </Teleport>
+    <TitanChordproDialogShell
+      v-else-if="listOpen && inline"
+      variant="sheet"
+      label="Faixas"
+      :closable="false"
+      @close="listOpen = false"
+    >
+      <TitanChordproAudioTracks
+        :tracks="tracks"
+        :track="track"
+        :title="title"
+        :failed="failed"
+        :playable="playable"
+        :offline="offline"
+        @pick="onPick"
+        @close="listOpen = false"
+      />
+    </TitanChordproDialogShell>
   </div>
 </template>

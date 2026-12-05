@@ -795,6 +795,178 @@ describe('TitanChordproAudioRef', () => {
   })
 })
 
+describe('TitanChordproAudioRef track list', () => {
+  const faixas = [
+    { group: 'Referência', name: 'Cantado', url: 'https://cdn.sda/cantado.m4a?h=1' },
+    { group: 'Referência', name: 'Playback', url: 'https://cdn.sda/playback.m4a?h=1' },
+    { group: 'Com guia', name: 'Piano', url: 'https://cdn.sda/piano-guia.m4a?h=1' },
+    { group: 'Com guia', name: 'Violão', url: 'https://cdn.sda/violao-guia.m4a?h=1' },
+    { group: 'Com guia', name: 'Contrabaixo', url: 'https://cdn.sda/baixo-guia.m4a?h=1' },
+    { group: 'Com guia', name: 'Bateria', url: 'https://cdn.sda/bateria-guia.m4a?h=1' },
+    { group: 'Só instrumento', name: 'Piano', url: 'https://cdn.sda/piano-solo.m4a?h=1' },
+    { group: 'Só instrumento', name: 'Violão', url: 'https://cdn.sda/violao-solo.m4a?h=1' },
+    { group: 'Só instrumento', name: 'Contrabaixo', url: 'https://cdn.sda/baixo-solo.m4a?h=1' },
+    { group: 'Só instrumento', name: 'Bateria', url: 'https://cdn.sda/bateria-solo.m4a?h=1' },
+  ]
+  const listBase = {
+    playing: false,
+    current: 12,
+    duration: 90,
+    error: false,
+    title: 'Nova Manhã',
+    artist: 'Coral Exemplo',
+    art: 'https://cdn.sda/a.jpg?h=1',
+    tracks: faixas,
+    track: faixas[2],
+  }
+
+  async function openCard(props: Record<string, unknown> = {}) {
+    const w = mount(TitanChordproAudioRef, { props: { ...listBase, ...props } })
+    await w.get('[data-audio-open]').trigger('click')
+    return w
+  }
+
+  it('one track shows the label alone, without a selector', async () => {
+    const one = faixas[0]!
+    const w = await openCard({ tracks: [one], track: one })
+    expect(w.find('[data-audio-tracks-open]').exists()).toBe(false)
+    expect(w.find('button[data-audio-kind]').exists()).toBe(false)
+    expect(w.text()).toContain('Cantado')
+    w.unmount()
+  })
+
+  it('one group with up to 3 tracks keeps the pills', async () => {
+    const trio = [faixas[0]!, faixas[2]!, faixas[3]!].map((t) => ({ ...t, group: 'Guia' }))
+    const w = await openCard({ tracks: trio, track: trio[0] })
+    expect(w.find('[data-audio-tracks-open]').exists()).toBe(false)
+    expect(w.get('[data-audio-kind]').findAll('button').length).toBe(3)
+    w.unmount()
+  })
+
+  it('more than one group shows one selector with name and group', async () => {
+    const w = await openCard()
+    const sel = w.get('[data-audio-tracks-open]')
+    expect(sel.attributes('aria-haspopup')).toBe('dialog')
+    expect(sel.attributes('aria-expanded')).toBe('false')
+    expect(sel.attributes('aria-label')).toBe('Faixa: Piano · Com guia. Trocar faixa')
+    expect(sel.text()).toContain('Piano')
+    expect(sel.text()).toContain('Com guia')
+    expect(sel.find('[data-icon=chevronDown]').exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('the selector shows the name alone when no other group repeats it', async () => {
+    const w = await openCard({ track: faixas[0] })
+    expect(w.get('[data-audio-tracks-open]').attributes('aria-label')).toBe(
+      'Faixa: Cantado. Trocar faixa',
+    )
+    w.unmount()
+  })
+
+  it('the selector opens a grouped list; picking a row emits track and closes', async () => {
+    const w = await openCard()
+    await w.get('[data-audio-tracks-open]').trigger('click')
+    // Desktop: the panel takes the card's place, so the selector is behind it.
+    expect(w.find('[data-audio-tracks-open]').exists()).toBe(false)
+    const list = w.get('[data-audio-tracks]')
+    expect(list.text()).toContain('Faixas')
+    expect(list.text()).toContain('Nova Manhã · 10 faixas')
+    const groups = list.findAll('[data-audio-tracks-group]').map((n) => n.text())
+    expect(groups).toEqual(['Referência', 'Com guia', 'Só instrumento'])
+    expect(list.findAll('[data-audio-track-row]').length).toBe(10)
+    const picked = list
+      .findAll('[data-audio-track-row]')
+      .find((n) => n.attributes('data-audio-track') === 'Piano' && n.attributes('data-audio-group') === 'Só instrumento')!
+    expect(picked.find('[aria-pressed]').attributes('aria-label')).toBe('Ouvir Piano · Só instrumento')
+    await picked.find('button[aria-pressed]').trigger('click')
+    expect(w.emitted('track')?.[0]).toEqual([faixas[6]])
+    expect(w.find('[data-audio-tracks]').exists()).toBe(false)
+    await w.setProps({ track: faixas[6] })
+    expect(w.get('[data-audio-tracks-open]').attributes('aria-label')).toBe(
+      'Faixa: Piano · Só instrumento. Trocar faixa',
+    )
+    w.unmount()
+  })
+
+  it('on the phone the sheet opens over the card and the selector stays', async () => {
+    const w = await openCard({ inline: true })
+    await w.get('[data-audio-tracks-open]').trigger('click')
+    expect(w.get('[data-audio-tracks-open]').attributes('aria-expanded')).toBe('true')
+    expect(w.get('[data-audio-tracks]').exists()).toBe(true)
+    await w.get('.titan-chordpro-audio-tracks-close').trigger('click')
+    expect(w.find('[data-audio-tracks]').exists()).toBe(false)
+    expect(w.get('[data-audio-tracks-open]').attributes('aria-expanded')).toBe('false')
+    w.unmount()
+  })
+
+  it('one group with more than 3 tracks opens a list without group headers', async () => {
+    const five = ['Piano', 'Violão', 'Contrabaixo', 'Bateria', 'Cordas'].map((name, i) => ({
+      group: 'Só instrumento',
+      name,
+      url: `https://cdn.sda/solo-${i}.m4a?h=1`,
+    }))
+    const w = await openCard({ tracks: five, track: five[2] })
+    expect(w.find('[data-audio-tracks-open]').exists()).toBe(true)
+    await w.get('[data-audio-tracks-open]').trigger('click')
+    const list = w.get('[data-audio-tracks]')
+    expect(list.findAll('[data-audio-tracks-group]').length).toBe(0)
+    expect(list.findAll('[data-audio-track-row]').length).toBe(5)
+    w.unmount()
+  })
+
+  it('a failed track shows Não toca', async () => {
+    const w = await openCard({ failed: new Set([faixas[3]!.url]) })
+    await w.get('[data-audio-tracks-open]').trigger('click')
+    const row = w
+      .get('[data-audio-tracks]')
+      .findAll('[data-audio-track-row]')
+      .find((n) => n.attributes('data-audio-track') === 'Violão')!
+    expect(row.text()).toContain('Não toca')
+    expect(row.find('[data-icon=alertTri]').exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('offline rows that cannot play are disabled and show Sem rede', async () => {
+    const kept = faixas[2]!.url
+    const w = await openCard({ offline: true, playable: (t: { url: string }) => t.url === kept })
+    await w.get('[data-audio-tracks-open]').trigger('click')
+    const rows = w.get('[data-audio-tracks]').findAll('[data-audio-track-row]')
+    const off = rows.filter((n) => n.attributes('data-audio-track') !== 'Piano' || n.attributes('data-audio-group') !== 'Com guia')
+    expect(off.length).toBe(9)
+    for (const row of off) {
+      expect(row.find('button[aria-pressed]').attributes('disabled')).toBeDefined()
+      expect(row.text()).toContain('Sem rede')
+    }
+    expect(off[0]!.find('[data-icon=wifiOff]').exists()).toBe(true)
+    const keptRow = rows.find(
+      (n) => n.attributes('data-audio-track') === 'Piano' && n.attributes('data-audio-group') === 'Com guia',
+    )!
+    expect(keptRow.find('button[aria-pressed]').attributes('disabled')).toBeUndefined()
+    expect(keptRow.text()).not.toContain('Sem rede')
+    w.unmount()
+  })
+
+  it('the selector stays usable after an error', async () => {
+    const w = await openCard({ error: true })
+    expect(w.text()).toContain('Não foi possível tocar esta faixa')
+    const sel = w.get('[data-audio-tracks-open]')
+    expect(sel.exists()).toBe(true)
+    await sel.trigger('click')
+    expect(w.get('[data-audio-tracks]').exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('Escape closes the list', async () => {
+    const w = await openCard()
+    await w.get('[data-audio-tracks-open]').trigger('click')
+    expect(w.find('[data-audio-tracks]').exists()).toBe(true)
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await w.vm.$nextTick()
+    expect(w.find('[data-audio-tracks]').exists()).toBe(false)
+    w.unmount()
+  })
+})
+
 function installMediaSession() {
   const handlers = new Map<string, MediaSessionActionHandler | null>()
   const api = {
