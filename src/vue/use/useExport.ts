@@ -2,7 +2,7 @@ import { computed, ref } from 'vue'
 import {
   AUDIO_ART_DEFAULT_PX,
   audioArtOf,
-  audioTracksOf,
+  audioTrackListOf,
   buildPdfFilename,
   buildPpsxFilename,
   buildSljaFilename,
@@ -109,8 +109,7 @@ export function useExport(opts: UseExportOpts) {
     try {
       const { exportChartBundle } = await import('@henryavila/titan-chordpro-ui/bundle')
       const extras: BundleExtra[] = []
-      const tracks = audioTracksOf(source)
-      if ((tracks.sung || tracks.playback) && !audioArtOf(source)) {
+      if (audioTrackListOf(source).length > 0 && !audioArtOf(source)) {
         const art = hostArt
         extras.push({
           role: 'audio-cover',
