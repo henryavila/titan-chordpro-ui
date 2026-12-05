@@ -4202,6 +4202,12 @@ div.titan-chordpro-head-id {
     max-height: min(480px, calc(100vh - 220px), calc(100cqh - 250px));
   }
 }
+/* Short viewer: the footer joins the panel, so the list gives it one more row. */
+@container (max-height: 560px) {
+  .titan-chordpro-audio-tracks-panel .titan-chordpro-audio-tracks-body {
+    max-height: min(480px, calc(100vh - 220px), calc(100cqh - 285px));
+  }
+}
 /* Phone sheet: the veil already caps the panel at 80% of the viewer, so the
  * list scrolls inside itself and its head never leaves the viewer. */
 .titan-chordpro-bottom-sheet .titan-chordpro-audio-tracks-body {
@@ -4436,34 +4442,39 @@ div.titan-chordpro-head-id {
   gap: 4px;
   color: var(--muted);
 }
-/* List footer: the rule, the no-space warning, or offline. */
+/* List footer: the rule, the no-space warning, or offline. The rule stays on
+ * one line: the sheet is capped at 80% of the viewer and ten rows must still
+ * fit without scrolling the list. */
 .titan-chordpro-audio-tracks-foot {
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: 9px;
-  padding: 12px 14px 16px;
+  gap: 8px;
+  padding: 8px 12px 10px;
   border-top: 1px solid var(--line-soft);
 }
 .titan-chordpro-audio-tracks-rule {
   margin: 0;
   display: flex;
   align-items: center;
-  gap: 10px;
-  font-size: 12.5px;
-  line-height: 1.45;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.35;
   font-weight: 500;
   color: var(--muted);
 }
 .titan-chordpro-audio-tracks-rule span {
   flex: 1;
   min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .titan-chordpro-audio-tracks-warn {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  padding: 11px 12px;
+  gap: 8px;
+  padding: 9px 10px;
   border-radius: 12px;
   background: var(--danger-soft);
   border: 1px solid var(--danger);

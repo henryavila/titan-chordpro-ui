@@ -19,7 +19,7 @@ async function fitWithoutScrolling(page: import('@playwright/test').Page) {
 async function pickPianoSolo(page: import('@playwright/test').Page) {
   await page
     .locator(
-      '[data-audio-track-row][data-audio-track="Piano"][data-audio-group="Só instrumento"] button',
+      '[data-audio-track-row][data-audio-track="Piano"][data-audio-group="Só instrumento"] button.titan-chordpro-audio-tracks-main',
     )
     .click()
   await expect(page.locator('[data-audio-tracks]')).toHaveCount(0)
@@ -250,4 +250,84 @@ test('short viewers keep the list inside; the list scrolls within itself', async
   )
   expect(sheetScrolls, 'the sheet itself stays put; only the list scrolls').toBe(false)
   await lastRowReachable(page)
+})
+
+/** Deterministic download: small bytes with Content-Length, delayed so the ring shows. */
+async function stubPinDownload(page: import('@playwright/test').Page, delayMs = 500) {
+  await page.route(/ref-audio.*?\.wav\?t=/, async (route) => {
+    await new Promise((r) => setTimeout(r, delayMs))
+    const body = Buffer.alloc(8192)
+    await route.fulfill({
+      status: 200,
+      contentType: 'audio/wav',
+      headers: { 'Content-Length': String(body.length) },
+      body,
+    })
+  })
+}
+
+function pinOf(page: import('@playwright/test').Page, name: string, group: string) {
+  return page.locator(
+    `[data-audio-track-row][data-audio-track="${name}"][data-audio-group="${group}"] [data-audio-pin]`,
+  )
+}
+
+test('keeps a track on the device, swaps with a toast, and removes it', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1180, height: 720 })
+  await stubPinDownload(page)
+  await page.goto('/?audio=faixas')
+  await openCard(page)
+  await page.locator('[data-audio-tracks-open]').click()
+  await expect(page.locator('[data-audio-tracks]')).toBeVisible()
+
+  const pinA = pinOf(page, 'Piano', 'Com guia')
+  await pinA.click()
+  await expect(pinA).toHaveAttribute('data-pin-state', 'busy')
+  expect(await pinA.getAttribute('aria-label')).toContain('Guardando Piano · Com guia')
+  await expect(pinA).toHaveAttribute('data-pin-state', 'saved', { timeout: 10000 })
+  await page.locator('.titan-chordpro-audio-tracks-close').click()
+  const kept = page.locator('[data-audio-kept]')
+  await expect(kept).toContainText('No aparelho: Piano · Com guia')
+
+  // Swap: while the new download runs, the previous kept track stays.
+  await page.locator('[data-audio-tracks-open]').click()
+  const pinB = pinOf(page, 'Piano', 'Só instrumento')
+  await pinB.click()
+  await expect(pinB).toHaveAttribute('data-pin-state', 'busy')
+  await expect(pinA).toHaveAttribute('data-pin-state', 'saved')
+  await expect(pinB).toHaveAttribute('data-pin-state', 'saved', { timeout: 10000 })
+  await expect(pinA).toHaveAttribute('data-pin-state', 'none')
+  await expect(page.locator('[data-titan-chordpro-toast]')).toContainText(
+    'No aparelho: Piano · Só instrumento · Saiu Piano · Com guia',
+  )
+  await page.locator('.titan-chordpro-audio-tracks-close').click()
+  await expect(kept).toContainText('No aparelho: Piano · Só instrumento')
+
+  // Remove the kept track.
+  await page.locator('[data-audio-tracks-open]').click()
+  await pinOf(page, 'Piano', 'Só instrumento').click()
+  await expect(pinOf(page, 'Piano', 'Só instrumento')).toHaveAttribute(
+    'data-pin-state',
+    'none',
+  )
+  await page.locator('.titan-chordpro-audio-tracks-close').click()
+  await expect(kept).toHaveCount(0)
+})
+
+test('phone: keeps a track from the sheet and the card names it', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await stubPinDownload(page, 200)
+  await page.goto('/?audio=faixas')
+  await openCard(page)
+  await page.locator('[data-audio-tracks-open]').click()
+  await expect(page.locator('[data-audio-tracks]')).toBeVisible()
+  const pin = pinOf(page, 'Piano', 'Com guia')
+  await pin.click()
+  await expect(pin).toHaveAttribute('data-pin-state', 'saved', { timeout: 10000 })
+  await page.locator('.titan-chordpro-audio-tracks-close').click()
+  await expect(page.locator('[data-audio-kept]')).toContainText('No aparelho: Piano')
 })
