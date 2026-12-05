@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, nextTick, ref, type Ref } from 'vue'
-import { setAudioUrl, setRehearsalAudio } from '../../src/core/index'
+import { setAudioTracks, setAudioUrl, setRehearsalAudio } from '../../src/core/index'
 import { TitanChordpro } from '../../src/vue/index'
 import TitanChordproAudioRef from '../../src/vue/chrome/TitanChordproAudioRef.vue'
 import { AUDIO_SKIP_SEC, useAudioRef, type AudioRefOpts } from '../../src/vue/use/useAudioRef'
@@ -956,12 +956,25 @@ describe('TitanChordproAudioRef track list', () => {
     w.unmount()
   })
 
-  it('Escape closes the list', async () => {
+  it('Escape no longer closes the list on its own: the viewer owns that key', async () => {
     const w = await openCard()
     await w.get('[data-audio-tracks-open]').trigger('click')
     expect(w.find('[data-audio-tracks]').exists()).toBe(true)
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
     await w.vm.$nextTick()
+    expect(w.find('[data-audio-tracks]').exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('the list opens and closes through v-model:list-open', async () => {
+    const w = await openCard()
+    await w.get('[data-audio-tracks-open]').trigger('click')
+    expect(w.emitted('update:listOpen')?.[0]).toEqual([true])
+    expect(w.find('[data-audio-tracks]').exists()).toBe(true)
+    await w.setProps({ listOpen: true })
+    await w.get('.titan-chordpro-audio-tracks-close').trigger('click')
+    expect(w.emitted('update:listOpen')?.pop()).toEqual([false])
+    await w.setProps({ listOpen: false })
     expect(w.find('[data-audio-tracks]').exists()).toBe(false)
     w.unmount()
   })
@@ -1225,6 +1238,85 @@ describe('chrome while the reference plays', () => {
     await w.get('[data-titan-chordpro-scroll]').trigger('click')
     await flushPromises()
     expect(chromeGone(w).every(Boolean)).toBe(true)
+    w.unmount()
+  })
+})
+
+describe('viewer track list: Escape and auto-hide', () => {
+  const faixas = [
+    { group: 'Referência', name: 'Cantado', url: 'https://cdn.sda/cantado.m4a?h=1' },
+    { group: 'Referência', name: 'Playback', url: 'https://cdn.sda/playback.m4a?h=1' },
+    { group: 'Com guia', name: 'Piano', url: 'https://cdn.sda/piano-guia.m4a?h=1' },
+    { group: 'Com guia', name: 'Violão', url: 'https://cdn.sda/violao-guia.m4a?h=1' },
+    { group: 'Com guia', name: 'Contrabaixo', url: 'https://cdn.sda/baixo-guia.m4a?h=1' },
+    { group: 'Com guia', name: 'Bateria', url: 'https://cdn.sda/bateria-guia.m4a?h=1' },
+    { group: 'Só instrumento', name: 'Piano', url: 'https://cdn.sda/piano-solo.m4a?h=1' },
+    { group: 'Só instrumento', name: 'Violão', url: 'https://cdn.sda/violao-solo.m4a?h=1' },
+    { group: 'Só instrumento', name: 'Contrabaixo', url: 'https://cdn.sda/baixo-solo.m4a?h=1' },
+    { group: 'Só instrumento', name: 'Bateria', url: 'https://cdn.sda/bateria-solo.m4a?h=1' },
+  ]
+
+  async function viewerWithTracks(width: number, props: Record<string, unknown> = {}) {
+    const source = setAudioTracks(loadFixture(JESUS_1), faixas)
+    return viewerAt(width, { source, ...props })
+  }
+
+  async function openList(w: Awaited<ReturnType<typeof viewerAt>>) {
+    await w.get('[data-audio-open]').trigger('click')
+    await w.get('[data-audio-tracks-open]').trigger('click')
+    expect(w.find('[data-audio-tracks]').exists()).toBe(true)
+  }
+
+  function esc() {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+  }
+
+  it('Escape with the list open closes only the list', async () => {
+    const w = await viewerWithTracks(1024, { autoHide: false })
+    await openList(w)
+    await w.get('[data-met-btn]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-met-tap]').exists()).toBe(true)
+    esc()
+    await flushPromises()
+    expect(w.find('[data-audio-tracks]').exists()).toBe(false)
+    expect(w.find('[data-audio-tracks-open]').exists()).toBe(true)
+    expect(w.find('[data-met-tap]').exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('Escape with the list closed keeps the viewer behaviour', async () => {
+    const w = await viewerWithTracks(1024, { autoHide: false })
+    await w.get('[data-audio-open]').trigger('click')
+    await w.get('[data-met-btn]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-met-tap]').exists()).toBe(true)
+    esc()
+    await flushPromises()
+    expect(w.find('[data-met-tap]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('an open list pins the chrome while Rolar hides it otherwise', async () => {
+    installLiveAudio()
+    const w = await viewerWithTracks(390, { autoHide: true })
+    const el = w.get('[data-titan-chordpro-scroll]').element as HTMLElement
+    Object.defineProperty(el, 'scrollHeight', { configurable: true, value: 4000 })
+    Object.defineProperty(el, 'clientHeight', { configurable: true, value: 500 })
+    observers.forEach((cb) => cb([{ contentRect: { width: 390, height: 800 } }]))
+    await flushPromises()
+    await openList(w)
+    await w.get('[data-scroll]').trigger('click')
+    await flushPromises()
+    await nextTick()
+    expect(w.find('[data-audio-tracks]').exists()).toBe(true)
+    const dock = w.get('[data-scroll]').element.closest('.titan-chordpro-chrome') as HTMLElement
+    expect(dock.classList.contains('is-hidden'), 'open list pins the chrome').toBe(false)
+    await w.get('.titan-chordpro-audio-tracks-close').trigger('click')
+    await flushPromises()
+    await nextTick()
+    expect(w.find('[data-audio-tracks]').exists()).toBe(false)
+    expect(dock.classList.contains('is-hidden'), 'closing the list frees auto-hide').toBe(true)
     w.unmount()
   })
 })

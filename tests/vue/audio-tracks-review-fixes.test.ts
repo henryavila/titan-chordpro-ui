@@ -41,27 +41,11 @@ function rules(): string[] {
   return out
 }
 
-/** Last index of a rule whose selector normalises to `sel`. */
-function lastIndex(sel: string): number {
-  const all = rules()
-  return all.lastIndexOf(sel)
-}
-
 describe('FAIXAS-T5B review fixes', () => {
-  it('F01: the track selector beats the unselected pill rule', () => {
-    const pill = '.titan-chordpro-audio-ref-kind.is-switch > button'
-    const all = rules()
-    const pillSpec = spec(pill)
-    const pickRules = all.filter((s) => s.includes('.titan-chordpro-audio-pick'))
-    expect(pickRules.length).toBeGreaterThan(0)
-    const wins = pickRules.some((s) => {
-      const base = s.split(':')[0]
-      void base
-      return cmp(spec(s), pillSpec) > 0 && lastIndex(s) > lastIndex(pill)
-    })
-    expect(wins, 'no .titan-chordpro-audio-pick rule beats the pill rule').toBe(true)
-  })
-
+  // F01 (selector specificity) and F03 (panel height cap) were word games:
+  // they passed even when the pill rule won or the cap missed the viewer.
+  // Their behaviour now lives in tests/browser/audio-tracks.spec.ts, which
+  // reads computed colours and the panel/sheet boxes in a real viewer.
   it('F02: selected row and close button beat the root button reset', () => {
     const reset = '.titan-chordpro-root button'
     const resetSpec = spec(reset)
@@ -80,14 +64,5 @@ describe('FAIXAS-T5B review fixes', () => {
     const closeWins = closeBase.some((s) => cmp(spec(s), resetSpec) > 0)
     expect(onWins, 'selected tracks-main loses to .titan-chordpro-root button').toBe(true)
     expect(closeWins, 'tracks-close loses to .titan-chordpro-root button').toBe(true)
-  })
-
-  it('F03: the desktop panel caps itself to the viewport so the body scrolls', () => {
-    const baseBody =
-      css.match(/\.titan-chordpro-audio-tracks-body\s*\{[^}]*\}/)?.[0] ?? ''
-    expect(baseBody).toContain('overflow-y')
-    const capped =
-      css.match(/\.titan-chordpro-audio-tracks-panel\s+\.titan-chordpro-audio-tracks-body\s*\{[^}]*\}/)?.[0] ?? ''
-    expect(capped).toMatch(/100d?vh/)
   })
 })
