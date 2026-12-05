@@ -1,4 +1,4 @@
-import { computed, type ComputedRef, type Ref } from 'vue'
+import { computed, ref, type ComputedRef, type Ref } from 'vue'
 import type { AudioArt, AudioTrack } from '@henryavila/titan-chordpro-ui'
 import type { useAudioRef } from './useAudioRef'
 
@@ -25,7 +25,10 @@ export type AudioRefBind = {
   track: AudioTrack | null
 }
 
-/** The card binds read from many places; this keeps the mount in one piece. */
+/**
+ * The card binds read from many places; this keeps the mount in one piece —
+ * props and the track-list flag the viewer pins the chrome with.
+ */
 export function useAudioRefBind(deps: {
   audio: AudioState
   title: Ref<string>
@@ -35,8 +38,13 @@ export function useAudioRefBind(deps: {
   track: Ref<AudioTrack | null>
   playable: (t: AudioTrack) => boolean
   online: Ref<boolean>
-}): ComputedRef<AudioRefBind> {
-  return computed(() => ({
+}): {
+  bind: ComputedRef<AudioRefBind>
+  /** Which track list the musician is choosing: like any open sheet, it pins the chrome. */
+  tracksOpen: Ref<boolean>
+} {
+  const tracksOpen = ref(false)
+  const bind = computed((): AudioRefBind => ({
     playing: deps.audio.playing.value,
     current: deps.audio.current.value,
     duration: deps.audio.duration.value,
@@ -52,4 +60,5 @@ export function useAudioRefBind(deps: {
     tracks: deps.tracks.value,
     track: deps.track.value,
   }))
+  return { bind, tracksOpen }
 }

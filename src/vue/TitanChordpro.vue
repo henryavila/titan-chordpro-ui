@@ -386,8 +386,6 @@ const moreOpen = ref(false)
 
 const metOpen = ref(false)
 const lens = ref<Lens>(props.lens ?? 'none')
-/** Which track list the musician is choosing: like any open sheet, it pins the chrome. */
-const audioTracksOpen = ref(false)
 /** Dual chart: show the capo shape above the real chord, song-wide. */
 const capoMap = ref(true)
 const hideComments = ref(props.hideComments)
@@ -2048,7 +2046,7 @@ const fsTitle = computed(() => {
   return fs.value ? 'Sair do modo imersivo' : 'Modo imersivo'
 })
 
-const audioRefBind = useAudioRefBind({
+const { bind: audioRefBind, tracksOpen: audioTracksOpen } = useAudioRefBind({
   audio,
   title: audioTitle,
   artist: audioArtist,
@@ -2492,8 +2490,7 @@ function onKey(e: KeyboardEvent) {
   else if (k === 'a' || k === 'A') toggleFit()
   else if (k === 'c' || k === 'C') capoOpen.value = !capoOpen.value
   else if (k === 'Escape') {
-    // The open track list is the topmost sheet: it closes, and nothing else.
-    if (audioTracksOpen.value) audioTracksOpen.value = false
+    if (audioTracksOpen.value) audioTracksOpen.value = false // topmost sheet closes, nothing else
     else if (novaOpen.value) novaOpen.value = false
     else if (ov.myPanel.value) ov.closeMy()
     else if (ov.queueOpen.value) ov.closeQueue()
@@ -2607,8 +2604,7 @@ let swipeGen = 0
 const swipeBlocked = computed(
   () =>
     isEdit.value ||
-    sheet.value ||
-    audioTracksOpen.value ||
+    sheet.value || audioTracksOpen.value ||
     moreOpen.value ||
     setlist.listOpen.value ||
     !!scoreEd.value ||
@@ -2778,10 +2774,7 @@ watch(hintFit, (v) => {
   // The hint's clock only starts once it is actually on screen.
   if (v && !hintT) hintT = window.setTimeout(() => dismissHint(), 9000)
 })
-/** The card unmounts in edit: drop its list flag so the chrome is not pinned shut. */
-watch(isEdit, (on) => {
-  if (on) audioTracksOpen.value = false
-})
+watch(isEdit, (on) => { if (on) audioTracksOpen.value = false }) // the card unmounts in edit
 watch(sheet, async (open) => {
   if (open) {
     lastFocus = document.activeElement as HTMLElement
