@@ -7,7 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.11.0] - 2026-12-05
+## [1.0.0] - 2026-12-05
+
+Primeira versão estável. Daqui em diante, uma mudança que obriga o app a se ajustar só sai em versão maior (2.0); recursos novos saem em 1.x e correções em 1.0.x. O app que usa o Titan precisa trocar a dependência para `^1.0.0` e fazer os ajustes marcados como BREAKING CHANGE abaixo.
 
 ### Removed
 - **BREAKING CHANGE — nome da cifra embutida:** no app que mostra a cifra, passe a montar `<TitanChordpro>` e atualize os nomes do documento e do controlador usados na integração. Ajuste também os estilos, os seletores da tela e as chaves onde o app guarda preferências, versões pessoais e sugestões: o prefixo `cpv` passa a `titan-chordpro` (`cpv:user-preferences` vira `titan-chordpro:user-preferences`, por exemplo). Sem esse ajuste, a cifra pode ficar sem estilos e escolhas já guardadas deixam de aparecer. Migre esses dados antes de atualizar o pacote; os nomes antigos não são lidos. Os modos `view`/`edit`, as diretivas `x_titan_*` e as marcas `x///` continuam iguais.
@@ -27,7 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Partitura da música inteira:** quando o Guitar Pro ou MusicXML começa no compasso 1 e cobre o arquivo, o interruptor Cifra / Letra ganha **Partitura**. A cifra em texto sai da página e fica a pauta, na largura da leitura. O Rolar segue o tempo dos compassos do arquivo. A− e A+ aumentam ou diminuem a pauta. O clique acompanha o andamento que está passando.
 - **Sem internet nos itens que pedem rede:** Sugerir alteração e Cifra Club ganham o selo Sem internet quando o aparelho está offline. O toque explica: a sugestão fica na Minha versão; no Cifra Club, use Arquivo ou Texto. Ler, transpor, Rolar e exportar continuam. O app pode passar `online` se souber melhor que o navegador.
 - **Cache da lista inteira:** em um ensaio curto, passe `prefetch-all` para o Titan buscar todas as cifras (`loadSong` ou `source`) e guardar o áudio de cada uma, não só a da tela e as duas vizinhas. A lista grande do demo continua no modo vizinho. No hub, **Lista em cache** abre três músicas pedidas uma a uma, com o cache ligado.
-- **Demo PWA, sem internet:** abra o demo uma vez com rede. Depois, no ícone da tela inicial, a cifra, a lista, o metrônomo e o áudio já visitado abrem sem internet. As letras Sora e Space Mono vêm no próprio aplicativo. Importar do Cifra Club e a duração do YouTube pedem rede. O app que embute o Titan instala o PWA no site dele; o pacote não registra service worker. Modelo: o demo deste repositório, também no GitHub Pages.
+- **Demo PWA, sem internet:** abra o demo uma vez com rede. Depois, no ícone da tela inicial, a cifra, a lista, o metrônomo e o áudio já visitado abrem sem internet. As letras Sora e Space Mono vêm no próprio aplicativo. Importar do Cifra Club e a duração do YouTube pedem rede. O app que embute o Titan instala o PWA no site dele; o pacote não registra service worker. Modelo: o demo deste repositório, publicado na Cloudflare.
 - **Compasso na faixa e na lista:** o 4/4, 6/8 ou outro `{time:}` da cifra aparece no mesmo chip da ficha, ao lado do Tom na faixa do título e ao lado do andamento na lista do ensaio. Sem `{time:}` no arquivo, o chip não entra.
 - **Baixar o arquivo do solo:** em um trecho Guitar Pro/MusicXML, toque nos três pontos ao lado do nome e em **Baixar** para receber o arquivo original no aparelho. O download usa o nome do trecho na cifra, com a extensão do arquivo (por exemplo, `Solo de entrada.gp`).
 - **Opções do trecho num só lugar:** TAB, Partitura, ritmo, notas, zoom e o download ficam no menu dos três pontos, na linha do nome. Um toque no nome ou na seta continua abrindo ou recolhendo o trecho na hora. No celular o menu sobe como o de Mais da cifra; no computador a lista fica presa nos três pontos. TAB e Partitura usam o mesmo interruptor de Cifra e Letra, e cada escolha mostra o estado à direita, como as outras opções.
@@ -278,8 +280,8 @@ Quando a página do Cifra Club não vem (o site responde bloqueado), a demo busc
 - **Import Cifra Club:** ignora tablaturas `.tabs`, não perde rótulos de seção no `.kvMV` aninhado, normaliza Intro → INTRODUÇÃO.
 - **Metrônomo:** só o tempo 1 usa a cor do tema; 2–4 pulsam com `--beat-rest` no claro e no escuro.
 
-[Unreleased]: https://github.com/henryavila/titan-chordpro-ui/compare/v0.11.0...HEAD
-[0.11.0]: https://github.com/henryavila/titan-chordpro-ui/releases/tag/v0.11.0
+[Unreleased]: https://github.com/henryavila/titan-chordpro-ui/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/henryavila/titan-chordpro-ui/releases/tag/v1.0.0
 [0.10.0]: https://github.com/henryavila/titan-chordpro-ui/releases/tag/v0.10.0
 [0.9.0]: https://github.com/henryavila/titan-chordpro-ui/releases/tag/v0.9.0
 [0.8.0]: https://github.com/henryavila/titan-chordpro-ui/releases/tag/v0.8.0
