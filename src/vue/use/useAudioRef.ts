@@ -190,7 +190,10 @@ export function useAudioRef(url: Ref<string | null>, opts: AudioRefOpts = {}) {
       /* not seekable yet */
     }
     current.value = 0
-    if (gen === generation && wantResume) void play()
+    if (gen === generation && wantResume) {
+      wantResume = false
+      void play()
+    }
   }
 
   async function play() {
