@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- **Partituras na cifra:** as notas e ligaduras também são desenhadas em apps que usam VexFlow 5, mantendo a fonte dos números da TAB (para o host: peer opcional `vexflow: ^4.2.3 || ^5.1.0`).
 - **Trocar de faixa no meio da música:** no cartão de áudio, a faixa nova continua do ponto em que a música estava, tocando se estava tocando. Antes, a troca voltava para o começo. Passar para outra música da lista continua começando do zero.
 - **Nome da versão:** o campo e o botão de Nova versão e Renomear, no menu Versão, ganham borda e fundo. A letra do campo tem 16px para o telefone não aproximar a tela.
 - **Lista em cache pelo endereço antigo:** `/?ensaio=cache` abre as três músicas com o cache ligado. No GitHub Pages, Hinário Exemplo e Demos Titan no shell do site voltam ao hub do PWA.

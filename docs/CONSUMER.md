@@ -95,7 +95,7 @@ Bookmarks antigos (`/?ficha=1`, `/?ensaio=juntas`) redirecionam para a página n
 ```sh
 pnpm add @henryavila/titan-chordpro-ui
 # peers: vue ^3.5 (obrigatório para a UI)
-#        vexflow (só se for desenhar {x_titan_start_of_score}/{sot})
+#        vexflow ^4.2.3 || ^5.1.0 (4.2.3+ ou 5.1+, majors 4 e 5; só se for desenhar {x_titan_start_of_score}/{sot})
 #        pdfjs-dist (só se for importar PDF)
 ```
 

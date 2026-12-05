@@ -152,7 +152,7 @@ import { TitanChordpro } from '@henryavila/titan-chordpro-ui/vue'
 import type { TitanChordproProps } from '@henryavila/titan-chordpro-ui/vue'
 ```
 
-`@henryavila/titan-chordpro-ui/vue` already pulls `./vue/style.css`. Import that path yourself only if you need to control order. `vue` and (for `{x_titan_start_of_score}`/`{sot}`) `vexflow` are peer dependencies. The UI expects **Sora** + **Space Mono**; remap `font-family` on `.titan-chordpro-root` if the host loads other faces.
+`@henryavila/titan-chordpro-ui/vue` already pulls `./vue/style.css`. Import that path yourself only if you need to control order. `vue` and (for `{x_titan_start_of_score}`/`{sot}`) `vexflow` (4.2.3+ in major 4, or 5.1+) are peer dependencies. The UI expects **Sora** + **Space Mono**; remap `font-family` on `.titan-chordpro-root` if the host loads other faces.
 
 Guia: [`docs/CONSUMER.md`](docs/CONSUMER.md). Demo: `pnpm dev` — `/` índice
 (standalone × shell, uma cifra × apresentação); `/standalone.html` a cifra
@@ -445,13 +445,13 @@ dedilhado foi fixado à mão (`@corda/casa`). Uma figura maior do que o que rest
 do compasso não estica a barra: é partida em figuras legais e ligada (`~l`),
 e volta somada numa nota só na leitura.
 
-O modelo é framework-free (`src/core/score.ts`); só o desenho usa **VexFlow**,
+O modelo é framework-free (`src/core/score.ts`); só o desenho usa **VexFlow 4.2.3+ ou 5.1+** (majors 4 e 5),
 que é `peerDependency` **opcional** e entra por import tardio: quem nunca mostra
 `{x_titan_start_of_score}` não embarca um gravador de partitura. Sem ele a leitura cai no texto da
 fonte e o resto do pacote não muda.
 
 ```bash
-pnpm add vexflow   # só se as cifras tiverem {x_titan_start_of_score} ou {sot}
+pnpm add 'vexflow@^4.2.3 || ^5.1.0'   # só se as cifras tiverem {x_titan_start_of_score} ou {sot}
 ```
 
 A TAB de texto legada (`{sot}`) abre importada no mesmo editor — cada coluna
