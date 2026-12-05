@@ -4,14 +4,11 @@ Demo real do `<TitanChordpro>`: hub + standalone + shell + lista. É um **PWA**:
 depois da primeira visita com internet, as páginas, as cifras do corpus, as
 fontes, o metrônomo e o áudio empacotado abrem sem rede (ícone na tela
 inicial, `display: standalone`). Cifra Club e duração do YouTube continuam
-precisando do proxy (Cloudflare). No GitHub Pages esses dois caminhos não
-existem; a UI mostra o erro de sempre.
+precisando do proxy (Cloudflare).
 
-**PWA / GitHub Pages:** `pnpm build:pages` com `VITE_BASE=/titan-chordpro-ui/`
-gera `dist-demo/` com `sw.js` e `manifest.webmanifest`. O workflow
-`.github/workflows/pages.yml` publica em
-`https://henryavila.github.io/titan-chordpro-ui/`. Ligue Pages → Source →
-GitHub Actions na primeira vez.
+**PWA:** `pnpm build:pages` gera `dist-demo/` com `sw.js` e
+`manifest.webmanifest`. O demo é publicado na Cloudflare (Worker com assets),
+como descrito em [Build e deploy](#build-e-deploy).
 
 **Persistência de lab:** o overlay pessoal, a fila de sugestões e a cifra
 

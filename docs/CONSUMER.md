@@ -352,8 +352,8 @@ O host pré-carrega o repertório com `fillAudioCache` / `matchAudio` /
 Reabrir a página sem internet é do **host**: service worker + precache da
 casca (HTML/JS/CSS/fontes) + cifras em `songs[].source` ou `loadSong` que lê
 IndexedDB primeiro + `persistAsset` local para GPX/imagem/áudio. O pacote não
-registra service worker. Modelo: o demo deste repositório (PWA no GitHub
-Pages). Cifra Club, duração do YouTube e o POST de sugestão pedem rede. Sem
+registra service worker. Modelo: o demo deste repositório (PWA na Cloudflare).
+Cifra Club, duração do YouTube e o POST de sugestão pedem rede. Sem
 internet o Titan marca esses itens (selo **Sem internet**) e, no toque,
 explica: a sugestão fica na Minha versão; no Cifra Club, Arquivo ou Texto.
 A leitura, o transpor, o Rolar e o exportar continuam. Passe `online` se o
