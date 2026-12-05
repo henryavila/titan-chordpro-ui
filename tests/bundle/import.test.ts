@@ -344,14 +344,16 @@ describe('importChartBundle', () => {
     ].join('\n')
     const original = audioTrackListOf(source)
     expect(original).toHaveLength(10)
-    const packed = await exportChartBundle(source, { loadAsset: async () => ({ bytes: audio }) })
-    const exported = new TextDecoder().decode((await unzip(packed.bytes)).get(packed.chart)!)
+    const packed = await exportChartBundle(source, { loadAsset: async (ref: string) => ({ bytes: new TextEncoder().encode(`audio-for:${ref}`) }) })
+    const exportedMembers = await unzip(packed.bytes)
+    const exported = new TextDecoder().decode(exportedMembers.get(packed.chart)!)
     const localByUrl = new Map<string, string>()
     const exportedLines = exported.split('\n').filter(line => line.includes('x_titan_audio_track'))
     expect(exportedLines).toHaveLength(10)
     original.forEach((track, i) => {
       const local = exportedLines[i]!.split('|').pop()!.replace(/\}\s*$/, '').trim()
       expect(local).toMatch(/^audios\/audio-\d+\.wav$/)
+      expect(new TextDecoder().decode(exportedMembers.get(local)!)).toBe(`audio-for:${track.url}`)
       localByUrl.set(track.url, local)
     })
     const imported = await importChartBundle(packed.bytes, {

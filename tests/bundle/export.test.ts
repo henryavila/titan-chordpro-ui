@@ -87,17 +87,24 @@ describe('Cifra completa offline archive', () => {
       '{x_titan_audio_sung: https://media.example/voz.wav}',
       '{x_titan_audio_playback: https://media.example/base.wav}',
     ].join('\n')
-    const loadAsset = vi.fn(async (_ref: string, _kind: string) => ({ bytes: audio }))
+    const loadAsset = vi.fn(async (ref: string, _kind: string) => ({ bytes: new TextEncoder().encode(`audio-for:${ref}`) }))
     const result = await exportChartBundle(source, { loadAsset })
     expect(loadAsset.mock.calls.filter(([, kind]) => kind === 'audio')).toHaveLength(12)
     const entries = unzip(result.bytes)
     const text = new TextDecoder().decode(entries.get(result.chart))
     expect(text).not.toContain('media.example')
+    const want = new Map<string, string>()
+    {
+      let m = 0
+      for (const [group, names] of groups) for (const name of names) want.set(`${group} | ${name}`, urls[m++]!)
+    }
     for (const [group, names] of groups) {
       for (const name of names) {
         const line = text.split('\n').find(line => line.includes(`${group} | ${name} |`))
         expect(line).toBeTruthy()
         expect(line).toMatch(/audios\/audio-\d+\.wav/)
+        const local = line!.split('|').pop()!.replace(/\}\s*$/, '').trim()
+        expect(new TextDecoder().decode(entries.get(local)!)).toBe(`audio-for:${want.get(`${group} | ${name}`)}`)
       }
     }
     expect(text).toContain('{x_titan_audio_sung: audios/')
@@ -107,7 +114,7 @@ describe('Cifra completa offline archive', () => {
     expect(trackAssets).toHaveLength(10)
     for (const asset of trackAssets) {
       expect(asset.kind).toBe('audio')
-      expect(entries.get(asset.path)).toEqual(audio)
+      expect(new TextDecoder().decode(entries.get(asset.path)!)).toMatch(/^audio-for:https:\/\/media\.example\/(faixa-\d+\.wav|voz\.wav|base\.wav)$/)
     }
     expect(source).toContain('media.example')
   })
@@ -141,6 +148,38 @@ describe('Cifra completa offline archive', () => {
     const text = new TextDecoder().decode(unzip(result.bytes).get(result.chart))
     expect(text).toContain('Violão | Base | audios/')
     expect(text).not.toContain('media.example')
+  })
+
+  it('packs a track line written without the colon, hidden or not', async () => {
+    const source = [
+      '{x_titan_audio_track Violão | Base | https://media.example/guia.wav}',
+      '#~ {x_titan_audio_track Violão | Solo | https://media.example/solo.wav}',
+    ].join('\n')
+    const loadAsset = vi.fn(async (_ref: string, _kind: string) => ({ bytes: audio }))
+    const result = await exportChartBundle(source, { loadAsset })
+    expect(loadAsset).toHaveBeenCalledTimes(2)
+    const text = new TextDecoder().decode(unzip(result.bytes).get(result.chart))
+    expect(text).not.toContain('media.example')
+    expect(text).toContain('{x_titan_audio_track Violão | Base | audios/')
+    expect(text).toMatch(/^#~ \{x_titan_audio_track Violão \| Solo \| audios\/audio-\d+\.wav\}$/m)
+  })
+
+  it('keeps the space before the closing brace of a track line', async () => {
+    const result = await exportChartBundle(
+      '{x_titan_audio_track: Violão | Base | https://media.example/guia.wav }',
+      { loadAsset: async () => ({ bytes: audio }) },
+    )
+    const text = new TextDecoder().decode(unzip(result.bytes).get(result.chart))
+    expect(text).toBe('{x_titan_audio_track: Violão | Base | audios/audio-1.wav }')
+  })
+
+  it('keeps a compact track line compact', async () => {
+    const result = await exportChartBundle(
+      '{x_titan_audio_track:G|N|https://media.example/guia.wav}',
+      { loadAsset: async () => ({ bytes: audio }) },
+    )
+    const text = new TextDecoder().decode(unzip(result.bytes).get(result.chart))
+    expect(text).toBe('{x_titan_audio_track:G|N|audios/audio-1.wav}')
   })
 
   it('packs a hidden track line and keeps it hidden', async () => {
