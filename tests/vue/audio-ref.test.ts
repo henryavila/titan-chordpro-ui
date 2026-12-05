@@ -817,7 +817,7 @@ describe('TitanChordproAudioRef track list', () => {
     artist: 'Coral Exemplo',
     art: 'https://cdn.sda/a.jpg?h=1',
     tracks: faixas,
-    track: faixas[2],
+    track: faixas[2]!,
   }
 
   async function openCard(props: Record<string, unknown> = {}) {
@@ -892,7 +892,7 @@ describe('TitanChordproAudioRef track list', () => {
     const w = await openCard({ inline: true })
     await w.get('[data-audio-tracks-open]').trigger('click')
     expect(w.get('[data-audio-tracks-open]').attributes('aria-expanded')).toBe('true')
-    expect(w.get('[data-audio-tracks]').exists()).toBe(true)
+    expect(w.find('[data-audio-tracks]').exists()).toBe(true)
     await w.get('.titan-chordpro-audio-tracks-close').trigger('click')
     expect(w.find('[data-audio-tracks]').exists()).toBe(false)
     expect(w.get('[data-audio-tracks-open]').attributes('aria-expanded')).toBe('false')
@@ -950,9 +950,9 @@ describe('TitanChordproAudioRef track list', () => {
     const w = await openCard({ error: true })
     expect(w.text()).toContain('Não foi possível tocar esta faixa')
     const sel = w.get('[data-audio-tracks-open]')
-    expect(sel.exists()).toBe(true)
+    expect(sel.attributes('aria-label')).toContain('Trocar faixa')
     await sel.trigger('click')
-    expect(w.get('[data-audio-tracks]').exists()).toBe(true)
+    expect(w.find('[data-audio-tracks]').exists()).toBe(true)
     w.unmount()
   })
 
