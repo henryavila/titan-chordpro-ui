@@ -101,6 +101,22 @@ export async function putAudio(url: string, blob: Blob): Promise<void> {
   }
 }
 
+/**
+ * Whether the automatic bucket holds the URL. Reads no body and leaves the
+ * LRU index alone — a probe for the offline rule, not a play.
+ */
+export async function hasAudio(url: string): Promise<boolean> {
+  if (!url) return false
+  const cache = await open()
+  if (!cache) return false
+  try {
+    const res = await cache.match(url)
+    return !!res && res.ok
+  } catch {
+    return false
+  }
+}
+
 /** Background fill. Never throws; CORS failure leaves playback on `<audio src>`. */
 export async function fillAudioCache(url: string): Promise<void> {
   if (await matchAudio(url)) return
