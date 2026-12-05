@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { AUDIO_ART_MEDIA_PX, setAudioArt, setAudioUrl } from '../../src/core'
+import { AUDIO_ART_MEDIA_PX, setAudioArt, setAudioTracks, setAudioUrl } from '../../src/core'
 import type { Lens } from '../../src/vue'
 import { TitanChordpro } from '../../src/vue'
 import raw from '../../fixtures/sda/084-escuta-meu-clamor.cho?raw'
@@ -42,6 +42,25 @@ function pickSource(): string {
 function stampAudio(cho: string, slot = 0): string {
   const mode = q.get('audio')
   if (!mode) return cho
+  if (mode === 'faixas') {
+    const files = [refAudio, refPlayback]
+    const groups: Array<[string, string[]]> = [
+      ['Referência', ['Cantado', 'Playback']],
+      ['Com guia', ['Piano', 'Violão', 'Contrabaixo', 'Bateria']],
+      ['Só instrumento', ['Piano', 'Violão', 'Contrabaixo', 'Bateria']],
+    ]
+    let n = 0
+    const faixas = groups.flatMap(([group, names]) =>
+      names.map((name) => {
+        const url = `${files[n % files.length]}?t=${n}`
+        n += 1
+        return { group, name, url }
+      }),
+    )
+    const next = setAudioTracks(cho, faixas)
+    if (q.get('capa') === '0') return next
+    return setAudioArt(next, { url: refArt, width: AUDIO_ART_MEDIA_PX, height: AUDIO_ART_MEDIA_PX })
+  }
   const alt = slot % 2 === 1
   let next = cho
   if (mode === '1' || mode === 'ambos' || mode === 'cantado' || mode === 'sung') {

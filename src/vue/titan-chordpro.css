@@ -4057,7 +4057,227 @@ div.titan-chordpro-head-id {
 .titan-chordpro-audio-ref-error {
   grid-area: ctrl;
   margin: 0;
+  padding: 12px 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: 12px;
+  color: var(--danger);
+}
+
+/* Track selector: one button in place of the pills (B1, C1). The download
+ * icon of the next card lands after it; the gap already leaves the room.
+ * Qualified past the pill recipe above: same box, higher weight. */
+.titan-chordpro-audio-ref-kind.is-switch > button.titan-chordpro-audio-pick {
+  min-width: 0;
+  max-width: 100%;
+  height: 28px;
+  margin: 0;
+  padding: 0 8px 0 11px;
+  border: 1px solid var(--chord-edge);
+  border-radius: 999px;
+  background: var(--chord-fill);
+  color: var(--chord);
+  font-family: inherit;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.titan-chordpro-audio-pick-name {
+  font-size: 9.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.titan-chordpro-audio-ref-kind.is-switch > button.titan-chordpro-audio-pick:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Desktop: the list replaces the open card, same width, no veil (B4).
+ * Capped to the viewport: the body scrolls, the head stays on screen. */
+.titan-chordpro-audio-ref.is-tracks {
+  display: block;
+  padding: 0;
+  overflow: hidden;
+  max-height: calc(100vh - 120px);
+  max-height: calc(100dvh - 120px);
+}
+.titan-chordpro-audio-tracks-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 100%;
+  border-radius: 18px;
+  overflow: hidden;
+}
+.titan-chordpro-audio-tracks {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.titan-chordpro-audio-tracks-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 10px 10px 16px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.titan-chordpro-audio-tracks-head-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.titan-chordpro-audio-tracks-kicker {
+  font-size: 9.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 700;
+}
+.titan-chordpro-audio-tracks-sub {
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.titan-chordpro-root button.titan-chordpro-audio-tracks-close {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.titan-chordpro-root button.titan-chordpro-audio-tracks-close:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+.titan-chordpro-root button.titan-chordpro-audio-tracks-close:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.titan-chordpro-audio-tracks-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px 12px 6px;
+}
+.titan-chordpro-audio-tracks-panel .titan-chordpro-audio-tracks-body {
+  max-height: 480px;
+  max-height: min(480px, calc(100vh - 220px));
+  max-height: min(480px, calc(100dvh - 220px));
+}
+.titan-chordpro-audio-tracks-group {
+  margin: 0;
+  padding: 9px 4px 4px;
+  font-size: 9.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: var(--muted);
+}
+.titan-chordpro-audio-tracks-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-height: 41px;
+  padding: 0 4px 0 0;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.titan-chordpro-audio-tracks-panel .titan-chordpro-audio-tracks-row {
+  min-height: 36px;
+}
+.titan-chordpro-audio-tracks-row.is-on {
+  border-color: var(--chord-edge);
+  background: var(--chord-soft);
+  color: var(--chord);
+}
+.titan-chordpro-audio-tracks-row.is-off {
+  color: var(--text);
+}
+.titan-chordpro-audio-tracks-row.is-off .titan-chordpro-audio-tracks-main {
+  opacity: 0.45;
+}
+.titan-chordpro-root button.titan-chordpro-audio-tracks-main {
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 0 6px 0 8px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.titan-chordpro-audio-tracks-row.is-on .titan-chordpro-audio-tracks-main {
+  color: var(--chord);
+}
+.titan-chordpro-root button.titan-chordpro-audio-tracks-main:disabled {
+  cursor: default;
+}
+.titan-chordpro-root button.titan-chordpro-audio-tracks-main:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.titan-chordpro-audio-tracks-lead {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--chord);
+}
+.titan-chordpro-audio-tracks-name {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.titan-chordpro-audio-tracks-state {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.titan-chordpro-audio-tracks-state.is-danger {
   color: var(--danger);
 }
 

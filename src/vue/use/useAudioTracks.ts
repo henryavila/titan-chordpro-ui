@@ -8,6 +8,7 @@ import {
 } from '@henryavila/titan-chordpro-ui'
 import { hasAudio, matchAudio } from './audio-cache'
 import type { AudioPinStore } from './audio-pin'
+import { audioTrackLabelText } from '../audio-track-label'
 
 export type UseAudioTracksOpts = {
   /** Chart source of the song on screen; empty in edit mode. */
@@ -182,9 +183,9 @@ export function useAudioTracks(opts: UseAudioTracksOpts) {
   })
 
   const labelText = computed(() => {
-    const l = label.value
-    if (!l.name) return ''
-    return l.group ? `${l.name} · ${l.group}` : l.name
+    const t = track.value
+    if (!t) return ''
+    return audioTrackLabelText(t, tracks.value)
   })
 
   /** The kept file first, then the automatic cache, then the network. */
@@ -231,5 +232,5 @@ export function useAudioTracks(opts: UseAudioTracksOpts) {
     }
   }
 
-  return { tracks, track, choice, select, label, labelText, cacheMatch, openingTrackOf, tracksOf, probeUrls }
+  return { tracks, track, choice, select, label, labelText, cacheMatch, openingTrackOf, tracksOf, probeUrls, isPlayable }
 }

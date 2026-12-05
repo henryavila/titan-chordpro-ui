@@ -123,6 +123,7 @@ import { SWIPE_EDGE_PX, SWIPE_FADE_MS, swipeRailPx } from './use/song-swipe'
 import { useSurfaceGuard } from './use/useSurfaceGuard'
 import { useWakeLock } from './use/useWakeLock'
 import { useAudioRef } from './use/useAudioRef'
+import { useAudioRefBind } from './use/useAudioRefBind'
 import { createAudioPinStore } from './use/audio-pin'
 import { useAudioTracks } from './use/useAudioTracks'
 import { useAudioPrefetch } from './use/useAudioPrefetch'
@@ -988,6 +989,7 @@ const {
   choice: audioChoice,
   select: selectAudioTrack,
   labelText: audioLabelText,
+  isPlayable: isAudioPlayable,
   cacheMatch: audioCacheMatch,
   openingTrackOf: audioOpeningOf, tracksOf: audioTracksOf,
   probeUrls: probeAudioCache,
@@ -1542,7 +1544,6 @@ watch(
   },
 )
 
-
 /**
  * Count-in is already a start: the chart has not moved yet, but Rolar has
  * been asked and has to read as Parar — a second tap cancels, it does not
@@ -2045,19 +2046,16 @@ const fsTitle = computed(() => {
   return fs.value ? 'Sair do modo imersivo' : 'Modo imersivo'
 })
 
-const audioRefBind = computed(() => ({
-  playing: audio.playing.value,
-  current: audio.current.value,
-  duration: audio.duration.value,
-  error: audio.error.value,
-  title: audioTitle.value,
-  artist: audioArtist.value,
-  art: audioArt.value?.url,
-  artWidth: audioArt.value?.width,
-  artHeight: audioArt.value?.height,
-  tracks: audioTracks.value,
-  track: audioTrack.value,
-}))
+const audioRefBind = useAudioRefBind({
+  audio,
+  title: audioTitle,
+  artist: audioArtist,
+  art: audioArt,
+  tracks: audioTracks,
+  track: audioTrack,
+  playable: isAudioPlayable,
+  online: isOnline,
+})
 
 const viewHeadBind = computed((): ViewHeadModel => ({
   variant: (phone.value ? 'phone' : 'wide') as 'phone' | 'wide',
