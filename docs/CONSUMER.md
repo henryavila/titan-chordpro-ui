@@ -458,9 +458,55 @@ Chave omitida não mexe; `null` apaga. Qualquer combinação vale (os dois, só 
 ou nenhum). Sem faixa, o chrome não muda. Caminho same-origin (`/audio/nasce.m4a`)
 também vale. Uma faixa só: `setAudioUrl(cho, url, 'sung' | 'playback')`.
 
+**Lista de faixas em grupos.** Para mandar mais de duas faixas, grave uma linha
+por faixa com `{x_titan_audio_track: Grupo | Nome | endereço}`. Os campos são
+separados por `|`; grupo e nome não podem ter `|` nem `}`. O endereço passa pela
+mesma regra das faixas de cima (arquivo http(s), sem YouTube; `audios/…` do ZIP
+também vale).
+
+```ts
+import { setAudioTracks, audioTrackListOf, audioTrackIssuesOf } from '@henryavila/titan-chordpro-ui'
+
+cho = setAudioTracks(cho, [
+  { group: 'Referência', name: 'Cantado', url: 'https://cdn.example/nasce-voz.m4a?h=a1' },
+  { group: 'Referência', name: 'Playback', url: 'https://cdn.example/nasce-pb.m4a?h=b2' },
+  { group: 'Com guia', name: 'Piano', url: 'https://cdn.example/nasce-piano-guia.m4a?h=c3' },
+  { group: 'Com guia', name: 'Violão', url: 'https://cdn.example/nasce-violao-guia.m4a?h=c4' },
+  { group: 'Só instrumento', name: 'Piano', url: 'https://cdn.example/nasce-piano.m4a?h=d1' },
+  { group: 'Só instrumento', name: 'Violão', url: 'https://cdn.example/nasce-violao.m4a?h=d2' },
+])
+```
+
+A ordem do arquivo é a ordem da lista, e os grupos aparecem na ordem da
+primeira faixa de cada um. `audioTrackListOf(cho)` lê a lista na ordem do
+arquivo. `audioTrackIssuesOf(cho)` devolve uma entrada por linha ignorada, com
+o número da linha. Vale no máximo 4 grupos e 12 faixas por grupo; a linha que
+passa do limite é ignorada e entra nos avisos. Quando a faixa que o músico
+escolheu não existe na música que abriu, o Titan abre a primeira da lista —
+por isso o app manda Cantado em primeiro.
+
+Quando a cifra tem ao menos uma linha `x_titan_audio_track` válida, a lista é
+só essa. Sem nenhuma linha válida, valem `x_titan_audio_sung` /
+`x_titan_audio_playback` como antes (vira um grupo sem nome com Cantado e
+Playback). As chaves antigas continuam suportadas; `setRehearsalAudio` segue
+gravando as duas.
+
+Uma faixa por música pode ficar guardada no aparelho, num balde próprio,
+separado do cache automático. A guardada é identificada pela música —
+`songId` ou o id do item da lista. O navegador pode apagar o que o site
+guarda; o Safari do iPhone apaga depois de 7 dias sem uso quando o site não
+está na tela de início. Sem rede, vale a faixa que o músico escolheu quando
+ela ainda toca sem rede; senão, a guardada daquela música quando ela toca sem
+rede; senão, a primeira que toca sem rede. Guardar uma faixa precisa que o
+endereço do áudio responda com CORS; sem CORS, a faixa toca pela rede e o
+guardar falha. O Titan não mostra ícone de baixar.
+
+Na Cifra completa (.zip), cada arquivo de faixa vai junto, com papel `track`.
+
 Persistir é o fluxo de sempre (`update:source` / `save-content`). Não chame
 `writeMeta(cho, { x_titan_audio_sung })` sozinho — `writeMeta` substitui o header
-inteiro; use `setRehearsalAudio`.
+inteiro; use `setRehearsalAudio` para o par cantado/playback e `setAudioTracks`
+para a lista.
 
 **Capa da cifra:** quadrado **1024 × 1024 px** em `{x_titan_audio_art:}`. A Central
 de Mídia mostra a capa em 1:1. Passe `width` e `height` **desse arquivo**,
@@ -1019,7 +1065,7 @@ real, copie o array que a API mandou (`time_signature` renomeado para
 - [ ] Link de cantor: query `lens=letra` → prop `lens="letra"` ([§8](#8-tema-fonte-acento-cifra-ou-letra))
 - [ ] Toque na cifra ≠ tela cheia
 - [ ] Intros/solos no `.cho` com `x///` — não uma fileira de acordes sem marca ([`MARCAS-X.md`](./MARCAS-X.md))
-- [ ] Áudio de referência: `setRehearsalAudio` no `.cho` → `source` (não existe prop `audioUrl`); GET com CORS se quiser cache/seek; capa da cifra **1024 × 1024**; `defaultAudioArt` para a marca. Uma cifra: `/media.html`. Lista + Central de Mídia: `/standalone-lista.html?audio=1`
+- [ ] Áudio de referência: `setRehearsalAudio` (ou `setAudioTracks` para a lista em grupos) no `.cho` → `source` (não existe prop `audioUrl`); GET com CORS se quiser cache/seek (guardar a faixa no aparelho também exige CORS); capa da cifra **1024 × 1024**; `defaultAudioArt` para a marca. Uma cifra: `/media.html`. Lista + Central de Mídia: `/standalone-lista.html?audio=1` ou `?audio=faixas`
 - [ ] Cifra Club: `fetchChart` no backend; se a página não for a cifra, API `/v3/version/…` e o HTML da [§11](#11-buscar-no-cifra-club-fetchchart)
 - [ ] Cifra completa (.zip): `loadBundleAsset` na exportação; `importChartBundle` + `persistAsset` para o app guardar GPX/áudio/imagem e receber o ChordPro já vinculado ([BUNDLE.md](./BUNDLE.md))
 

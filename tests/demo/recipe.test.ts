@@ -107,6 +107,8 @@ describe('the catalog', () => {
     expect(extra).toContain('/standalone-lista.html?lens=letra')
     expect(extra).toContain('/standalone-lista.html?ensaio=demanda')
     expect(extra).toContain('/standalone-lista.html?audio=1')
+    expect(extra).toContain('/standalone.html?audio=faixas')
+    expect(extra).toContain('/standalone-lista.html?audio=faixas')
     expect(hrefs).toContain('/standalone-lista.html?ensaio=cache&audio=1')
     expect(extra).toContain('/standalone.html?editMode=none&lens=letra')
     expect(extra).toContain('/media.html')
@@ -225,6 +227,7 @@ describe('labQuery', () => {
     expect(labQuery('?audio=cantado')).toMatchObject({ audio: 'cantado' })
     expect(labQuery('?audio=sung')).toMatchObject({ audio: 'cantado' })
     expect(labQuery('?audio=playback')).toMatchObject({ audio: 'playback' })
+    expect(labQuery('?audio=faixas')).toMatchObject({ audio: 'faixas' })
   })
 
   it('reads the reading lens and comment filter', () => {
