@@ -94,6 +94,20 @@ describe('audioTrackIssuesOf', () => {
     ])
   })
 
+  it('reports malformed when the group or the name contains a closing brace', () => {
+    const cho = [
+      '{title:Chaves}',
+      `{x_titan_audio_track: G} | N | ${URL_A}}`,
+      `{x_titan_audio_track: G | N} | ${URL_B}}`,
+    ].join('\n')
+
+    expect(audioTrackListOf(cho)).toEqual([])
+    expect(audioTrackIssuesOf(cho)).toEqual([
+      { line: 2, reason: 'malformed' },
+      { line: 3, reason: 'malformed' },
+    ])
+  })
+
   it('ignores the 13th track of a group', () => {
     const cho = ['{title:Limite}']
     for (let i = 1; i <= AUDIO_TRACKS_PER_GROUP_MAX + 1; i++) {
@@ -146,6 +160,20 @@ describe('notation', () => {
       '{start_of_tab}',
       '{x_titan_audio_track: G | N | https://cdn.example/a.m4a}',
       '{end_of_tab}',
+      '[G]letra',
+    ].join('\n')
+
+    expect(audioTrackListOf(cho)).toEqual([])
+    expect(audioTrackIssuesOf(cho)).toEqual([])
+  })
+
+  it('ignores a track line inside x_titan_start_of_score/x_titan_end_of_score', () => {
+    const cho = [
+      '{title:X}',
+      '{x_titan_start_of_score: time=4/4}',
+      `{x_titan_audio_track: G | N | ${URL_A}}`,
+      '| g4:q |',
+      '{x_titan_end_of_score}',
       '[G]letra',
     ].join('\n')
 
@@ -301,6 +329,26 @@ describe('setAudioTracks', () => {
     ])
   })
 
+  it('keeps a line inside an x_titan score as notation, before the opener', () => {
+    const cho = [
+      '{title:X}',
+      '{x_titan_start_of_score: time=4/4}',
+      `{x_titan_audio_track: Dentro | N | ${URL_A}}`,
+      '| g4:q |',
+      '{x_titan_end_of_score}',
+    ].join('\n')
+    const next = setAudioTracks(cho, [track('Fora', 'N', URL_B)])
+
+    expect(linesOf(next)).toEqual([
+      '{title:X}',
+      `{x_titan_audio_track: Fora | N | ${URL_B}}`,
+      '{x_titan_start_of_score: time=4/4}',
+      `{x_titan_audio_track: Dentro | N | ${URL_A}}`,
+      '| g4:q |',
+      '{x_titan_end_of_score}',
+    ])
+  })
+
   it('throws, naming the bad track, for each invalid value', () => {
     const ok = track('G', 'N', URL_A)
     expect(() => setAudioTracks(CHO, [track('', 'N', URL_A)])).toThrow(/audio_track/)
@@ -310,6 +358,16 @@ describe('setAudioTracks', () => {
     expect(() => setAudioTracks(CHO, [track('G}', 'N', URL_A)])).toThrow(/audio_track/)
     expect(() => setAudioTracks(CHO, [track('G', 'N}', URL_A)])).toThrow(/audio_track/)
     expect(() => setAudioTracks(CHO, [track('G', 'N\nX', URL_A)])).toThrow(/audio_track/)
+    expect(() => setAudioTracks(CHO, [track('\nG', 'N', URL_A)])).toThrow(/audio_track/)
+    expect(() => setAudioTracks(CHO, [track('G\n', 'N', URL_A)])).toThrow(/audio_track/)
+    expect(() => setAudioTracks(CHO, [track('G', '\nN', URL_A)])).toThrow(/audio_track/)
+    expect(() => setAudioTracks(CHO, [track('G', 'N\n', URL_A)])).toThrow(/audio_track/)
+    expect(() =>
+      setAudioTracks(CHO, [track('G', 'N', 'https://cdn.example/a\nb.m4a')]),
+    ).toThrow(/audio_track/)
+    expect(() =>
+      setAudioTracks(CHO, [track('G', 'N', 'https://cdn.example/a.m4a\n')]),
+    ).toThrow(/audio_track/)
     expect(() => setAudioTracks(CHO, [track('G', 'N', 'https://youtu.be/x')])).toThrow(
       /audio_track/,
     )

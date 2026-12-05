@@ -16,6 +16,7 @@ import {
   resolveChartId,
 } from './charts'
 import { DIR } from './define'
+import { notationEdge } from './notation-region'
 
 export type AudioTrack = { group: string; name: string; url: string }
 
@@ -26,6 +27,8 @@ export const AUDIO_TRACK_GROUPS_MAX = 4
 export const AUDIO_TRACKS_PER_GROUP_MAX = 12
 
 const TRACK_KEY = 'x_titan_audio_track'
+/** A track line whose body carries a stray `}` still needs a malformed diagnosis. */
+const TRACK_LINE = /^\s*\{\s*x_titan_audio_track\s*:?\s*(.*)\}\s*$/i
 
 type TrackFields = { group: string; name: string; url: string | null }
 
@@ -45,17 +48,40 @@ function fieldsOf(body: string): TrackFields | null {
 
 type TrackLine = { line: number; fields: TrackFields | null }
 
+/** Normal lines use `DIR`; a body with `}` falls back to the looser line match. */
+function trackBodyOf(line: string): string | null {
+  const d = line.match(DIR)
+  if (d) return (d[1] ?? '').toLowerCase() === TRACK_KEY ? (d[2] ?? '') : null
+  const loose = line.match(TRACK_LINE)
+  return loose ? (loose[1] ?? '') : null
+}
+
+/** `notationMask` plus the `x_titan_start_of_score` pair, which `charts.ts` leaves out. */
+function trackNotationMask(lines: readonly string[]): boolean[] {
+  const mask = notationMask(lines)
+  let score = false
+  for (let i = 0; i < lines.length; i++) {
+    const name = ((lines[i] ?? '').match(DIR)?.[1] ?? '').toLowerCase()
+    if (score) {
+      mask[i] = true
+      if (notationEdge(name) === 'score-close') score = false
+      continue
+    }
+    if (notationEdge(name) === 'score-open') score = true
+  }
+  return mask
+}
+
 /** Every `x_titan_audio_track` line outside tab/score, in file order. */
 function trackLinesOf(source: string): TrackLine[] {
   const lines = String(source ?? '').split('\n')
-  const inside = notationMask(lines)
+  const inside = trackNotationMask(lines)
   const out: TrackLine[] = []
   for (let i = 0; i < lines.length; i++) {
     if (inside[i]) continue
-    const d = (lines[i] ?? '').match(DIR)
-    if (!d) continue
-    if ((d[1] ?? '').toLowerCase() !== TRACK_KEY) continue
-    out.push({ line: i + 1, fields: fieldsOf(d[2] ?? '') })
+    const body = trackBodyOf(lines[i] ?? '')
+    if (body === null) continue
+    out.push({ line: i + 1, fields: fieldsOf(body) })
   }
   return out
 }
@@ -193,33 +219,37 @@ function normalizeTracks(tracks: readonly AudioTrack[]): AudioTrack[] {
   const seen = new Set<string>()
 
   for (const raw of tracks) {
-    const group = String(raw?.group ?? '').trim()
-    const name = String(raw?.name ?? '').trim()
-    const row: AudioTrack = { group, name, url: String(raw?.url ?? '').trim() }
+    const group = String(raw?.group ?? '')
+    const name = String(raw?.name ?? '')
+    const rawUrl = String(raw?.url ?? '')
+    const row: AudioTrack = { group: group.trim(), name: name.trim(), url: rawUrl.trim() }
     if (
-      !group ||
-      !name ||
+      !row.group ||
+      !row.name ||
       /[|}\n\r]/.test(group) ||
       /[|}\n\r]/.test(name)
     ) {
       throw new Error(`${badTrack(row)}: group and name are required and cannot contain |, } or a newline`)
     }
-    const url = playableAudioUrl(row.url)
+    if (/[\n\r]/.test(rawUrl)) {
+      throw new Error(`${badTrack(row)}: URL is not a playable audio URL`)
+    }
+    const url = playableAudioUrl(rawUrl)
     if (!url) throw new Error(`${badTrack(row)}: URL is not a playable audio URL`)
     row.url = url
     const key = audioTrackKey(row)
     if (seen.has(key)) throw new Error(`${badTrack(row)}: duplicate group and name`)
-    if (!perGroup.has(group) && groups.length >= AUDIO_TRACK_GROUPS_MAX) {
+    if (!perGroup.has(row.group) && groups.length >= AUDIO_TRACK_GROUPS_MAX) {
       throw new Error(`${badTrack(row)}: more than ${AUDIO_TRACK_GROUPS_MAX} groups`)
     }
-    if ((perGroup.get(group) ?? 0) >= AUDIO_TRACKS_PER_GROUP_MAX) {
+    if ((perGroup.get(row.group) ?? 0) >= AUDIO_TRACKS_PER_GROUP_MAX) {
       throw new Error(`${badTrack(row)}: more than ${AUDIO_TRACKS_PER_GROUP_MAX} tracks in a group`)
     }
-    if (!perGroup.has(group)) {
-      groups.push(group)
-      perGroup.set(group, 0)
+    if (!perGroup.has(row.group)) {
+      groups.push(row.group)
+      perGroup.set(row.group, 0)
     }
-    perGroup.set(group, (perGroup.get(group) ?? 0) + 1)
+    perGroup.set(row.group, (perGroup.get(row.group) ?? 0) + 1)
     seen.add(key)
     out.push(row)
   }
@@ -236,7 +266,8 @@ function opensNotation(name: string): boolean {
     name === 'sot' ||
     name === 'start_of_tab' ||
     name === 'sos' ||
-    name === 'start_of_score'
+    name === 'start_of_score' ||
+    name === 'x_titan_start_of_score'
   )
 }
 
@@ -255,14 +286,12 @@ function headerInsertAt(lines: readonly string[]): number {
 }
 
 function hasTrackDirective(line: string, inNotation: boolean): boolean {
-  if (inNotation) return false
-  const d = line.match(DIR)
-  return !!d && (d[1] ?? '').toLowerCase() === TRACK_KEY
+  return !inNotation && trackBodyOf(line) !== null
 }
 
 function writeTracksToDocument(source: string, tracks: AudioTrack[]): string {
   const lines = String(source ?? '').split('\n')
-  const inside = notationMask(lines)
+  const inside = trackNotationMask(lines)
   const kept: string[] = []
   let insertAt = -1
   for (let i = 0; i < lines.length; i++) {
