@@ -162,7 +162,7 @@ function songIdentityMetaKey(name: string): MetaKey | null {
 }
 
 const NOTATION_AUDIO = new Set([
-  'x_titan_audio_sung',
+  'x_titan_audio_track', 'x_titan_audio_sung',
   'x_titan_audio_playback',
   'x_titan_audio_art',
   'x_titan_audio_art_w',
@@ -181,7 +181,7 @@ function ignoredInsideNotation(name: string): boolean {
   if (songIdentityMetaKey(name)) return true
   if (name === 'x_chart_default') return true
   const sound = chartSoundKey(name)
-  return sound !== null && NOTATION_AUDIO.has(sound)
+  return NOTATION_AUDIO.has(name) || (sound !== null && NOTATION_AUDIO.has(sound))
 }
 
 function readMetaLines(source: string): ChartMeta {
