@@ -88,6 +88,9 @@
   min-height: 460px;
   width: 100%;
   overflow: hidden;
+  /* The audio track list caps itself to the viewer (cqh), not the window:
+   * the viewer can be shorter than the window and clips with overflow. */
+  container-type: size;
   background: var(--canvas);
   color: var(--text);
   font-family: var(--titan-chordpro-font-controls, Sora, system-ui, -apple-system, sans-serif);
@@ -4186,6 +4189,20 @@ div.titan-chordpro-head-id {
   max-height: 480px;
   max-height: min(480px, calc(100vh - 220px));
   max-height: min(480px, calc(100dvh - 220px));
+  /* A viewer shorter than the window (an embedded ficha): stay inside it. */
+  max-height: min(480px, calc(100vh - 220px), calc(100cqh - 210px));
+}
+/* Under ~1100px the dock bar wraps to two rows and eats more of the viewer. */
+@container (max-width: 1100px) {
+  .titan-chordpro-audio-tracks-panel .titan-chordpro-audio-tracks-body {
+    max-height: min(480px, calc(100vh - 220px), calc(100cqh - 250px));
+  }
+}
+/* Phone sheet: the veil already caps the panel at 80% of the viewer, so the
+ * list scrolls inside itself and its head never leaves the viewer. */
+.titan-chordpro-bottom-sheet .titan-chordpro-audio-tracks-body {
+  max-height: calc(80vh - 100px);
+  max-height: calc(80cqh - 100px);
 }
 .titan-chordpro-audio-tracks-group {
   margin: 0;

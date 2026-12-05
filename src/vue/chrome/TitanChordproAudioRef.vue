@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import {
   AUDIO_ART_DEFAULT_PX,
   audioTrackKey,
@@ -72,20 +72,18 @@ const useSelector = computed(() => {
 })
 
 const open = ref(false)
-const listOpen = ref(false)
+/**
+ * The viewer owns this flag (`v-model:list-open`): it pins the chrome while
+ * the list is open and closes the list on Escape before anything else. The
+ * card never listens to `window` for it, so one Escape cannot do two things.
+ */
+const listOpen = defineModel<boolean>('listOpen', { default: false })
 const rootEl = ref<HTMLElement | null>(null)
 /** The phone sheet covers the viewer, not the card. */
 const sheetHost = ref<HTMLElement | null>(null)
-function onKey(e: KeyboardEvent) {
-  if (e.key === 'Escape' && listOpen.value) listOpen.value = false
-}
 onMounted(() => {
   sheetHost.value =
     (rootEl.value?.closest('[data-titan-chordpro-root]') as HTMLElement | null) ?? null
-  window.addEventListener('keydown', onKey)
-})
-onUnmounted(() => {
-  window.removeEventListener('keydown', onKey)
 })
 watch(
   () => props.chromeGone,
