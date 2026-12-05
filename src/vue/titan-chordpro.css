@@ -4369,11 +4369,10 @@ div.titan-chordpro-head-id {
   left: 50%;
   transform: translate(-50%, -50%);
 }
-.titan-chordpro-audio-pin-ring.is-spin,
-.titan-chordpro-audio-ref-ring.is-spin {
-  animation: titan-chordpro-spin 1s linear infinite;
+.titan-chordpro-audio-pin-ring.is-spin {
+  animation: titan-chordpro-pin-spin 1s linear infinite;
 }
-@keyframes titan-chordpro-spin {
+@keyframes titan-chordpro-pin-spin {
   to {
     transform: translate(-50%, -50%) rotate(360deg);
   }
@@ -4385,7 +4384,7 @@ div.titan-chordpro-head-id {
   height: calc(100% - 6px);
 }
 .titan-chordpro-audio-ref-ring.is-spin {
-  animation-name: titan-chordpro-ring-spin;
+  animation: titan-chordpro-ring-spin 1s linear infinite;
 }
 @keyframes titan-chordpro-ring-spin {
   to {
