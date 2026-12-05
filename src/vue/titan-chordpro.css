@@ -4066,8 +4066,9 @@ div.titan-chordpro-head-id {
 }
 
 /* Track selector: one button in place of the pills (B1, C1). The download
- * icon of the next card lands after it; the gap already leaves the room. */
-.titan-chordpro-audio-pick {
+ * icon of the next card lands after it; the gap already leaves the room.
+ * Qualified past the pill recipe above: same box, higher weight. */
+.titan-chordpro-audio-ref-kind.is-switch > button.titan-chordpro-audio-pick {
   min-width: 0;
   max-width: 100%;
   height: 28px;
@@ -4093,20 +4094,25 @@ div.titan-chordpro-head-id {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.titan-chordpro-audio-pick:focus-visible {
+.titan-chordpro-audio-ref-kind.is-switch > button.titan-chordpro-audio-pick:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 
-/* Desktop: the list replaces the open card, same width, no veil (B4). */
+/* Desktop: the list replaces the open card, same width, no veil (B4).
+ * Capped to the viewport: the body scrolls, the head stays on screen. */
 .titan-chordpro-audio-ref.is-tracks {
   display: block;
   padding: 0;
   overflow: hidden;
+  max-height: calc(100vh - 120px);
+  max-height: calc(100dvh - 120px);
 }
 .titan-chordpro-audio-tracks-panel {
   display: flex;
   flex-direction: column;
+  min-height: 0;
+  max-height: 100%;
   border-radius: 18px;
   overflow: hidden;
 }
@@ -4144,7 +4150,7 @@ div.titan-chordpro-head-id {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.titan-chordpro-audio-tracks-close {
+.titan-chordpro-root button.titan-chordpro-audio-tracks-close {
   flex: none;
   width: 36px;
   height: 36px;
@@ -4158,11 +4164,11 @@ div.titan-chordpro-head-id {
   justify-content: center;
   cursor: pointer;
 }
-.titan-chordpro-audio-tracks-close:hover {
+.titan-chordpro-root button.titan-chordpro-audio-tracks-close:hover {
   color: var(--text);
   background: var(--hover);
 }
-.titan-chordpro-audio-tracks-close:focus-visible {
+.titan-chordpro-root button.titan-chordpro-audio-tracks-close:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
@@ -4178,6 +4184,8 @@ div.titan-chordpro-head-id {
 }
 .titan-chordpro-audio-tracks-panel .titan-chordpro-audio-tracks-body {
   max-height: 480px;
+  max-height: min(480px, calc(100vh - 220px));
+  max-height: min(480px, calc(100dvh - 220px));
 }
 .titan-chordpro-audio-tracks-group {
   margin: 0;
@@ -4217,7 +4225,7 @@ div.titan-chordpro-head-id {
 .titan-chordpro-audio-tracks-row.is-off .titan-chordpro-audio-tracks-main {
   opacity: 0.45;
 }
-.titan-chordpro-audio-tracks-main {
+.titan-chordpro-root button.titan-chordpro-audio-tracks-main {
   flex: 1;
   min-width: 0;
   align-self: stretch;
@@ -4234,10 +4242,13 @@ div.titan-chordpro-head-id {
   text-align: left;
   cursor: pointer;
 }
-.titan-chordpro-audio-tracks-main:disabled {
+.titan-chordpro-audio-tracks-row.is-on .titan-chordpro-audio-tracks-main {
+  color: var(--chord);
+}
+.titan-chordpro-root button.titan-chordpro-audio-tracks-main:disabled {
   cursor: default;
 }
-.titan-chordpro-audio-tracks-main:focus-visible {
+.titan-chordpro-root button.titan-chordpro-audio-tracks-main:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
