@@ -491,15 +491,24 @@ só essa. Sem nenhuma linha válida, valem `x_titan_audio_sung` /
 Playback). As chaves antigas continuam suportadas; `setRehearsalAudio` segue
 gravando as duas.
 
-Uma faixa por música pode ficar guardada no aparelho, num balde próprio,
-separado do cache automático. A guardada é identificada pela música —
-`songId` ou o id do item da lista. O navegador pode apagar o que o site
-guarda; o Safari do iPhone apaga depois de 7 dias sem uso quando o site não
-está na tela de início. Sem rede, vale a faixa que o músico escolheu quando
-ela ainda toca sem rede; senão, a guardada daquela música quando ela toca sem
-rede; senão, a primeira que toca sem rede. Guardar uma faixa precisa que o
-endereço do áudio responda com CORS; sem CORS, a faixa toca pela rede e o
-guardar falha. O Titan não mostra ícone de baixar.
+Cada faixa da lista tem um ícone de baixar, e o músico escolhe **uma faixa por
+música** para ficar no aparelho e tocar sem rede. Escolher outra troca a
+guardada: a anterior só sai quando a nova termina de baixar, e um aviso curto
+diz qual entrou e qual saiu. Tocar no anel do download cancela; tocar na
+guardada a tira. O arquivo fica num espaço próprio do navegador, separado do
+cache automático (que guarda as faixas ouvidas e solta a menos usada passando
+de 100 MB), então a guardada não sai por causa do cache automático.
+
+A guardada é identificada pela música — `songId` ou o id do item da lista.
+Sem nenhum dos dois, o ícone de baixar não aparece. O navegador ainda pode
+apagar o que o site guarda; o Safari do iPhone apaga depois de 7 dias sem uso
+quando o site não está na tela de início. Quando isso acontece, o Titan baixa
+de novo assim que houver rede. Se o app trocar o arquivo da faixa (outro
+endereço), o Titan baixa o novo em segundo plano e mantém o antigo até o novo
+chegar. Sem rede, vale a faixa que o músico escolheu quando ela ainda toca
+sem rede; senão, a guardada daquela música; senão, a primeira que toca sem
+rede. Guardar uma faixa precisa que o endereço do áudio responda com CORS;
+sem CORS, a faixa toca pela rede e o ícone mostra que não baixou.
 
 Na Cifra completa (.zip), cada arquivo de faixa vai junto, com papel `track`.
 
@@ -517,8 +526,9 @@ quadrado **1024 × 1024**. Vale quando a cifra não tem `{x_titan_audio_art:}`. 
 da cifra vence. Sem as duas, o Titan usa a arte genérica 512×512.
 
 Enquanto o áudio toca, o Titan publica na Central de Mídia o `{title:}` (sem
-o prefixo `001 - ` do hinário), o `{artist:}` ou `{subtitle:}`, Cantado ou
-Playback, e a capa. Play e pause nos botões do sistema controlam este
+o prefixo `001 - ` do hinário), o `{artist:}` ou `{subtitle:}`, o nome da
+faixa que toca (com o grupo quando o mesmo nome existe em outro grupo), e a
+capa. Play e pause nos botões do sistema controlam este
 player. Sem lista, também ±10 s. Num ensaio (`songs` com duas ou mais
 entradas), anterior e próxima no aparelho e no fone trocam a cifra da lista
 — o mesmo caminho do dock. Pular recomeça o áudio do zero, mesmo se as duas
