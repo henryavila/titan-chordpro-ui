@@ -42,7 +42,7 @@ export type AudioPinStore = {
   setChoice(c: { group: string; name: string }): void
 }
 
-type Job = { controller: AbortController }
+type Job = { controller: AbortController; url: string }
 
 /** One download per song across every store: a second keep aborts the first. */
 const jobs = new Map<string, Job>()
@@ -104,6 +104,19 @@ function isQuotaError(err: unknown): boolean {
 export function createAudioPinStore(deps: AudioPinDeps = {}): AudioPinStore {
   let persistAsked = false
 
+  // URLs sendo baixadas ou gravadas por um `keep` desta loja (corridas entre abas estão fora do escopo).
+  const inflight = new Map<string, number>()
+
+  function trackInflight(url: string): void {
+    inflight.set(url, (inflight.get(url) ?? 0) + 1)
+  }
+
+  function untrackInflight(url: string): void {
+    const left = (inflight.get(url) ?? 0) - 1
+    if (left <= 0) inflight.delete(url)
+    else inflight.set(url, left)
+  }
+
   async function openPinned(): Promise<Cache | null> {
     const api = cachesApi(deps)
     if (!api) return null
@@ -144,18 +157,15 @@ export function createAudioPinStore(deps: AudioPinDeps = {}): AudioPinStore {
   }
 
   /**
-   * Deletes the cached file only when no kept record uses it anymore.
+   * Deletes the cached file only when no kept record uses it anymore, and no
+   * running `keep` in this store is downloading or storing it.
    * The cache is opened first and the scan runs synchronously right before
    * the delete, so nothing in this thread can slip a record in between.
    */
-  async function deleteUrlIfUnused(url: string): Promise<void> {
+  async function deleteUrlIfUnused(url: string, ownUrl?: string): Promise<void> {
     if (!url) return
-    let cache: Cache | null
-    try {
-      cache = await openPinned()
-    } catch {
-      return
-    }
+    if ((inflight.get(url) ?? 0) > (ownUrl === url ? 1 : 0)) return
+    const cache = await openPinned()
     if (!cache) return
     if (isUrlUsed(url)) return
     try {
@@ -266,8 +276,9 @@ export function createAudioPinStore(deps: AudioPinDeps = {}): AudioPinStore {
         }
       }
       const controller = new AbortController()
-      const job: Job = { controller }
+      const job: Job = { controller, url: track.url }
       jobs.set(songId, job)
+      trackInflight(track.url)
       const external = opts.signal ?? null
       const onExternalAbort = () => {
         try {
@@ -309,7 +320,6 @@ export function createAudioPinStore(deps: AudioPinDeps = {}): AudioPinStore {
           )
         } catch (err) {
           if (!current()) {
-            if (storedUrl) await deleteUrlIfUnused(storedUrl)
             return { ok: false, reason: 'aborted' }
           }
           if (isQuotaError(err)) return { ok: false, reason: 'space' }
@@ -317,7 +327,7 @@ export function createAudioPinStore(deps: AudioPinDeps = {}): AudioPinStore {
         }
         storedUrl = track.url
         if (!current()) {
-          await deleteUrlIfUnused(storedUrl)
+          await deleteUrlIfUnused(storedUrl, track.url)
           return { ok: false, reason: 'aborted' }
         }
         // Another tab may have replaced the record while we downloaded:
@@ -336,16 +346,17 @@ export function createAudioPinStore(deps: AudioPinDeps = {}): AudioPinStore {
           return true
         }, false)
         if (!written) {
-          await deleteUrlIfUnused(storedUrl)
+          await deleteUrlIfUnused(storedUrl, track.url)
           return { ok: false, reason: 'fail' }
         }
         const victims = new Set<string>()
         if (previous && previous.url !== next.url) victims.add(previous.url)
         if (latest && latest.url !== next.url) victims.add(latest.url)
-        for (const victim of victims) await deleteUrlIfUnused(victim)
+        for (const victim of victims) await deleteUrlIfUnused(victim, track.url)
         ensurePersist()
         return { ok: true, record: next, replaced: latest }
       } finally {
+        untrackInflight(track.url)
         if (external) external.removeEventListener('abort', onExternalAbort)
         if (jobs.get(songId) === job) jobs.delete(songId)
       }
@@ -364,7 +375,7 @@ export function createAudioPinStore(deps: AudioPinDeps = {}): AudioPinStore {
       if (!songId) return
       const running = jobs.get(songId)
       if (running) {
-        if (jobs.get(songId) === running) jobs.delete(songId)
+        jobs.delete(songId)
         try {
           running.controller.abort()
         } catch {
@@ -375,7 +386,7 @@ export function createAudioPinStore(deps: AudioPinDeps = {}): AudioPinStore {
       withStorage((storage) => {
         storage.removeItem(audioPinStorageKey(songId))
       }, undefined)
-      if (rec) await deleteUrlIfUnused(rec.url)
+      if (rec) await deleteUrlIfUnused(rec.url, running?.url)
     },
 
     async check(songId: string): Promise<AudioPinCheck> {
