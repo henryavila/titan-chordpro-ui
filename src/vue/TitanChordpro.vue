@@ -125,7 +125,7 @@ import { useWakeLock } from './use/useWakeLock'
 import { useAudioRef } from './use/useAudioRef'
 import { createAudioPinStore } from './use/audio-pin'
 import { useAudioTracks } from './use/useAudioTracks'
-import { fillAudioCache } from './use/audio-cache'
+import { useAudioPrefetch } from './use/useAudioPrefetch'
 import { useOnline } from './use/useOnline'
 import { useAutoScroll } from './use/useAutoScroll'
 import { useChromeLayout } from './use/useChromeLayout'
@@ -985,10 +985,12 @@ const audioChartSource = computed(() => {
 const {
   tracks: audioTracks,
   track: audioTrack,
+  choice: audioChoice,
   select: selectAudioTrack,
   labelText: audioLabelText,
   cacheMatch: audioCacheMatch,
   openingTrackOf: audioOpeningOf,
+  probeUrls: probeAudioCache,
 } = useAudioTracks({
   source: audioChartSource,
   songId: audioIdentity,
@@ -1010,17 +1012,16 @@ const hostSource = computed(() =>
 )
 hostSourceOf = () => hostSource.value
 
-watch(
-  () => (setlist.on.value ? setlist.cacheSources.value : [hostSource.value]),
-  (sources) => {
-    for (const src of sources) {
-      if (!src) continue
-      const open = audioOpeningOf(src)
-      if (open) void fillAudioCache(open.url)
-    }
-  },
-  { immediate: true },
-)
+useAudioPrefetch({
+  setlist,
+  prefetchAll: () => props.prefetchAll === true,
+  hostSource: () => hostSource.value,
+  screenChartId: () => screenChartId.value,
+  chartPicked: (id) => chartPick[id]?.chosen,
+  choice: audioChoice,
+  openingTrackOf: audioOpeningOf,
+  probeUrls: probeAudioCache,
+})
 
 /** A song of the list still on its way: empty, but not "no chart loaded". */
 const songLoading = computed(
