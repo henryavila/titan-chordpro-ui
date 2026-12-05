@@ -22,8 +22,8 @@ importers:
         specifier: ^5.20261202.1
         version: 5.20261202.1
       '@coderline/alphatab':
-        specifier: ^1.8.4
-        version: 1.8.4
+        specifier: ^1.9.0
+        version: 1.9.0
       '@fontsource/figtree':
         specifier: ^5.3.0
         version: 5.3.0
@@ -642,9 +642,17 @@ packages:
       vitest:
         optional: true
 
-  '@coderline/alphatab@1.8.4':
-    resolution: {integrity: sha512-VN5rfTZZWgA63Ny1aDKCp02k3Qm9CHhg4Q9AnK0kHm7G+fNDNZo36TeToPDFoJ6VpB9+AHcCrHwHFUP1tKqdsw==}
+  '@coderline/alphatab@1.9.0':
+    resolution: {integrity: sha512-pG/Um03DdiTW7i9KR+rPTRRnzIW5oJBWs67altBXtCkxGvUG1RuvkgRTZO3GIaOD2vATjcw+5OevMZl9I2/T+Q==}
     engines: {node: '>=6.0.0'}
+    peerDependencies:
+      '@coderline/alphatab-vite': ^1.9.0
+      '@coderline/alphatab-webpack': ^1.9.0
+    peerDependenciesMeta:
+      '@coderline/alphatab-vite':
+        optional: true
+      '@coderline/alphatab-webpack':
+        optional: true
 
   '@cspotcode/source-map-support@0.8.1':
     resolution: {integrity: sha512-IchNf6dN4tHoMFIn/7OE8LWZ19Y6q/67Bmf6vnGREv8RSbBVb9LPJxEcnwrcwX6ixSvaiGoomAUvu4YSxXrVgw==}
@@ -4079,7 +4087,7 @@ snapshots:
     optionalDependencies:
       vitest: 5.1.2(@types/node@24.19.4)(jsdom@31.0.1)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(terser@5.51.2)(tsx@4.23.15))
 
-  '@coderline/alphatab@1.8.4': {}
+  '@coderline/alphatab@1.9.0': {}
 
   '@cspotcode/source-map-support@0.8.1':
     dependencies:
