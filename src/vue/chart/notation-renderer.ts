@@ -25,6 +25,9 @@ export async function drawNotation(score: model.Score, reference: ScoreReference
   // Rendering owns its model: repeated previews and other copies must retain
   // the complete imported music, including links crossing this excerpt's edge.
   score = isolateExcerpt(alpha.model.JsonConverter.jsObjectToScore(alpha.model.JsonConverter.scoreToJsObject(score)), reference.start, reference.end)
+  // alphaTab 1.9 numbers only the first bar of each system by default; keep
+  // the previous all-bars behaviour for both 1.8 and 1.9.
+  score.stylesheet.barNumberDisplay = alpha.model.BarNumberDisplay.AllBars
   const track = excerptTrack(score, reference.track, reference.start, reference.end)
   if (options.mode === 'tab' && !hasTab(track)) throw new Error('Um dos solos não contém posições nas cordas. Escolha Partitura ou Nenhum.')
   for (const staff of track.staves) {
@@ -34,7 +37,8 @@ export async function drawNotation(score: model.Score, reference: ScoreReference
     staff.showNumbered = false
   }
   const settings = new alpha.Settings()
-  settings.core.engine = options.engine ?? 'svg'
+  const engine = options.engine ?? 'svg'
+  settings.core.engine = engine
   settings.core.useWorkers = false
   settings.core.enableLazyLoading = false
   settings.core.includeNoteBounds = options.noteNames === true
@@ -65,6 +69,13 @@ export async function drawNotation(score: model.Score, reference: ScoreReference
     alpha.NotationElement.EffectChordNames, alpha.NotationElement.EffectLyrics, alpha.NotationElement.EffectText,
     alpha.NotationElement.EffectMarker]) settings.notation.elements.set(element, false)
   const renderer = new alpha.rendering.ScoreRenderer(settings)
+  // alphaTab 1.9 measures tab-bend skylines during layout, before the first
+  // partial render supplies the HTML5 canvas context. A layout-time context
+  // keeps that pass on 1.8 and 1.9; painting replaces it per partial.
+  if (engine === 'html5' && renderer.canvas) {
+    renderer.canvas.settings = settings
+    renderer.canvas.beginRender(1, 1)
+  }
   if (options.mode === 'tab' && rhythm !== 'none') useTabRhythm(renderer, track, rhythm, alpha.model.Duration.Half)
   renderer.width = Math.max(240, options.width)
   const systems: NotationSystem[] = []

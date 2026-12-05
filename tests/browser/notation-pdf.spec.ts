@@ -45,7 +45,9 @@ test('a long MusicXML excerpt continues on multiple PDF pages', async ({ page },
   const path = info.outputPath('long-partitura.pdf')
   await file.saveAs(path)
   const data = (await readFile(path)).toString('latin1')
-  expect((data.match(/\/Type \/Page\b/g) ?? []).length).toBeGreaterThan(2)
+  // alphaTab 1.9's power-law spacing fits more bars per system, so this
+  // excerpt now spans two pages instead of three. It still continues.
+  expect((data.match(/\/Type \/Page\b/g) ?? []).length).toBeGreaterThan(1)
   expect((data.match(/\/Subtype \/Image/g) ?? []).length).toBeGreaterThan(3)
 })
 

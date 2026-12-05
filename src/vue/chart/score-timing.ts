@@ -18,11 +18,20 @@ export function timingFromScore(score: model.Score, text: string, start: number,
   const initial = score.tempo > 0 ? score.tempo : 120
   const bars: ScoreBarClock[] = slice.map((bar) => {
     const meter = `${bar.timeSignatureNumerator}/${bar.timeSignatureDenominator}`
+    const ticks = Math.max(0, bar.calculateDuration())
+    const fullTicks = Math.max(0, bar.calculateDuration(false))
     return {
-      ticks: Math.max(0, bar.calculateDuration()),
+      ticks,
       beats: beatsPerBar(meter),
       meter,
-      tempos: bar.tempoAutomations.map((change) => ({ ratio: change.ratioPosition, bpm: change.value })),
+      // alphaTab stores tempo positions relative to the full metre, also in a
+      // pickup bar. The clock walks the bar's actual ticks, so convert.
+      tempos: bar.tempoAutomations.map((change) => ({
+        ratio: ticks > 0 && fullTicks > ticks
+          ? Math.min(1, Math.max(0, change.ratioPosition * fullTicks / ticks))
+          : change.ratioPosition,
+        bpm: change.value,
+      })),
     }
   })
   const clock = scoreClock(bars, initial)
