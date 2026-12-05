@@ -123,6 +123,9 @@ export function useAudioTracks(opts: UseAudioTracksOpts) {
   const pinnedUrl = computed<string | null>(() => {
     const id = opts.songId.value
     if (!id) return null
+    // The record lives outside Vue reactivity: re-read it whenever the
+    // network state moves, so a track kept in this session counts offline.
+    void opts.online.value
     try {
       return opts.pin.record(id)?.url ?? null
     } catch {
@@ -133,6 +136,8 @@ export function useAudioTracks(opts: UseAudioTracksOpts) {
   const pinnedChoice = computed<{ group: string; name: string } | null>(() => {
     const id = opts.songId.value
     if (!id) return null
+    // Same re-read as the URL above: the choice follows the stored record.
+    void opts.online.value
     try {
       const rec = opts.pin.record(id)
       return rec ? { group: rec.group, name: rec.name } : null

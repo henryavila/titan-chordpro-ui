@@ -26,6 +26,9 @@ type SongPinState = {
   raw: AudioPinRecord | null
   missing: boolean
   busyKey: string | null
+  /** Background re-keep in flight (`busyKey` is the same job): key and URL. */
+  bgKey: string | null
+  bgUrl: string | null
   progress: number | null
   failKey: string | null
   failReason: 'fail' | 'space' | null
@@ -40,6 +43,8 @@ function freshSongState(): SongPinState {
     raw: null,
     missing: false,
     busyKey: null,
+    bgKey: null,
+    bgUrl: null,
     progress: null,
     failKey: null,
     failReason: null,
@@ -58,6 +63,8 @@ async function probeBytes(url: string): Promise<number | null> {
     const run = globalThis.fetch
     if (typeof run !== 'function') return null
     const res = await run(url, { method: 'HEAD' })
+    // An error page has a length too, but it is not the track size.
+    if (!res.ok) return null
     const total = Number(res.headers.get('Content-Length'))
     return Number.isFinite(total) && total > 0 ? total : null
   } catch {
@@ -89,13 +96,30 @@ export function useAudioPinView(opts: UseAudioPinViewOpts) {
     return audioTrackKey(t)
   }
 
+  /** A background re-keep only ever owns its own markers; a tap clears them. */
+  function releaseBg(st: SongPinState, key: string, isBg: boolean): void {
+    if (isBg && st.bgKey === key) {
+      st.bgKey = null
+      st.bgUrl = null
+    }
+  }
+
   async function runKeep(
     id: string,
     t: AudioTrack,
+    via?: { background?: boolean },
   ): Promise<{ record: AudioPinRecord; replaced: AudioPinRecord | null } | null> {
     const key = keyOf(t)
     const st = stateFor(id)
     if (st.busyKey === key) return null
+    const isBg = via?.background === true
+    if (isBg) {
+      st.bgKey = key
+      st.bgUrl = t.url
+    } else {
+      st.bgKey = null
+      st.bgUrl = null
+    }
     st.busyKey = key
     st.progress = null
     st.failKey = null
@@ -119,6 +143,7 @@ export function useAudioPinView(opts: UseAudioPinViewOpts) {
         cur.busyKey = null
         cur.progress = null
       }
+      releaseBg(cur, key, isBg)
       if (res.reason === 'aborted') return null
       cur.failKey = key
       cur.failReason = res.reason === 'space' ? 'space' : 'fail'
@@ -131,6 +156,7 @@ export function useAudioPinView(opts: UseAudioPinViewOpts) {
       cur.busyKey = null
       cur.progress = null
     }
+    releaseBg(cur, key, isBg)
     cur.kept = res.record
     cur.raw = res.record
     cur.missing = false
@@ -143,21 +169,34 @@ export function useAudioPinView(opts: UseAudioPinViewOpts) {
 
   /** Re-keep the matching track in the background: no toast, same icon states. */
   function backgroundKeep(id: string, t: AudioTrack): void {
-    void runKeep(id, t)
+    void runKeep(id, t, { background: true })
   }
 
-  async function verify(id: string): Promise<void> {
+  async function verify(id: string, list: readonly AudioTrack[]): Promise<void> {
     const st = stateFor(id)
+    // A background keep started for a previous list of this song must not
+    // land once the list moved on: the setlist id lands before the new
+    // tracks, and the old URL would be stored under the new song. The
+    // running job belongs to the background keep alone here (a tap clears
+    // the markers), so aborting it never cancels the musician's own keep.
+    if (st.bgKey && st.busyKey === st.bgKey && st.bgUrl && !list.some((t) => t.url === st.bgUrl)) {
+      try {
+        opts.pin.cancel(id)
+      } catch {
+        /* cancel never throws */
+      }
+      st.bgKey = null
+      st.bgUrl = null
+    }
+    const tkey = tracksKeyOf(list)
+    if (st.verifiedKey === tkey) return
+    st.verifiedKey = tkey
     let raw: AudioPinRecord | null = null
     try {
       raw = opts.pin.record(id)
     } catch {
       raw = null
     }
-    const list = opts.tracks.value
-    const tkey = tracksKeyOf(list)
-    if (st.verifiedKey === tkey) return
-    st.verifiedKey = tkey
     st.raw = raw
     if (!raw) {
       st.kept = null
@@ -165,50 +204,60 @@ export function useAudioPinView(opts: UseAudioPinViewOpts) {
       return
     }
     const match = list.find((t) => keyOf(t) === raw.key) ?? null
-    if (!match) {
-      st.kept = raw
-      st.missing = false
+    // The file may be gone (evicted) or replaced even when the track left
+    // the list or the record looks stale: always check before showing kept.
+    let status: AudioPinCheck = 'none'
+    try {
+      status = await opts.pin.check(id)
+    } catch {
+      status = 'none'
+    }
+    // The song or its list may have moved on while the check ran; a stale
+    // answer must not start a keep. The watcher already scheduled a verify
+    // with the new list.
+    if (opts.songId.value !== id || tracksKeyOf(opts.tracks.value) !== tkey) {
+      const latest = stateFor(id)
+      if (latest.verifiedKey === tkey) latest.verifiedKey = null
       return
     }
-    if (!isAudioPinStale(raw, match)) {
-      let status: AudioPinCheck = 'none'
-      try {
-        status = await opts.pin.check(id)
-      } catch {
-        status = 'none'
-      }
-      const cur = stateFor(id)
-      if (status === 'missing') {
-        cur.missing = true
-        cur.kept = null
-        if (opts.online.value) backgroundKeep(id, match)
-        return
-      }
-      cur.missing = false
-      cur.kept = raw
+    const cur = stateFor(id)
+    if (status === 'missing') {
+      cur.missing = true
+      cur.kept = null
+      if (opts.online.value && match) backgroundKeep(id, match)
       return
     }
+    cur.missing = false
+    cur.kept = raw
     // Stale record: same track, the host replaced the file. Online the new
     // URL downloads in the background and the old file stays until it lands;
     // offline the old file keeps playing.
-    if (opts.online.value) {
-      st.kept = raw
-      st.missing = false
+    if (match && isAudioPinStale(raw, match) && opts.online.value) {
       backgroundKeep(id, match)
-      return
     }
-    st.kept = raw
-    st.missing = false
   }
 
   watch(
     [() => opts.songId.value, () => opts.tracks.value],
-    ([id]) => {
+    ([id, list]) => {
       if (!id) return
       stateFor(id)
-      void verify(id)
+      void verify(id, list)
     },
     { immediate: true },
+  )
+
+  // A song opened offline with an evicted or stale kept file cannot re-keep
+  // until the network returns: re-verify then so the background keep starts.
+  watch(
+    () => opts.online.value,
+    (on) => {
+      if (!on) return
+      const id = opts.songId.value
+      if (!id) return
+      stateFor(id).verifiedKey = null
+      void verify(id, opts.tracks.value)
+    },
   )
 
   const hasPin = computed(() => !!opts.songId.value)
@@ -276,7 +325,8 @@ export function useAudioPinView(opts: UseAudioPinViewOpts) {
     return stateOf(id)?.failBytes ?? null
   })
 
-  /** The old file still covers the track offline after the host replaced it. */
+  /** The old file still covers the track offline after the host replaced it.
+   * Online the player streams the new URL instead. */
   function coversOffline(t: AudioTrack): boolean {
     const id = opts.songId.value
     if (!id) return false
@@ -287,6 +337,9 @@ export function useAudioPinView(opts: UseAudioPinViewOpts) {
   }
 
   async function matchFallback(url: string): Promise<Blob | null> {
+    // Online the player streams the new URL; the old file only stands in
+    // for it while offline.
+    if (opts.online.value) return null
     const id = opts.songId.value
     if (!id || !url) return null
     const st = stateOf(id)
