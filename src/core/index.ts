@@ -334,6 +334,15 @@ export {
   shouldCacheFile,
 } from './audio-cache'
 export type { AudioCacheEntry } from './audio-cache'
+export {
+  AUDIO_PIN_CACHE_NAME,
+  AUDIO_TRACK_CHOICE_KEY,
+  audioPinStorageKey,
+  isAudioPinStale,
+  readAudioPinRecord,
+  readTrackChoice,
+} from './audio-pin'
+export type { AudioPinRecord } from './audio-pin'
 export type {
   CcStrumChoice,
   ChartMeta,
