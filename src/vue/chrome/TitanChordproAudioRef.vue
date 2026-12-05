@@ -46,6 +46,8 @@ const props = withDefaults(
     pinFoot?: AudioPinFoot
     /** Known download size for the no-space warning, null without Content-Length. */
     pinSpaceBytes?: number | null
+    /** Background out of space keeps the current track: no tap hint. */
+    pinSpaceRetains?: boolean
     /** Kept track label for the card line. */
     keptLabel?: string | null
     /** A keep is running for this song: the phone headphones show the ring. */
@@ -64,6 +66,7 @@ const props = withDefaults(
     pinProgressOf: () => null,
     pinFoot: 'rule' as AudioPinFoot,
     pinSpaceBytes: null,
+    pinSpaceRetains: false,
     keptLabel: null,
     pinBusy: false,
     pinBusyProgress: null,
@@ -332,6 +335,7 @@ onUnmounted(() => {
           :pin-progress="pinProgressOf"
           :pin-foot="pinFoot"
           :pin-space-bytes="pinSpaceBytes"
+          :pin-space-retains="pinSpaceRetains"
           @pick="onPick"
           @pin="emit('pin', $event)"
           @close="listOpen = false"
@@ -512,6 +516,7 @@ onUnmounted(() => {
           :pin-progress="pinProgressOf"
           :pin-foot="pinFoot"
           :pin-space-bytes="pinSpaceBytes"
+          :pin-space-retains="pinSpaceRetains"
           @pick="onPick"
           @pin="emit('pin', $event)"
           @close="listOpen = false"
@@ -537,6 +542,7 @@ onUnmounted(() => {
         :pin-progress="pinProgressOf"
         :pin-foot="pinFoot"
         :pin-space-bytes="pinSpaceBytes"
+        :pin-space-retains="pinSpaceRetains"
         @pick="onPick"
         @pin="emit('pin', $event)"
         @close="listOpen = false"

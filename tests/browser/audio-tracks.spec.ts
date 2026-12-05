@@ -331,3 +331,25 @@ test('phone: keeps a track from the sheet and the card names it', async ({
   await page.locator('.titan-chordpro-audio-tracks-close').click()
   await expect(page.locator('[data-audio-kept]')).toContainText('No aparelho: Piano')
 })
+
+test('phone: footer rule wraps instead of truncating', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/?audio=faixas')
+  await openCard(page)
+  await page.locator('[data-audio-tracks-open]').click()
+  await expect(page.locator('[data-audio-tracks]')).toBeVisible()
+  const foot = page.locator(
+    '[data-audio-tracks-foot] .titan-chordpro-audio-tracks-rule span',
+  )
+  await expect(foot).toBeVisible()
+  await expect(foot).toContainText('Uma faixa por música fica no aparelho e toca sem rede.')
+  const state = await foot.evaluate((el) => ({
+    truncated: el.scrollWidth > el.clientWidth + 1,
+    ellipsis: getComputedStyle(el).textOverflow,
+    whiteSpace: getComputedStyle(el).whiteSpace,
+    overflow: getComputedStyle(el).overflow,
+  }))
+  expect(state.truncated, 'footer text must wrap, never be cut').toBe(false)
+  expect(state.ellipsis, 'footer must not use ellipsis').not.toBe('ellipsis')
+  expect(state.whiteSpace, 'footer must wrap').not.toBe('nowrap')
+})

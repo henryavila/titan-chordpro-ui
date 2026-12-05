@@ -14,6 +14,7 @@ export type AudioHostPinBind = {
   pinProgressOf: (t: AudioTrack) => number | null
   pinFoot: AudioPinFoot
   pinSpaceBytes: number | null
+  pinSpaceRetains: boolean
   keptLabel: string | null
   pinBusy: boolean
   pinBusyProgress: number | null
@@ -81,8 +82,25 @@ export function useAudioHost(opts: UseAudioHostOpts): {
     return pinView.matchFallback(url)
   }
 
-  const url = computed(() => track.value?.url ?? null)
-  const album = computed(() => tracksApi.labelText.value)
+  /** Offline a stale track keeps showing even when the automatic probe finds
+   * nothing: the old kept file covers it. */
+  const coveredTrack = computed<AudioTrack | null>(() => {
+    if (opts.online.value) return null
+    if (track.value) return null
+    return tracks.value.find((t) => pinView.coversOffline(t)) ?? null
+  })
+  const effectiveTrack = computed<AudioTrack | null>(() => track.value ?? coveredTrack.value)
+
+  /** Offline after a replaced file the player goes back to the old kept file
+   * (the new URL is unreachable): the source switch also reloads the element. */
+  const url = computed(() => {
+    const t = effectiveTrack.value
+    if (!t) return null
+    return pinView.offlinePlayUrl(t) ?? t.url
+  })
+  const album = computed(() =>
+    effectiveTrack.value ? audioTrackLabelText(effectiveTrack.value, tracks.value) : '',
+  )
   const key = computed(() => tracks.value.map((t) => t.url).join('|'))
   const audio = useAudioRef(url, {
     identity: opts.songId,
@@ -95,14 +113,14 @@ export function useAudioHost(opts: UseAudioHostOpts): {
     artist: opts.artist,
     art: opts.art,
     tracks,
-    track,
+    track: effectiveTrack,
     playable: playableCombined,
     online: opts.online,
     songId: opts.songId,
   })
 
   const pinVisible = computed(() => {
-    const t = track.value
+    const t = effectiveTrack.value
     if (!t) return false
     if (audio.failed.value.has(t.url)) return false
     return playableCombined(t)
@@ -116,6 +134,7 @@ export function useAudioHost(opts: UseAudioHostOpts): {
       pinProgressOf: (t) => pinView.progressOf(t),
       pinFoot: pinView.foot.value,
       pinSpaceBytes: pinView.spaceBytes.value,
+      pinSpaceRetains: pinView.spaceRetainsKept.value,
       keptLabel: pinView.keptLabel.value,
       pinBusy: pinView.busy.value,
       pinBusyProgress: pinView.busyProgress.value,

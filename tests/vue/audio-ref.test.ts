@@ -1452,6 +1452,35 @@ describe('TitanChordproAudioTracks pin icons', () => {
     )
     off.unmount()
   })
+
+  it('F09: fundo sem espaço mantém a atual e não pede o toque', () => {
+    const kept = mount(TitanChordproAudioTracks, {
+      props: { ...trackBase, pinFoot: 'space', pinSpaceBytes: 7_000_000, pinSpaceRetains: true },
+    })
+    const warn = kept.get('[data-audio-tracks-foot]')
+    expect(warn.text()).toContain('Sem espaço no aparelho')
+    expect(warn.text()).toContain('7 MB')
+    expect(warn.text()).toContain('continua no aparelho')
+    expect(warn.text()).not.toContain('toque de novo no ícone')
+    kept.unmount()
+
+    const keptPlain = mount(TitanChordproAudioTracks, {
+      props: { ...trackBase, pinFoot: 'space', pinSpaceRetains: true },
+    })
+    expect(keptPlain.get('[data-audio-tracks-foot]').text()).toContain('continua no aparelho')
+    expect(keptPlain.get('[data-audio-tracks-foot]').text()).not.toContain('toque de novo no ícone')
+    keptPlain.unmount()
+  })
+
+  it('F08/F19: a troca mostra a faixa nova e o pé continua a regra', () => {
+    const w = mount(TitanChordproAudioTracks, {
+      props: { ...trackBase, pinFoot: 'rule' },
+    })
+    expect(w.get('[data-audio-tracks-foot]').text()).toContain(
+      'Uma faixa por música fica no aparelho e toca sem rede.',
+    )
+    w.unmount()
+  })
 })
 
 describe('TitanChordproAudioRef pin card', () => {
