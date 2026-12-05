@@ -2,6 +2,7 @@ import { computed, ref, watch, type Ref } from 'vue'
 import {
   audioTrackLabel,
   audioTrackListOf,
+  chartDocument,
   pickAudioTrack,
   type AudioTrack,
 } from '@henryavila/titan-chordpro-ui'
@@ -44,25 +45,59 @@ export function useAudioTracks(opts: UseAudioTracksOpts) {
   /** URLs of the current list already in the automatic bucket. */
   const cachedUrls = ref<ReadonlySet<string>>(new Set<string>())
   let probeGen = 0
+  /** Re-probe the current list; neighbour confirmations stay, so switching
+   * song offline never crosses a null. Only entries of the current list can
+   * go stale, so only those are dropped. */
+  async function refreshCurrent(): Promise<void> {
+    const gen = ++probeGen
+    const list = tracks.value
+    const hits = new Set<string>()
+    await Promise.all(
+      list.map(async (t) => {
+        try {
+          if (await hasAudio(t.url)) hits.add(t.url)
+        } catch {
+          /* offline probe only */
+        }
+      }),
+    )
+    if (gen !== probeGen) return
+    const keep = new Set<string>()
+    cachedUrls.value.forEach((u) => {
+      if (!tracks.value.some((t) => t.url === u)) keep.add(u)
+    })
+    hits.forEach((u) => keep.add(u))
+    cachedUrls.value = keep
+  }
+  watch(tracks, () => {
+    void refreshCurrent()
+  }, { immediate: true })
   watch(
-    tracks,
-    async (list) => {
-      const gen = ++probeGen
-      const hits = new Set<string>()
-      await Promise.all(
-        list.map(async (t) => {
-          try {
-            if (await hasAudio(t.url)) hits.add(t.url)
-          } catch {
-            /* offline probe only */
-          }
-        }),
-      )
-      if (gen !== probeGen) return
-      cachedUrls.value = hits
+    () => opts.online.value,
+    (on) => {
+      // A file may have entered the automatic bucket after the last probe;
+      // going offline re-reads it, or a cached track counts as unplayable.
+      if (!on) void refreshCurrent()
     },
-    { immediate: true },
   )
+
+  /** Confirm URLs present in the automatic bucket (prefetch fills neighbours).
+   * Entries only ever join here; `refreshCurrent` drops the stale ones of the
+   * list on screen. */
+  async function probeUrls(urls: readonly string[]): Promise<void> {
+    const hits = new Set<string>()
+    await Promise.all(
+      (urls ?? []).map(async (u) => {
+        try {
+          if (u && (await hasAudio(u))) hits.add(u)
+        } catch {
+          /* offline probe only */
+        }
+      }),
+    )
+    if (!hits.size) return
+    cachedUrls.value = new Set([...cachedUrls.value, ...hits])
+  }
 
   const pinnedUrl = computed<string | null>(() => {
     const id = opts.songId.value
@@ -138,11 +173,17 @@ export function useAudioTracks(opts: UseAudioTracksOpts) {
     }
   }
 
-  /** The track that would open in any chart source, with the current choice. */
-  function openingTrackOf(source: string): AudioTrack | null {
+  /** The track that would open in any chart source, with the current choice.
+   * A file may hold several charts; only the chart that would open counts,
+   * never every chart of the file mixed together. */
+  function openingTrackOf(source: string, chartId?: string): AudioTrack | null {
     if (!source || !source.trim()) return null
-    return pick(audioTrackListOf(source))
+    try {
+      return pick(audioTrackListOf(chartDocument(source, chartId)))
+    } catch {
+      return null
+    }
   }
 
-  return { tracks, track, select, label, labelText, cacheMatch, openingTrackOf }
+  return { tracks, track, choice, select, label, labelText, cacheMatch, openingTrackOf, probeUrls }
 }
