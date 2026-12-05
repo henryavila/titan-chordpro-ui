@@ -68,6 +68,9 @@ export function useAudioRef(url: Ref<string | null>, opts: AudioRefOpts = {}) {
       pendingRestore = null
       return
     }
+    // Metadata from the old source can still arrive while the new one is being
+    // fetched; wait for the generation that actually owns a source.
+    if (pending.generation !== srcGen) return
     const node = el
     if (!node) {
       pendingRestore = null
@@ -133,7 +136,7 @@ export function useAudioRef(url: Ref<string | null>, opts: AudioRefOpts = {}) {
     const resume = playing.value && !!next
     const gen = ++generation
     const node = el
-    pendingRestore = null
+    pendingRestore = keepAt != null ? { generation: gen, at: keepAt } : null
     sourceUrl = null
     if (node) {
       node.pause()
@@ -166,7 +169,6 @@ export function useAudioRef(url: Ref<string | null>, opts: AudioRefOpts = {}) {
     srcGen = gen
     sourceUrl = next
     error.value = false
-    if (keepAt != null) pendingRestore = { generation: gen, at: keepAt }
     try {
       audio.currentTime = 0
     } catch {
