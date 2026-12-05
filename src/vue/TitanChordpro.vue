@@ -989,8 +989,7 @@ const {
   select: selectAudioTrack,
   labelText: audioLabelText,
   cacheMatch: audioCacheMatch,
-  openingTrackOf: audioOpeningOf,
-  tracksOf: audioTracksOf,
+  openingTrackOf: audioOpeningOf, tracksOf: audioTracksOf,
   probeUrls: probeAudioCache,
 } = useAudioTracks({
   source: audioChartSource,
@@ -1018,16 +1017,9 @@ useAudioPrefetch({
   prefetchAll: () => props.prefetchAll === true,
   hostSource: () => hostSource.value,
   screenChartId: () => screenChartId.value,
-  chartPicked: (id, programmed) => {
-    const mem = id ? chartPick[id] : undefined
-    if (!mem) return undefined
-    return mem.programmed === String(programmed ?? '').trim() ? mem.chosen : undefined
-  },
-  choice: audioChoice,
-  openingTrackOf: audioOpeningOf,
-  tracksOf: audioTracksOf,
-  probeUrls: probeAudioCache,
-  online: isOnline,
+  chartPicked: (id, programmed) => (id && chartPick[id]?.programmed === String(programmed ?? '').trim() ? chartPick[id]?.chosen : undefined),
+  choice: audioChoice, openingTrackOf: audioOpeningOf,
+  tracksOf: audioTracksOf, probeUrls: probeAudioCache, online: isOnline,
 })
 
 /** A song of the list still on its way: empty, but not "no chart loaded". */
