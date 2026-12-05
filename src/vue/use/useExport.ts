@@ -20,7 +20,7 @@ import {
 import type { BundleExtra } from '@henryavila/titan-chordpro-ui/bundle'
 import type { SlideImage } from '../public'
 import { downloadExportedFile, runExportJob, type ExportJob } from '../export/run-export'
-import defaultArt from '../assets/audio-ref-default.jpg'
+import { defaultArt } from '../assets/default-art'
 
 export type UseExportOpts = {
   /** Reader's chart, or the official one when export asks for it. */
