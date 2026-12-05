@@ -386,6 +386,8 @@ const moreOpen = ref(false)
 
 const metOpen = ref(false)
 const lens = ref<Lens>(props.lens ?? 'none')
+/** Which track list the musician is choosing: like any open sheet, it pins the chrome. */
+const audioTracksOpen = ref(false)
 /** Dual chart: show the capo shape above the real chord, song-wide. */
 const capoMap = ref(true)
 const hideComments = ref(props.hideComments)
@@ -1553,7 +1555,7 @@ const rollLive = computed(
   () => scrolling.value || (met.follow.value && met.running.value && canScroll.value),
 )
 const chromeHidden = computed(
-  () => (zen.value || (rollLive.value && idle.value)) && !sheet.value && !isEdit.value,
+  () => (zen.value || (rollLive.value && idle.value)) && !sheet.value && !audioTracksOpen.value && !isEdit.value,
 )
 watch(chromeHidden, (gone) => {
   if (gone && !zen.value && !idleSeen) {
@@ -2490,7 +2492,9 @@ function onKey(e: KeyboardEvent) {
   else if (k === 'a' || k === 'A') toggleFit()
   else if (k === 'c' || k === 'C') capoOpen.value = !capoOpen.value
   else if (k === 'Escape') {
-    if (novaOpen.value) novaOpen.value = false
+    // The open track list is the topmost sheet: it closes, and nothing else.
+    if (audioTracksOpen.value) audioTracksOpen.value = false
+    else if (novaOpen.value) novaOpen.value = false
     else if (ov.myPanel.value) ov.closeMy()
     else if (ov.queueOpen.value) ov.closeQueue()
     else if (capoOpen.value) capoOpen.value = false
@@ -2604,6 +2608,7 @@ const swipeBlocked = computed(
   () =>
     isEdit.value ||
     sheet.value ||
+    audioTracksOpen.value ||
     moreOpen.value ||
     setlist.listOpen.value ||
     !!scoreEd.value ||
@@ -2772,6 +2777,10 @@ watch([effTheme, () => props.accent, () => props.accentStrength], () => {
 watch(hintFit, (v) => {
   // The hint's clock only starts once it is actually on screen.
   if (v && !hintT) hintT = window.setTimeout(() => dismissHint(), 9000)
+})
+/** The card unmounts in edit: drop its list flag so the chrome is not pinned shut. */
+watch(isEdit, (on) => {
+  if (on) audioTracksOpen.value = false
 })
 watch(sheet, async (open) => {
   if (open) {
@@ -3126,6 +3135,7 @@ defineExpose({
         v-if="audioUrl"
         :key="audioKey"
         v-bind="audioRefBind"
+        v-model:list-open="audioTracksOpen"
         @toggle="audio.toggle"
         @skip="audio.skip"
         @seek="audio.seek"
@@ -3157,6 +3167,7 @@ defineExpose({
         :key="audioKey"
         v-bind="audioRefBind"
         inline
+        v-model:list-open="audioTracksOpen"
         :chrome-gone="chromeHidden"
         @toggle="audio.toggle"
         @skip="audio.skip"
