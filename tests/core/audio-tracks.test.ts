@@ -397,6 +397,45 @@ describe('setAudioTracks', () => {
   })
 })
 
+describe('track name boundary', () => {
+  it('ignores a near-miss name even with a stray brace', () => {
+    const cho = [
+      '{title:X}',
+      '{x_titan_audio_trackX: a | b | https://x/y.m4a}}',
+      '{x_titan_audio_track_foo: a | b | https://x/y.m4a}}',
+    ].join('\n')
+
+    expect(audioTrackListOf(cho)).toEqual([])
+    expect(audioTrackIssuesOf(cho)).toEqual([])
+  })
+
+  it('does not remove a near-miss line when rewriting', () => {
+    const cho = [
+      '{title:X}',
+      '{x_titan_audio_trackX: a | b | https://x/y.m4a}}',
+      '[G]letra',
+    ].join('\n')
+    const next = setAudioTracks(cho, [track('G', 'N', URL_A)])
+
+    expect(next).toContain('x_titan_audio_trackX')
+    expect(audioTrackListOf(next)).toEqual([track('G', 'N', URL_A)])
+  })
+
+  it('does not let a score marker inside TAB hide a later track', () => {
+    const cho = [
+      '{title:X}',
+      '{start_of_tab}',
+      'E|--0--|',
+      '{x_titan_start_of_score}',
+      '{end_of_tab}',
+      `{x_titan_audio_track: G | N | ${URL_A}}`,
+    ].join('\n')
+
+    expect(audioTrackListOf(cho)).toEqual([track('G', 'N', URL_A)])
+    expect(audioTrackIssuesOf(cho)).toEqual([])
+  })
+})
+
 describe('audioTrackKey', () => {
   it('uses group and name, never the URL', () => {
     expect(audioTrackKey({ group: 'G', name: 'N' })).toBe(
