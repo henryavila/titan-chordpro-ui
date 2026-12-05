@@ -91,6 +91,10 @@ function abortError(): Error {
   return new DOMException('The operation was aborted.', 'AbortError')
 }
 
+function pinFail(message: string): Error {
+  return Object.assign(new Error(message), { pinFail: true })
+}
+
 function isQuotaError(err: unknown): boolean {
   return (
     !!err && typeof err === 'object' && 'name' in err && err.name === 'QuotaExceededError'
@@ -125,27 +129,37 @@ export function createAudioPinStore(deps: AudioPinDeps = {}): AudioPinStore {
     return withStorage((storage) => readAudioPinRecord(storage.getItem(audioPinStorageKey(songId))), null)
   }
 
-  /** Every pin record except one song, to know whether a file is still used. */
-  function otherRecords(exceptSongId: string): AudioPinRecord[] {
+  /** Tells whether any kept record (this song included) still points at `url`. */
+  function isUrlUsed(url: string): boolean {
     return withStorage((storage) => {
-      const out: AudioPinRecord[] = []
       const prefix = audioPinStorageKey('')
-      const skipped = audioPinStorageKey(exceptSongId)
       for (let i = 0; i < storage.length; i++) {
         const k = storage.key(i)
-        if (!k || !k.startsWith(prefix) || k === skipped) continue
+        if (!k || !k.startsWith(prefix)) continue
         const rec = readAudioPinRecord(storage.getItem(k))
-        if (rec) out.push(rec)
+        if (rec && rec.url === url) return true
       }
-      return out
-    }, [])
+      return false
+    }, false)
   }
 
-  async function deleteUrlIfUnused(url: string, exceptSongId: string): Promise<void> {
+  /**
+   * Deletes the cached file only when no kept record uses it anymore.
+   * The cache is opened first and the scan runs synchronously right before
+   * the delete, so nothing in this thread can slip a record in between.
+   */
+  async function deleteUrlIfUnused(url: string): Promise<void> {
     if (!url) return
-    if (otherRecords(exceptSongId).some((r) => r.url === url)) return
+    let cache: Cache | null
     try {
-      await (await openPinned())?.delete(url)
+      cache = await openPinned()
+    } catch {
+      return
+    }
+    if (!cache) return
+    if (isUrlUsed(url)) return
+    try {
+      await cache.delete(url)
     } catch {
       /* best effort */
     }
@@ -169,12 +183,13 @@ export function createAudioPinStore(deps: AudioPinDeps = {}): AudioPinStore {
     const fetchFn = fetchApi(deps)
     if (!fetchFn) throw new Error('fetch unavailable')
     const res = await fetchFn(url, { mode: 'cors', credentials: 'omit', signal })
-    if (!res.ok) throw Object.assign(new Error(`status ${res.status}`), { pinFail: true })
+    if (!res.ok) throw pinFail(`status ${res.status}`)
     const totalRaw = Number(res.headers.get('Content-Length'))
     const total = Number.isFinite(totalRaw) && totalRaw > 0 ? totalRaw : null
     const type = res.headers.get('Content-Type') || 'application/octet-stream'
     if (!res.body || typeof res.body.getReader !== 'function') {
       const buf = new Uint8Array(await res.arrayBuffer())
+      if (!buf.length) throw pinFail('empty body')
       onProgress?.(total ? Math.min(1, buf.length / total) : null)
       return { bytes: buf, type }
     }
@@ -199,6 +214,7 @@ export function createAudioPinStore(deps: AudioPinDeps = {}): AudioPinStore {
         /* already closed */
       }
     }
+    if (!received) throw pinFail('empty body')
     const bytes = new Uint8Array(received)
     let at = 0
     for (const c of chunks) {
@@ -293,7 +309,7 @@ export function createAudioPinStore(deps: AudioPinDeps = {}): AudioPinStore {
           )
         } catch (err) {
           if (!current()) {
-            if (storedUrl) await deleteUrlIfUnused(storedUrl, songId)
+            if (storedUrl) await deleteUrlIfUnused(storedUrl)
             return { ok: false, reason: 'aborted' }
           }
           if (isQuotaError(err)) return { ok: false, reason: 'space' }
@@ -301,9 +317,12 @@ export function createAudioPinStore(deps: AudioPinDeps = {}): AudioPinStore {
         }
         storedUrl = track.url
         if (!current()) {
-          await deleteUrlIfUnused(storedUrl, songId)
+          await deleteUrlIfUnused(storedUrl)
           return { ok: false, reason: 'aborted' }
         }
+        // Another tab may have replaced the record while we downloaded:
+        // drop the file we actually overwrote, never a stale snapshot.
+        const latest = readRecord(songId)
         const next: AudioPinRecord = {
           key: audioTrackKey({ group: track.group, name: track.name }),
           group: track.group,
@@ -317,14 +336,15 @@ export function createAudioPinStore(deps: AudioPinDeps = {}): AudioPinStore {
           return true
         }, false)
         if (!written) {
-          await deleteUrlIfUnused(storedUrl, songId)
+          await deleteUrlIfUnused(storedUrl)
           return { ok: false, reason: 'fail' }
         }
-        if (previous && previous.url !== next.url) {
-          await deleteUrlIfUnused(previous.url, songId)
-        }
+        const victims = new Set<string>()
+        if (previous && previous.url !== next.url) victims.add(previous.url)
+        if (latest && latest.url !== next.url) victims.add(latest.url)
+        for (const victim of victims) await deleteUrlIfUnused(victim)
         ensurePersist()
-        return { ok: true, record: next, replaced: previous }
+        return { ok: true, record: next, replaced: latest }
       } finally {
         if (external) external.removeEventListener('abort', onExternalAbort)
         if (jobs.get(songId) === job) jobs.delete(songId)
@@ -355,7 +375,7 @@ export function createAudioPinStore(deps: AudioPinDeps = {}): AudioPinStore {
       withStorage((storage) => {
         storage.removeItem(audioPinStorageKey(songId))
       }, undefined)
-      if (rec) await deleteUrlIfUnused(rec.url, songId)
+      if (rec) await deleteUrlIfUnused(rec.url)
     },
 
     async check(songId: string): Promise<AudioPinCheck> {
