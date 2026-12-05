@@ -106,6 +106,8 @@ export function createAudioPinStore(deps: AudioPinDeps = {}): AudioPinStore {
 
   // URLs sendo baixadas ou gravadas por um `keep` desta loja (corridas entre abas estão fora do escopo).
   const inflight = new Map<string, number>()
+  // Trabalhos iniciados por esta loja: o `remove` só desconta o voo próprio.
+  const ownJobs = new Set<Job>()
 
   function trackInflight(url: string): void {
     inflight.set(url, (inflight.get(url) ?? 0) + 1)
@@ -159,14 +161,18 @@ export function createAudioPinStore(deps: AudioPinDeps = {}): AudioPinStore {
   /**
    * Deletes the cached file only when no kept record uses it anymore, and no
    * running `keep` in this store is downloading or storing it.
-   * The cache is opened first and the scan runs synchronously right before
-   * the delete, so nothing in this thread can slip a record in between.
+   * The inflight check runs before and after opening the cache: a `keep` that
+   * starts while the open is pending already counts as in use.
+   * The scan runs synchronously right before the delete, so nothing in this
+   * thread can slip a record in between.
    */
   async function deleteUrlIfUnused(url: string, ownUrl?: string): Promise<void> {
     if (!url) return
-    if ((inflight.get(url) ?? 0) > (ownUrl === url ? 1 : 0)) return
+    const own = ownUrl === url ? 1 : 0
+    if ((inflight.get(url) ?? 0) > own) return
     const cache = await openPinned()
     if (!cache) return
+    if ((inflight.get(url) ?? 0) > own) return
     if (isUrlUsed(url)) return
     try {
       await cache.delete(url)
@@ -278,6 +284,7 @@ export function createAudioPinStore(deps: AudioPinDeps = {}): AudioPinStore {
       const controller = new AbortController()
       const job: Job = { controller, url: track.url }
       jobs.set(songId, job)
+      ownJobs.add(job)
       trackInflight(track.url)
       const external = opts.signal ?? null
       const onExternalAbort = () => {
@@ -357,6 +364,7 @@ export function createAudioPinStore(deps: AudioPinDeps = {}): AudioPinStore {
         return { ok: true, record: next, replaced: latest }
       } finally {
         untrackInflight(track.url)
+        ownJobs.delete(job)
         if (external) external.removeEventListener('abort', onExternalAbort)
         if (jobs.get(songId) === job) jobs.delete(songId)
       }
@@ -374,6 +382,8 @@ export function createAudioPinStore(deps: AudioPinDeps = {}): AudioPinStore {
     async remove(songId: string): Promise<void> {
       if (!songId) return
       const running = jobs.get(songId)
+      // Só desconta o voo próprio: um job de outra loja não está no inflight desta.
+      const ownUrl = running && ownJobs.has(running) ? running.url : undefined
       if (running) {
         jobs.delete(songId)
         try {
@@ -386,7 +396,7 @@ export function createAudioPinStore(deps: AudioPinDeps = {}): AudioPinStore {
       withStorage((storage) => {
         storage.removeItem(audioPinStorageKey(songId))
       }, undefined)
-      if (rec) await deleteUrlIfUnused(rec.url, running?.url)
+      if (rec) await deleteUrlIfUnused(rec.url, ownUrl)
     },
 
     async check(songId: string): Promise<AudioPinCheck> {
