@@ -442,6 +442,48 @@ describe('useAudioRef', () => {
     expect(el.currentTime).toBe(0)
   })
 
+  it('keeps the position when a second switch arrives while the first reload is still loading', async () => {
+    const sung = 'https://cdn.sda/sung.m4a?h=1'
+    const playback = 'https://cdn.sda/playback.m4a?h=1'
+    const piano = 'https://cdn.sda/piano.m4a?h=1'
+    const url = ref<string | null>(sung)
+    const identity = ref('song-1')
+    const el = fakeAudio()
+    let release!: () => void
+    const gate = new Promise<void>((r) => {
+      release = r
+    })
+    let calls = 0
+    const audio = hookOf(url, {
+      identity,
+      createAudio: () => el as unknown as HTMLAudioElement,
+      cacheMatch: async () => {
+        calls += 1
+        if (calls > 1) await gate
+        return null
+      },
+      cacheFill: async () => {},
+    })
+    await flushPromises()
+    audio.skip(1)
+    expect(el.currentTime).toBe(AUDIO_SKIP_SEC)
+
+    url.value = playback
+    await flushPromises()
+    // The first reload is still resolving its cache entry; no new source yet.
+    expect(el.src).toBe('')
+
+    url.value = piano
+    await flushPromises()
+    release()
+    await flushPromises()
+    el.emit('loadedmetadata')
+    await flushPromises()
+    expect(el.src).toBe(piano)
+    expect(el.currentTime).toBe(AUDIO_SKIP_SEC)
+    expect(audio.current.value).toBe(AUDIO_SKIP_SEC)
+  })
+
   it('clamps the kept position to the new track duration', async () => {
     const url = ref<string | null>('https://cdn.sda/sung.m4a?h=1')
     const identity = ref('song-1')
