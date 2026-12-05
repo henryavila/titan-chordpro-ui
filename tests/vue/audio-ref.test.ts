@@ -484,6 +484,110 @@ describe('useAudioRef', () => {
     expect(audio.current.value).toBe(AUDIO_SKIP_SEC)
   })
 
+  it('resumes the last track after two quick switches while playing', async () => {
+    const sung = 'https://cdn.sda/sung.m4a?h=1'
+    const playback = 'https://cdn.sda/playback.m4a?h=1'
+    const piano = 'https://cdn.sda/piano.m4a?h=1'
+    const url = ref<string | null>(sung)
+    const identity = ref('song-1')
+    const el = fakeAudio()
+    let release!: () => void
+    const gate = new Promise<void>((r) => {
+      release = r
+    })
+    let calls = 0
+    const audio = hookOf(url, {
+      identity,
+      createAudio: () => el as unknown as HTMLAudioElement,
+      cacheMatch: async () => {
+        calls += 1
+        if (calls === 2) await gate
+        return null
+      },
+      cacheFill: async () => {},
+    })
+    await flushPromises()
+    await audio.play()
+    expect(audio.playing.value).toBe(true)
+
+    url.value = playback
+    await flushPromises()
+    // The first reload is still resolving its cache entry; nothing new on screen yet.
+    expect(el.src).toBe('')
+
+    url.value = piano
+    await flushPromises()
+    release()
+    await flushPromises()
+    expect(el.src).toBe(piano)
+    expect(audio.playing.value).toBe(true)
+  })
+
+  it('does not resume on the next switch after the audio ended', async () => {
+    const a = 'https://cdn.sda/a-ended.m4a?h=1'
+    const b = 'https://cdn.sda/b-ended.m4a?h=1'
+    const c = 'https://cdn.sda/c-ended.m4a?h=1'
+    const url = ref<string | null>(a)
+    const identity = ref('song-1')
+    const el = fakeAudio()
+    const audio = hookOf(url, {
+      identity,
+      createAudio: () => el as unknown as HTMLAudioElement,
+      cacheMatch: async () => null,
+      cacheFill: async () => {},
+    })
+    await flushPromises()
+    await audio.play()
+    expect(audio.playing.value).toBe(true)
+
+    url.value = b
+    await flushPromises()
+    expect(el.src).toBe(b)
+    expect(audio.playing.value).toBe(true)
+
+    el.emit('ended')
+    expect(audio.playing.value).toBe(false)
+    el.play.mockClear()
+
+    url.value = c
+    await flushPromises()
+    expect(el.src).toBe(c)
+    expect(el.play).not.toHaveBeenCalled()
+    expect(audio.playing.value).toBe(false)
+  })
+
+  it('does not resume on the next switch after the system paused the audio', async () => {
+    const a = 'https://cdn.sda/a-sys.m4a?h=1'
+    const b = 'https://cdn.sda/b-sys.m4a?h=1'
+    const c = 'https://cdn.sda/c-sys.m4a?h=1'
+    const url = ref<string | null>(a)
+    const identity = ref('song-1')
+    const el = fakeAudio()
+    const audio = hookOf(url, {
+      identity,
+      createAudio: () => el as unknown as HTMLAudioElement,
+      cacheMatch: async () => null,
+      cacheFill: async () => {},
+    })
+    await flushPromises()
+    await audio.play()
+    expect(audio.playing.value).toBe(true)
+
+    url.value = b
+    await flushPromises()
+    expect(audio.playing.value).toBe(true)
+
+    el.pause()
+    expect(audio.playing.value).toBe(false)
+    el.play.mockClear()
+
+    url.value = c
+    await flushPromises()
+    expect(el.src).toBe(c)
+    expect(el.play).not.toHaveBeenCalled()
+    expect(audio.playing.value).toBe(false)
+  })
+
   it('clamps the kept position to the new track duration', async () => {
     const url = ref<string | null>('https://cdn.sda/sung.m4a?h=1')
     const identity = ref('song-1')
@@ -541,6 +645,8 @@ describe('useAudioRef', () => {
 })
 
 describe('TitanChordproAudioRef', () => {
+  const sungTrack = { group: '', name: 'Cantado', url: 'https://cdn.sda/cantado.m4a?h=1' }
+  const playbackTrack = { group: '', name: 'Playback', url: 'https://cdn.sda/playback.m4a?h=1' }
   const base = {
     playing: false,
     current: 12,
@@ -549,8 +655,8 @@ describe('TitanChordproAudioRef', () => {
     title: 'Nasce em Mim',
     artist: 'Adoradores',
     art: 'https://cdn.sda/a.jpg?h=1',
-    kind: 'sung' as const,
-    kinds: ['sung'] as ('sung' | 'playback')[],
+    tracks: [sungTrack],
+    track: sungTrack,
   }
 
   it('starts closed: a Referência chip, not the full card', () => {
@@ -614,7 +720,7 @@ describe('TitanChordproAudioRef', () => {
     one.unmount()
 
     const pb = mount(TitanChordproAudioRef, {
-      props: { ...base, kind: 'playback', kinds: ['playback'] },
+      props: { ...base, tracks: [playbackTrack], track: playbackTrack },
     })
     await pb.get('[data-audio-open]').trigger('click')
     expect(pb.get('[data-audio-kind=playback]').text()).toBe('Playback')
@@ -624,7 +730,7 @@ describe('TitanChordproAudioRef', () => {
 
   it('switches sung and playback as quiet labels, not tabs', async () => {
     const w = mount(TitanChordproAudioRef, {
-      props: { ...base, kinds: ['sung', 'playback'] },
+      props: { ...base, tracks: [sungTrack, playbackTrack] },
     })
     await w.get('[data-audio-open]').trigger('click')
     expect(w.get('[data-audio-kind]').classes()).toContain('is-switch')
@@ -634,7 +740,7 @@ describe('TitanChordproAudioRef', () => {
     expect(w.get('[data-audio-kind=playback]').text()).toBe('Playback')
     expect(w.get('[data-audio-kind=playback]').attributes('title')).toContain('Playback')
     await w.get('[data-audio-kind=playback]').trigger('click')
-    expect(w.emitted('kind')?.[0]).toEqual(['playback'])
+    expect(w.emitted('track')?.[0]).toEqual([playbackTrack])
     w.unmount()
   })
 

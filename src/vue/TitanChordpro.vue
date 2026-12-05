@@ -39,16 +39,10 @@ import {
   writeMeta,
   writeStrumPatterns,
   AUDIO_ART_DEFAULT_PX,
-  AUDIO_KIND_LABEL,
   audioArtOf,
   audioArtistOf,
   resolveRehearsalArt,
-  audioKindsOf,
-  audioTracksOf,
-  rehearsalAudioUrls,
-  defaultAudioKind,
   displaySongTitle,
-  type AudioKind,
   STORE_KEYS,
   browserStore,
   readUserPreferences,
@@ -129,7 +123,9 @@ import { SWIPE_EDGE_PX, SWIPE_FADE_MS, swipeRailPx } from './use/song-swipe'
 import { useSurfaceGuard } from './use/useSurfaceGuard'
 import { useWakeLock } from './use/useWakeLock'
 import { useAudioRef } from './use/useAudioRef'
-import { fillAudioCache } from './use/audio-cache'
+import { createAudioPinStore } from './use/audio-pin'
+import { useAudioTracks } from './use/useAudioTracks'
+import { useAudioPrefetch } from './use/useAudioPrefetch'
 import { useOnline } from './use/useOnline'
 import { useAutoScroll } from './use/useAutoScroll'
 import { useChromeLayout } from './use/useChromeLayout'
@@ -521,7 +517,6 @@ const effTheme = computed<'light' | 'dark'>(() =>
       : 'light',
 )
 const liveSource = computed(() => working.value)
-const audioKind = ref<AudioKind>('sung')
 const fileCharts = computed(() => {
   try {
     return listCharts(normalizeSource(liveSource.value || hostSource.value))
@@ -535,25 +530,6 @@ const screenChartId = computed(() => {
   if (requested && charts.some((c) => c.id === requested)) return requested
   return charts.find((c) => c.isDefault)?.id || charts[0]?.id || 'default'
 })
-const audioTracks = computed(() => {
-  if (isEdit.value) return { sung: null, playback: null }
-  try {
-    return audioTracksOf(parse(liveSource.value, { chartId: screenChartId.value }).source)
-  } catch {
-    return { sung: null, playback: null }
-  }
-})
-const audioKinds = computed(() => audioKindsOf(audioTracks.value))
-watch(
-  audioTracks,
-  (t) => {
-    const fallback = defaultAudioKind(t)
-    if (!fallback) return
-    if (!t[audioKind.value]) audioKind.value = fallback
-  },
-  { immediate: true },
-)
-const audioUrl = computed(() => audioTracks.value[audioKind.value])
 const CHART_ENVELOPE_PT: Record<string, string> = {
   'chart file has text outside chart blocks': 'Há texto fora dos blocos de cifra.',
   'x_chart_default names a different chart': 'A cifra padrão aponta para outra cifra.',
@@ -709,7 +685,6 @@ const audioArt = computed(() => {
 })
 const audioTitle = computed(() => displaySongTitle(parsed.value.meta.title))
 const audioArtist = computed(() => audioArtistOf(parsed.value.meta))
-const audioAlbum = computed(() => AUDIO_KIND_LABEL[audioKind.value])
 const audioArtwork = computed(() => {
   const resolved = resolveRehearsalArt(audioArtOf(liveSource.value), props.defaultAudioArt)
   if (resolved?.url) {
@@ -997,10 +972,35 @@ offerNextNow = () => setlist.offerNext()
 const audioIdentity = computed(
   () => (setlist.on.value ? (setlist.current.value?.id ?? '') : props.songId || ''),
 )
-const audioKey = computed(
-  () => `${audioTracks.value.sung ?? ''}|${audioTracks.value.playback ?? ''}`,
-)
-const audio = useAudioRef(audioUrl, { identity: audioIdentity })
+const isOnline = useOnline(computed(() => props.online))
+const audioPin = createAudioPinStore()
+const audioChartSource = computed(() => {
+  if (isEdit.value) return ''
+  try {
+    return parse(liveSource.value, { chartId: screenChartId.value }).source
+  } catch {
+    return ''
+  }
+})
+const {
+  tracks: audioTracks,
+  track: audioTrack,
+  choice: audioChoice,
+  select: selectAudioTrack,
+  labelText: audioLabelText,
+  cacheMatch: audioCacheMatch,
+  openingTrackOf: audioOpeningOf,
+  probeUrls: probeAudioCache,
+} = useAudioTracks({
+  source: audioChartSource,
+  songId: audioIdentity,
+  online: isOnline,
+  pin: audioPin,
+})
+const audioUrl = computed(() => audioTrack.value?.url ?? null)
+const audioAlbum = computed(() => audioLabelText.value)
+const audioKey = computed(() => audioTracks.value.map((t) => t.url).join('|'))
+const audio = useAudioRef(audioUrl, { identity: audioIdentity, cacheMatch: audioCacheMatch })
 
 /**
  * What TitanChordpro is reading. In a rehearsal the list decides; otherwise the
@@ -1012,16 +1012,16 @@ const hostSource = computed(() =>
 )
 hostSourceOf = () => hostSource.value
 
-watch(
-  () => (setlist.on.value ? setlist.cacheSources.value : [hostSource.value]),
-  (sources) => {
-    for (const src of sources) {
-      if (!src) continue
-      for (const url of rehearsalAudioUrls(src)) void fillAudioCache(url)
-    }
-  },
-  { immediate: true },
-)
+useAudioPrefetch({
+  setlist,
+  prefetchAll: () => props.prefetchAll === true,
+  hostSource: () => hostSource.value,
+  screenChartId: () => screenChartId.value,
+  chartPicked: (id) => chartPick[id]?.chosen,
+  choice: audioChoice,
+  openingTrackOf: audioOpeningOf,
+  probeUrls: probeAudioCache,
+})
 
 /** A song of the list still on its way: empty, but not "no chart loaded". */
 const songLoading = computed(
@@ -1033,7 +1033,6 @@ const songLoading = computed(
  * nothing is selected, which is not the same as a song that lacks a chart.
  */
 const listEmpty = computed(() => Array.isArray(props.songs) && props.songs.length === 0)
-const isOnline = useOnline(computed(() => props.online))
 const suggestNeedsNet = computed(() => !!props.persistSuggestion && !isOnline.value)
 
 /** The offer sits above the dock, and the dock grows while the chart scrolls. */
@@ -2057,8 +2056,8 @@ const audioRefBind = computed(() => ({
   art: audioArt.value?.url,
   artWidth: audioArt.value?.width,
   artHeight: audioArt.value?.height,
-  kind: audioKind.value,
-  kinds: audioKinds.value,
+  tracks: audioTracks.value,
+  track: audioTrack.value,
 }))
 
 const viewHeadBind = computed((): ViewHeadModel => ({
@@ -3133,7 +3132,7 @@ defineExpose({
         @toggle="audio.toggle"
         @skip="audio.skip"
         @seek="audio.seek"
-        @kind="audioKind = $event"
+        @track="selectAudioTrack"
       />
     </TitanChordproWideDock>
 
@@ -3165,7 +3164,7 @@ defineExpose({
         @toggle="audio.toggle"
         @skip="audio.skip"
         @seek="audio.seek"
-        @kind="audioKind = $event"
+        @track="selectAudioTrack"
         @reveal="showChrome"
       />
     </TitanChordproPhoneDock>

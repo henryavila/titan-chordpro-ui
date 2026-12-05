@@ -2,9 +2,9 @@
 import { computed, ref, watch } from 'vue'
 import {
   AUDIO_ART_DEFAULT_PX,
-  AUDIO_KIND_LABEL,
+  audioTrackLabel,
   formatAudioClock,
-  type AudioKind,
+  type AudioTrack,
 } from '@henryavila/titan-chordpro-ui'
 import defaultArt from '../assets/audio-ref-default.jpg'
 import TitanChordproIcon from '../icon/TitanChordproIcon.vue'
@@ -19,8 +19,8 @@ const props = defineProps<{
   art?: string | null
   artWidth?: number
   artHeight?: number
-  kind: AudioKind
-  kinds: AudioKind[]
+  tracks: AudioTrack[]
+  track: AudioTrack | null
   /** Phone dock: headphones on the Cifra/Letra row. */
   inline?: boolean
   /** Zen / auto-hide: close the card and float the headphones. */
@@ -31,12 +31,25 @@ const emit = defineEmits<{
   toggle: []
   skip: [dir: -1 | 1]
   seek: [t: number]
-  kind: [kind: AudioKind]
+  track: [t: AudioTrack]
   reveal: []
 }>()
 
-const kindLabel = computed(() => AUDIO_KIND_LABEL[props.kind])
-const canSwitch = computed(() => props.kinds.length > 1)
+/** The legacy sung/playback pair keeps its selectors; newer tracks do not. */
+function legacyKindOf(t: AudioTrack): string | undefined {
+  if (t.group !== '') return undefined
+  if (t.name === 'Cantado') return 'sung'
+  if (t.name === 'Playback') return 'playback'
+  return undefined
+}
+
+function labelTextOf(t: AudioTrack): string {
+  const l = audioTrackLabel(t, props.tracks)
+  return l.group ? `${l.name} · ${l.group}` : l.name
+}
+
+const trackLabel = computed(() => (props.track ? labelTextOf(props.track) : ''))
+const canSwitch = computed(() => props.tracks.length > 1)
 
 const open = ref(false)
 watch(
@@ -134,7 +147,7 @@ function onSeek(e: PointerEvent) {
           />
         </span>
         <span class="titan-chordpro-audio-ref-launch-copy">
-          <span class="titan-chordpro-audio-ref-kicker">{{ kindLabel }}</span>
+          <span class="titan-chordpro-audio-ref-kicker">{{ trackLabel }}</span>
           <span class="titan-chordpro-audio-ref-launch-title">{{ title }}</span>
         </span>
       </button>
@@ -172,25 +185,29 @@ function onSeek(e: PointerEvent) {
           :class="{ 'is-switch': canSwitch }"
           data-audio-kind
           role="group"
-          :aria-label="canSwitch ? 'Tipo de áudio' : kindLabel"
+          :aria-label="canSwitch ? 'Tipo de áudio' : trackLabel"
         >
           <template v-if="canSwitch">
             <button
-              v-for="k in kinds"
-              :key="k"
+              v-for="t in tracks"
+              :key="`${t.group} ${t.name}`"
               type="button"
-              :data-audio-kind="k"
-              :aria-pressed="kind === k ? 'true' : 'false'"
-              :class="{ 'is-on': kind === k }"
-              :title="`Ouvir ${AUDIO_KIND_LABEL[k]}`"
-              @click="emit('kind', k)"
-            >{{ AUDIO_KIND_LABEL[k] }}</button>
+              :data-audio-kind="legacyKindOf(t)"
+              :data-audio-track="t.name"
+              :data-audio-group="t.group"
+              :aria-pressed="track && t.group === track.group && t.name === track.name ? 'true' : 'false'"
+              :class="{ 'is-on': track && t.group === track.group && t.name === track.name }"
+              :title="`Ouvir ${labelTextOf(t)}`"
+              @click="emit('track', t)"
+            >{{ labelTextOf(t) }}</button>
           </template>
           <span
-            v-else
-            :data-audio-kind="kind"
+            v-else-if="track"
+            :data-audio-kind="legacyKindOf(track)"
+            :data-audio-track="track.name"
+            :data-audio-group="track.group"
             class="is-on is-solo"
-          >{{ kindLabel }}</span>
+          >{{ trackLabel }}</span>
         </div>
       </div>
 

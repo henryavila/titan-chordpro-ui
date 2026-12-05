@@ -39,6 +39,13 @@ export function useAudioRef(url: Ref<string | null>, opts: AudioRefOpts = {}) {
   let sourceUrl: string | null = null
   /** Position to reapply once the new source knows its duration. */
   let pendingRestore: { generation: number; at: number } | null = null
+  /**
+   * Resume intent across overlapping reloads: set when a reload starts while
+   * playing (or while a previous reload still meant to resume). Cleared when
+   * the musician pauses or the song identity changes.
+   */
+  let wantResume = false
+  let lastIdentity = opts.identity?.value ?? ''
 
   const cacheMatch = opts.cacheMatch ?? matchAudio
   const cacheFill = opts.cacheFill ?? fillAudioCache
@@ -133,7 +140,15 @@ export function useAudioRef(url: Ref<string | null>, opts: AudioRefOpts = {}) {
   }
 
   async function load(next: string | null, keepAt: number | null = null) {
-    const resume = playing.value && !!next
+    const id = opts.identity?.value ?? ''
+    if (id !== lastIdentity) {
+      lastIdentity = id
+      wantResume = playing.value && !!next
+    } else if (next) {
+      wantResume = playing.value || wantResume
+    } else {
+      wantResume = false
+    }
     const gen = ++generation
     const node = el
     pendingRestore = keepAt != null ? { generation: gen, at: keepAt } : null
@@ -175,7 +190,10 @@ export function useAudioRef(url: Ref<string | null>, opts: AudioRefOpts = {}) {
       /* not seekable yet */
     }
     current.value = 0
-    if (resume && gen === generation) void play()
+    if (gen === generation && wantResume) {
+      wantResume = false
+      void play()
+    }
   }
 
   async function play() {
@@ -192,6 +210,7 @@ export function useAudioRef(url: Ref<string | null>, opts: AudioRefOpts = {}) {
   }
 
   function pause() {
+    wantResume = false
     el?.pause()
   }
 
