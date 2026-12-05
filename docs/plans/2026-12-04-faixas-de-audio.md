@@ -1,6 +1,6 @@
 # Plano — Faixas de áudio em lista (F3 do Virtual SDA)
 
-> **Estado:** decisões G1 a G6 tomadas pelo operador em 04/12/2026. Nada implementado.
+> **Estado:** decisões G1 a G6 tomadas pelo operador em 04/12/2026. T1 a T6 implementadas em 05/12/2026 na branch `feat/faixas-audio`; falta a T7 (versão). Pendências na seção 6.
 > **Desenho aprovado:** artefato Titan Chodpro UI, página "Titan Faixas de Áudio",
 > versão `1796417259-3fc3`. O gerador da página é
 > `sda2/.worktrees/_titan-faixas-design/gerar.py` (o arquivo que ele grava tem o mesmo
@@ -251,3 +251,25 @@ T1 e T3 correm juntas. T2 e T4 correm juntas depois de T1.
 - O site do Virtual SDA mandando as faixas (F4 do sda2).
 - O app nativo e o Apple Watch.
 - Sincronizar o áudio com a rolagem (continua do host, SPEC §2).
+
+## 6. Como ficou (05/12/2026)
+
+Implementado pela Muse (OpenCode) e revisado pelo Sonnet (`claude-review`, porque a cota do Sonnet no Antigravity estava zerada), com o gate no host em cada tarefa: nenhum erro de tipo novo, `pnpm test` inteiro e, nas telas, os testes de navegador do áudio em Chromium e WebKit.
+
+| Tarefa | Branch | Resultado |
+|---|---|---|
+| T1 core | `feat/faixas-audio-t1` (PR 107) | 4 graves corrigidos na revisão |
+| T3 posição na troca | `feat/faixas-audio-t3` (PR 108) | limpa |
+| T2 zip | `feat/faixas-audio-t2` | 5 graves corrigidos |
+| T4 guardar no aparelho | `feat/faixas-audio-t4` + CLEAN2 | 7 graves; o da corrida entre músicas com o mesmo arquivo foi fechado na CLEAN2 para a mesma aba |
+| CLEAN (core) | só os commits do core | os commits do zip foram descartados: trouxeram 4 regressões |
+| T5A player com a lista | + T5AFIX | sem rede, trocar de música continua tocando |
+| T5B seletor e lista | + T5BFIX | lista dentro do leitor, não some no Rolar, Esc só dela |
+| T5C guardar pelo cartão | + T5CFIX | troca, remoção, re-download e mensagens |
+| T6 demo e guia | `?audio=faixas` | o trecho de guardar no aparelho foi reescrito depois da T5C |
+
+**Pendências registradas (casos raros, nenhuma grave aberta no código):**
+- Zip: `{x_titan_audio_tracks: …}` (nome parecido) é empacotado como faixa; uma linha de faixa com um só `|` deixa o endereço remoto num pacote "offline" sem erro. A tentativa de corrigir trouxe regressões e foi descartada.
+- Guardar no aparelho: corrida entre abas diferentes com o mesmo arquivo; um arquivo pode sobrar no espaço da faixa guardada se um download concorrente falhar; uma re-baixa em segundo plano pulada por causa do download do músico não é tentada de novo; sem rede, uma faixa substituída cujo arquivo antigo o navegador apagou ainda conta como tocável.
+- Testes: a regra de descartar a cifra escolhida de uma vizinha é testada só no composable, não na ligação do componente; o teto de altura no celular deitado de verdade (844×390 com a altura mínima do leitor) não tem teste.
+
