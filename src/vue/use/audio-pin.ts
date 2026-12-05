@@ -38,7 +38,7 @@ export type AudioPinStore = {
   match(url: string): Promise<Blob | null>
   keep(songId: string, track: AudioTrack, opts?: AudioPinKeepOpts): Promise<AudioPinKeepResult>
   cancel(songId: string): void
-  remove(songId: string): Promise<void>
+  remove(songId: string, expectedUrl?: string): Promise<void>
   check(songId: string): Promise<AudioPinCheck>
   choice(): { group: string; name: string } | null
   setChoice(c: { group: string; name: string }): void
@@ -381,7 +381,7 @@ export function createAudioPinStore(deps: AudioPinDeps = {}): AudioPinStore {
       }
     },
 
-    async remove(songId: string): Promise<void> {
+    async remove(songId: string, expectedUrl?: string): Promise<void> {
       if (!songId) return
       const rec = readRecord(songId)
       const running = jobs.get(songId)
@@ -389,6 +389,13 @@ export function createAudioPinStore(deps: AudioPinDeps = {}): AudioPinStore {
       // da própria faixa removida (mesma URL) ou quando não há registro.
       // Só desconta o voo próprio: um job de outra loja não está no inflight desta.
       const ownUrl = running && ownJobs.has(running) ? running.url : undefined
+      // A troca escreveu o registro novo (B) antes de resolver, e o músico
+      // tirou a guardada velha (A): tirar A remove só A, nunca B. Sem o
+      // esperado não dá para saber: mantém o comportamento para os chamados antigos.
+      if (expectedUrl && rec && rec.url !== expectedUrl) {
+        await deleteUrlIfUnused(expectedUrl, ownUrl)
+        return
+      }
       if (running && (!rec || running.url === rec.url)) {
         jobs.delete(songId)
         try {
