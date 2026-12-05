@@ -149,6 +149,9 @@ async function lastRowReachable(page: import('@playwright/test').Page) {
 
 /** A short viewer in a taller window, like an embedded ficha. */
 async function embedViewer(page: import('@playwright/test').Page, height: number) {
+  // The viewer root keeps a 460px min-height for real pages; drop it here so
+  // the viewer under test is exactly the short frame, not the minimum.
+  await page.addStyleTag({ content: '.titan-chordpro-root{min-height:0 !important}' })
   await page.evaluate((h) => {
     const f = document.getElementById('host-frame')
     if (f) {
@@ -158,36 +161,93 @@ async function embedViewer(page: import('@playwright/test').Page, height: number
   }, height)
 }
 
+async function viewerHeight(page: import('@playwright/test').Page) {
+  const v = await viewerBox(page)
+  return v.bottom - v.top
+}
+
+/** The viewer under test must really be the short frame in a taller window. */
+async function expectShortViewer(page: import('@playwright/test').Page, viewer: number) {
+  const h = await viewerHeight(page)
+  expect(h, `viewer is the ${viewer}px frame, not the 460px minimum`).toBeGreaterThan(
+    viewer - 8,
+  )
+  expect(h, `viewer is the ${viewer}px frame, not the 460px minimum`).toBeLessThan(
+    viewer + 8,
+  )
+  const win = await page.evaluate(() => window.innerHeight)
+  expect(h, 'viewer is shorter than the window, so a window-only cap would overflow').toBeLessThan(
+    win - 50,
+  )
+}
+
+async function bodyScrollsWithinItself(page: import('@playwright/test').Page) {
+  const state = await page.locator('[data-audio-tracks-body]').evaluate((el) => ({
+    scrollable: el.scrollHeight > el.clientHeight + 2,
+  }))
+  expect(state.scrollable, 'short viewer: the list itself scrolls').toBe(true)
+}
+
+/**
+ * The list cap must track the viewer, not the window: with only a `vh` cap a
+ * tall window lets the cap grow past a short viewer, and deleting the
+ * viewer-relative rule below must fail this check.
+ */
+async function bodyCapWithinViewer(page: import('@playwright/test').Page, frac: number, sub: number) {
+  const cap = await page
+    .locator('[data-audio-tracks-body]')
+    .evaluate((el) => parseFloat(getComputedStyle(el).maxHeight))
+  const h = await viewerHeight(page)
+  expect(cap, `list cap tracks the ${Math.round(h)}px viewer, not the window`).toBeLessThanOrEqual(
+    frac * h - sub + 4,
+  )
+}
+
 test('short viewers keep the list inside; the list scrolls within itself', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 844, height: 390 })
+  // Desktop panel in a short viewer inside a taller window (phone landscape
+  // width): the window-only cap would let the panel run past the viewer.
+  await page.setViewportSize({ width: 844, height: 800 })
   await page.goto('/?audio=faixas')
+  await embedViewer(page, 390)
+  await expectShortViewer(page, 390)
   await openCard(page)
   await page.locator('[data-audio-tracks-open]').click()
   await expect(page.locator('[data-audio-tracks]')).toBeVisible()
   await listStaysInside(page, '.titan-chordpro-audio-tracks-panel')
+  await bodyCapWithinViewer(page, 1, 250)
+  await bodyScrollsWithinItself(page)
   await lastRowReachable(page)
 
-  for (const [width, height, viewer] of [
-    [1180, 900, 500],
-    [844, 800, 390],
-  ] as const) {
-    await page.setViewportSize({ width, height })
-    await page.goto('/?audio=faixas')
-    await embedViewer(page, viewer)
-    await openCard(page)
-    await page.locator('[data-audio-tracks-open]').click()
-    await expect(page.locator('[data-audio-tracks]')).toBeVisible()
-    await listStaysInside(page, '.titan-chordpro-audio-tracks-panel')
-    await lastRowReachable(page)
-  }
+  // Desktop panel in a short embedded viewer (1180 wide, 500 viewer).
+  await page.setViewportSize({ width: 1180, height: 900 })
+  await page.goto('/?audio=faixas')
+  await embedViewer(page, 500)
+  await expectShortViewer(page, 500)
+  await openCard(page)
+  await page.locator('[data-audio-tracks-open]').click()
+  await expect(page.locator('[data-audio-tracks]')).toBeVisible()
+  await listStaysInside(page, '.titan-chordpro-audio-tracks-panel')
+  await bodyCapWithinViewer(page, 1, 210)
+  await bodyScrollsWithinItself(page)
+  await lastRowReachable(page)
 
+  // Phone sheet in a short viewer inside a taller window: the window-only
+  // sheet cap grows past the short viewer, so the cap must track the viewer.
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/?audio=faixas')
+  await embedViewer(page, 390)
+  await expectShortViewer(page, 390)
   await openCard(page)
   await page.locator('[data-audio-tracks-open]').click()
   await expect(page.locator('[data-audio-tracks]')).toBeVisible()
   await listStaysInside(page, '.titan-chordpro-bottom-sheet')
+  await bodyCapWithinViewer(page, 0.8, 100)
+  await bodyScrollsWithinItself(page)
+  const sheetScrolls = await page.locator('.titan-chordpro-bottom-sheet').evaluate(
+    (el) => el.scrollHeight > el.clientHeight + 2,
+  )
+  expect(sheetScrolls, 'the sheet itself stays put; only the list scrolls').toBe(false)
   await lastRowReachable(page)
 })
