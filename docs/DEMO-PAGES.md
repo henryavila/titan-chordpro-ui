@@ -61,8 +61,11 @@ Query legado `?modes=` ainda funciona (`content`→`persisted`, `both`→`local`
 | `/media.html?capa=0` | Sem `{x_titan_audio_art:}` na cifra — vale a capa padrão do consumer |
 | `?audio=1` | Cantado + playback (demo 2:41 / 65 BPM), capa 1024 |
 | `?audio=cantado` / `?audio=playback` | Só uma faixa |
+| `?audio=faixas` | 10 faixas em 3 grupos (Referência, Com guia, Só instrumento) |
 | `?audio=1&capa=0` | Sem capa do host — arte genérica do pacote (512) |
 | `?song=100-nasce-em-mim&audio=1` | *Nasce em Mim* + as duas faixas |
+| `/standalone.html?audio=faixas` | Uma cifra com a lista em grupos |
+| `/standalone-lista.html?audio=faixas` | Set com a lista em grupos: anterior/próxima na Central de Mídia; pular recomeça do zero |
 | `/standalone-lista.html?audio=1` | Set com áudio: anterior/próxima na Central de Mídia; cada cifra uma faixa; pular recomeça do zero |
 
 ## O que o proxy faz

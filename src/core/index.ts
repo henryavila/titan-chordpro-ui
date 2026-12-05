@@ -312,12 +312,37 @@ export {
 } from './audio-url'
 export type { AudioArt, AudioKind, AudioTracks, RehearsalAudioPatch } from './audio-url'
 export {
+  AUDIO_TRACK_GROUPS_MAX,
+  AUDIO_TRACKS_PER_GROUP_MAX,
+  audioTrackIssuesOf,
+  audioTrackKey,
+  audioTrackLabel,
+  audioTrackListOf,
+  pickAudioTrack,
+  setAudioTracks,
+} from './audio-tracks'
+export type {
+  AudioTrack,
+  AudioTrackIssue,
+  AudioTrackIssueReason,
+  PickAudioTrackOpts,
+} from './audio-tracks'
+export {
   AUDIO_CACHE_MAX_BYTES,
   AUDIO_CACHE_MAX_FILE,
   evictToFit,
   shouldCacheFile,
 } from './audio-cache'
 export type { AudioCacheEntry } from './audio-cache'
+export {
+  AUDIO_PIN_CACHE_NAME,
+  AUDIO_TRACK_CHOICE_KEY,
+  audioPinStorageKey,
+  isAudioPinStale,
+  readAudioPinRecord,
+  readTrackChoice,
+} from './audio-pin'
+export type { AudioPinRecord } from './audio-pin'
 export type {
   CcStrumChoice,
   ChartMeta,

@@ -26,6 +26,7 @@ export type ChartBundle = ExportedFile & { chart: string; assetCount: number }
 export const MEDIA: Record<string, { kind: ChartAssetKind; role: string }> = {
   x_titan_audio_sung: { kind: 'audio', role: 'sung' },
   x_titan_audio_playback: { kind: 'audio', role: 'playback' },
+  x_titan_audio_track: { kind: 'audio', role: 'track' },
   x_titan_audio_art: { kind: 'image', role: 'audio-cover' },
 }
 
@@ -174,6 +175,20 @@ export function collectChartMedia(source: string): { lines: string[]; hits: Char
   }
   for (let i = 0; i < lines.length; i++) {
     if (protectedLines.has(i)) continue
+    const track = lines[i]!.match(/^(\s*(?:#~ ?)?\{\s*x_titan_audio_track\s*:?\s*)(.*?)(\s*\}\s*)$/i)
+    if (track) {
+      // `{x_titan_audio_track: Group | Name | URL}` — only the URL field travels.
+      // The URL itself may hold `|`, so split on the first two pipes only.
+      // The player reads the line even without the colon, so the bundle does too.
+      const body = track[2] ?? ''
+      const first = body.indexOf('|')
+      const second = first < 0 ? -1 : body.indexOf('|', first + 1)
+      if (second >= 0) {
+        const ref = body.slice(second + 1).trim()
+        if (ref) hits.push({ index: i, kind: 'audio', role: 'track', key: 'x_titan_audio_track', ref })
+      }
+      continue
+    }
     const match = lines[i]!.match(/^(\s*(?:#~ ?)?\{\s*([\w]+)\s*:\s*)(.*?)(\s*\}\s*)$/)
     if (!match || !match[3]?.trim()) continue
     const key = match[2]!.toLowerCase()
@@ -190,6 +205,17 @@ export function rewriteMediaLine(line: string, hit: ChartMediaHit, next: string)
   }
   if (hit.kind === 'image' && hit.role === 'chart-image') {
     return line.replace(/(\{\s*(?:image|img)\s*:\s*)(.*?)(\s*\}\s*)$/i, (_full, prefix: string, _value: string, suffix: string) => `${prefix}${next}${suffix}`)
+  }
+  if (hit.kind === 'audio' && hit.role === 'track') {
+    // Only the URL field moves; `Group | Name | `, the `#~ ` prefix, the gap
+    // after the second `|` and the closing `}` stay exactly as they were.
+    return line.replace(/^(\s*(?:#~ ?)?\{\s*x_titan_audio_track\s*:?\s*)(.*?)(\s*\}\s*)$/i, (full, prefix: string, body: string, suffix: string) => {
+      const first = body.indexOf('|')
+      const second = first < 0 ? -1 : body.indexOf('|', first + 1)
+      if (second < 0) return full
+      const gap = body.slice(second + 1).match(/^\s*/)?.[0] ?? ''
+      return `${prefix}${body.slice(0, second + 1)}${gap}${next}${suffix}`
+    })
   }
   return line.replace(/^(\s*(?:#~ ?)?\{\s*[\w]+\s*:\s*)(.*?)(\s*\}\s*)$/, (_full, prefix: string, _value: string, suffix: string) => `${prefix}${next}${suffix}`)
 }

@@ -5,6 +5,7 @@ import {
   convert,
   hashText,
   readMeta,
+  setAudioTracks,
   setRehearsalAudio,
   writeMeta,
   type SaveStrumPresetPayload,
@@ -139,6 +140,7 @@ const id = ref(
 )
 function withAudio(cho: string, slot = 0) {
   if (!lab.audio || !cho.trim()) return cho
+  if (lab.audio === 'faixas') return withTrackList(cho)
   const alt = slot % 2 === 1
   let next = setRehearsalAudio(cho, {
     ...(lab.audio === 'cantado' || lab.audio === 'ambos'
@@ -151,6 +153,35 @@ function withAudio(cho: string, slot = 0) {
       ? { art: { url: refArtUrl, width: AUDIO_ART_MEDIA_PX, height: AUDIO_ART_MEDIA_PX } }
       : {}),
   })
+  const m = readMeta(next)
+  if (!m.artist && !m.subtitle) {
+    next = writeMeta(next, { ...m, artist: 'Hinário Adventista' })
+  }
+  return next
+}
+
+/** Demo track list: 10 tracks in 3 groups reusing the packaged audio files. */
+function withTrackList(cho: string) {
+  if (!cho.trim()) return cho
+  const tagged = (url: string, n: number) =>
+    url.includes('?') ? `${url}&t=${n}` : `${url}?t=${n}`
+  let next = setAudioTracks(cho, [
+    { group: 'Referência', name: 'Cantado', url: refAudioUrl },
+    { group: 'Referência', name: 'Playback', url: refPlaybackUrl },
+    { group: 'Com guia', name: 'Piano', url: tagged(altAudioUrl, 3) },
+    { group: 'Com guia', name: 'Violão', url: tagged(altPlaybackUrl, 4) },
+    { group: 'Com guia', name: 'Contrabaixo', url: tagged(refAudioUrl, 5) },
+    { group: 'Com guia', name: 'Bateria', url: tagged(refPlaybackUrl, 6) },
+    { group: 'Só instrumento', name: 'Piano', url: tagged(altAudioUrl, 7) },
+    { group: 'Só instrumento', name: 'Violão', url: tagged(altPlaybackUrl, 8) },
+    { group: 'Só instrumento', name: 'Contrabaixo', url: tagged(refAudioUrl, 9) },
+    { group: 'Só instrumento', name: 'Bateria', url: tagged(refPlaybackUrl, 10) },
+  ])
+  if (lab.capa) {
+    next = setRehearsalAudio(next, {
+      art: { url: refArtUrl, width: AUDIO_ART_MEDIA_PX, height: AUDIO_ART_MEDIA_PX },
+    })
+  }
   const m = readMeta(next)
   if (!m.artist && !m.subtitle) {
     next = writeMeta(next, { ...m, artist: 'Hinário Adventista' })
