@@ -102,6 +102,7 @@ export const DEMOS: readonly DemoEntry[] = [
       { href: '/standalone.html?lens=letra', label: 'Letra (cantor)' },
       { href: '/standalone.html?song=013-ele-vive-em-mim', label: 'Partitura e TAB' },
       { href: '/standalone.html?audio=1', label: 'Cantado e playback' },
+      { href: '/standalone.html?audio=faixas', label: 'Faixas em grupos' },
       { href: '/standalone.html?audio=1&capa=0', label: 'Arte genérica' },
       { href: '/standalone.html?song=100-nasce-em-mim&audio=1', label: 'Nasce em Mim (65 BPM, 2:41)' },
       { href: '/media.html', label: 'Central de Mídia (1024)' },
@@ -139,6 +140,7 @@ export const DEMOS: readonly DemoEntry[] = [
       { href: '/standalone-lista.html?lens=letra', label: 'Letra (cantor)' },
       { href: '/standalone-lista.html?ensaio=demanda', label: 'Fontes sob demanda' },
       { href: '/standalone-lista.html?audio=1', label: 'Áudio na lista' },
+      { href: '/standalone-lista.html?audio=faixas', label: 'Faixas na lista' },
     ],
   },
   {
@@ -386,8 +388,8 @@ export type LabQuery = {
   hideComments: boolean
   /** Paint swipe rails in the rehearsal chart. */
   zonas: boolean
-  /** Stamp rehearsal audio on the demo chart: one track, both, or none. */
-  audio: false | 'cantado' | 'playback' | 'ambos'
+  /** Stamp rehearsal audio on the demo chart: one track, both, track list, or none. */
+  audio: false | 'cantado' | 'playback' | 'ambos' | 'faixas'
   /** When false (`capa=0`), skip cover so the packaged generic art shows. */
   capa: boolean
   /** Captured Cifra Club page slug under tests/helpers/cifraclub-pages/. */
@@ -442,6 +444,7 @@ function parseDemoAudio(raw: string | null): LabQuery['audio'] {
   if (raw === '1' || raw === 'ambos') return 'ambos'
   if (raw === 'cantado' || raw === 'sung') return 'cantado'
   if (raw === 'playback') return 'playback'
+  if (raw === 'faixas') return 'faixas'
   return false
 }
 
