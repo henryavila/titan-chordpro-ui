@@ -45,6 +45,10 @@ export async function drawNotation(score: model.Score, reference: ScoreReference
   settings.display.layoutMode = alpha.LayoutMode.Page
   settings.display.systemsLayoutMode = alpha.SystemsLayoutMode.Automatic
   settings.display.scale = options.scale
+  // alphaTab 1.9 spaces notes by a power-law (default √2), which packs more
+  // bars per system and changes the PDF pagination readers already get. Keep
+  // the linear ratio the 1.8 engraver produced; 1.8 ignores the property.
+  if ('spacingRatio' in settings.display) settings.display.spacingRatio = 2
   settings.display.startBar = reference.start
   settings.display.barCount = reference.end === undefined ? -1 : reference.end - reference.start + 1
   settings.display.padding = [8, 8, 8, 8]
