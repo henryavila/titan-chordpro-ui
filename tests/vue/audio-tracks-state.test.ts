@@ -261,6 +261,35 @@ describe('useAudioTracks', () => {
     expect(api.track.value).toMatchObject({ name: 'Playback', url: PLAYBACK })
   })
 
+  it('offline prefers the pinned track over the first playable one', async () => {
+    const storage = memoryStorage()
+    pinFor(storage, 's1', 'Referência', 'Playback', PLAYBACK)
+    const { buckets, pin } = pinOn(storage)
+    putIn(buckets, 'titan-chordpro-audio-ref-v1', CANTADO)
+    const { api, online } = hookOf({ source: SONG_PIANO, songId: 's1', online: true, pin })
+    await flushPromises()
+    expect(api.track.value).toMatchObject({ name: 'Cantado' })
+
+    online.value = false
+    await flushPromises()
+    // Both Cantado (cached) and Playback (kept) can play: the kept file wins.
+    expect(api.track.value).toMatchObject({ name: 'Playback', url: PLAYBACK })
+  })
+
+  it('re-probes the automatic cache when going offline', async () => {
+    const storage = memoryStorage()
+    const { buckets, pin } = pinOn(storage)
+    const { api, online } = hookOf({ source: SONG_PIANO, songId: 's1', online: true, pin })
+    await flushPromises()
+    expect(api.track.value).toMatchObject({ name: 'Cantado' })
+
+    // The file lands in the automatic bucket after the first probe ran.
+    putIn(buckets, 'titan-chordpro-audio-ref-v1', PLAYBACK)
+    online.value = false
+    await flushPromises()
+    expect(api.track.value).toMatchObject({ name: 'Playback', url: PLAYBACK })
+  })
+
   it('offline opens a cached track without marking it as kept', async () => {
     const storage = memoryStorage()
     const { buckets, pin } = pinOn(storage)
@@ -303,6 +332,73 @@ describe('useAudioTracks', () => {
       name: 'Piano',
     })
     expect(api.openingTrackOf(SONG_NO_PIANO)).toMatchObject({ name: 'Cantado' })
+  })
+
+  it('exposes the stored choice so prefetch can follow a pick', async () => {
+    const { api } = hookOf({
+      source: SONG_PIANO,
+      songId: 's1',
+      pin: pinOn(memoryStorage()).pin,
+    })
+    await flushPromises()
+    expect(api.choice.value).toBeNull()
+    api.select(api.tracks.value.find((t) => t.name === 'Piano')!)
+    expect(api.choice.value).toEqual({ group: 'Com guia', name: 'Piano' })
+  })
+
+  it('openingTrackOf reads one chart, not every chart of the file mixed', async () => {
+    const multi = [
+      '{start_of_x_chart:a}',
+      '{title:Versão A}',
+      '{x_titan_audio_track: Com guia | Piano | https://cdn.sda/piano-a.m4a}',
+      '[G]x///',
+      '{end_of_x_chart}',
+      '{start_of_x_chart:b}',
+      '{title:Versão B}',
+      '{x_titan_audio_track: Com guia | Piano | https://cdn.sda/piano-b.m4a}',
+      '[G]x///',
+      '{end_of_x_chart}',
+    ].join('\n')
+    const storage = memoryStorage()
+    storage.setItem(
+      AUDIO_TRACK_CHOICE_KEY,
+      JSON.stringify({ group: 'Com guia', name: 'Piano' }),
+    )
+    const { api } = hookOf({ source: SONG_PIANO, songId: 's1', pin: pinOn(storage).pin })
+    await flushPromises()
+    expect(api.openingTrackOf(multi, 'a')).toMatchObject({ url: 'https://cdn.sda/piano-a.m4a' })
+    expect(api.openingTrackOf(multi, 'b')).toMatchObject({ url: 'https://cdn.sda/piano-b.m4a' })
+    expect(api.openingTrackOf(multi)).toMatchObject({ url: 'https://cdn.sda/piano-a.m4a' })
+  })
+
+  it('switching song offline keeps a pre-warmed cached track without a gap', async () => {
+    const storage = memoryStorage()
+    storage.setItem(
+      AUDIO_TRACK_CHOICE_KEY,
+      JSON.stringify({ group: 'Com guia', name: 'Piano' }),
+    )
+    const { buckets, pin } = pinOn(storage)
+    const { api, source, songId, online } = hookOf({
+      source: SONG_PIANO,
+      songId: 's1',
+      online: true,
+      pin,
+    })
+    await flushPromises()
+    expect(api.track.value).toMatchObject({ url: PIANO_GUIA })
+
+    // Prefetch confirmed the neighbour file while it was still a neighbour.
+    putIn(buckets, 'titan-chordpro-audio-ref-v1', 'https://cdn.sda/outro-piano.m4a')
+    await api.probeUrls(['https://cdn.sda/outro-piano.m4a'])
+    online.value = false
+    await flushPromises()
+
+    source.value = SONG_OTHER_PIANO
+    songId.value = 's2'
+    // No async gap: the track is already known-cached, so the player never sees null.
+    expect(api.track.value).toMatchObject({ url: 'https://cdn.sda/outro-piano.m4a' })
+    await flushPromises()
+    expect(api.track.value).toMatchObject({ url: 'https://cdn.sda/outro-piano.m4a' })
   })
 
   it('shows the group only when another group repeats the name', async () => {

@@ -523,6 +523,71 @@ describe('useAudioRef', () => {
     expect(audio.playing.value).toBe(true)
   })
 
+  it('does not resume on the next switch after the audio ended', async () => {
+    const a = 'https://cdn.sda/a-ended.m4a?h=1'
+    const b = 'https://cdn.sda/b-ended.m4a?h=1'
+    const c = 'https://cdn.sda/c-ended.m4a?h=1'
+    const url = ref<string | null>(a)
+    const identity = ref('song-1')
+    const el = fakeAudio()
+    const audio = hookOf(url, {
+      identity,
+      createAudio: () => el as unknown as HTMLAudioElement,
+      cacheMatch: async () => null,
+      cacheFill: async () => {},
+    })
+    await flushPromises()
+    await audio.play()
+    expect(audio.playing.value).toBe(true)
+
+    url.value = b
+    await flushPromises()
+    expect(el.src).toBe(b)
+    expect(audio.playing.value).toBe(true)
+
+    el.emit('ended')
+    expect(audio.playing.value).toBe(false)
+    el.play.mockClear()
+
+    url.value = c
+    await flushPromises()
+    expect(el.src).toBe(c)
+    expect(el.play).not.toHaveBeenCalled()
+    expect(audio.playing.value).toBe(false)
+  })
+
+  it('does not resume on the next switch after the system paused the audio', async () => {
+    const a = 'https://cdn.sda/a-sys.m4a?h=1'
+    const b = 'https://cdn.sda/b-sys.m4a?h=1'
+    const c = 'https://cdn.sda/c-sys.m4a?h=1'
+    const url = ref<string | null>(a)
+    const identity = ref('song-1')
+    const el = fakeAudio()
+    const audio = hookOf(url, {
+      identity,
+      createAudio: () => el as unknown as HTMLAudioElement,
+      cacheMatch: async () => null,
+      cacheFill: async () => {},
+    })
+    await flushPromises()
+    await audio.play()
+    expect(audio.playing.value).toBe(true)
+
+    url.value = b
+    await flushPromises()
+    expect(audio.playing.value).toBe(true)
+
+    el.pause()
+    expect(audio.playing.value).toBe(false)
+    el.play.mockClear()
+
+    url.value = c
+    await flushPromises()
+    expect(el.src).toBe(c)
+    expect(el.play).not.toHaveBeenCalled()
+    expect(audio.playing.value).toBe(false)
+  })
+
   it('clamps the kept position to the new track duration', async () => {
     const url = ref<string | null>('https://cdn.sda/sung.m4a?h=1')
     const identity = ref('song-1')
