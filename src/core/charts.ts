@@ -162,7 +162,8 @@ function songIdentityMetaKey(name: string): MetaKey | null {
 }
 
 const NOTATION_AUDIO = new Set([
-  'x_titan_audio_track', 'x_titan_audio_sung',
+  'x_titan_audio_track',
+  'x_titan_audio_sung',
   'x_titan_audio_playback',
   'x_titan_audio_art',
   'x_titan_audio_art_w',

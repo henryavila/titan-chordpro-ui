@@ -28,7 +28,7 @@ export const AUDIO_TRACKS_PER_GROUP_MAX = 12
 
 const TRACK_KEY = 'x_titan_audio_track'
 /** A track line whose body carries a stray `}` still needs a malformed diagnosis. */
-const TRACK_LINE = /^\s*\{\s*x_titan_audio_track\s*:?\s*(.*)\}\s*$/i
+const TRACK_LINE = /^\s*\{\s*x_titan_audio_track(?=[\s:}])\s*:?\s*(.*)\}\s*$/i
 
 type TrackFields = { group: string; name: string; url: string | null }
 
@@ -50,6 +50,7 @@ type TrackLine = { line: number; fields: TrackFields | null }
 
 /** Normal lines use `DIR`; a body with `}` falls back to the looser line match. */
 function trackBodyOf(line: string): string | null {
+  if (!/^\s*\{\s*x_titan_audio_track(?=[\s:}])/i.test(line)) return null
   const d = line.match(DIR)
   if (d) return (d[1] ?? '').toLowerCase() === TRACK_KEY ? (d[2] ?? '') : null
   const loose = line.match(TRACK_LINE)
@@ -67,7 +68,9 @@ function trackNotationMask(lines: readonly string[]): boolean[] {
       if (notationEdge(name) === 'score-close') score = false
       continue
     }
-    if (notationEdge(name) === 'score-open') score = true
+    // A score marker inside another notation block (e.g. TAB) is notation
+    // itself: it must not open the score state past the end of that block.
+    if (notationEdge(name) === 'score-open' && !mask[i]) score = true
   }
   return mask
 }
