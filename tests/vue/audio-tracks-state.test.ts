@@ -1074,19 +1074,24 @@ describe('useAudioPinView', () => {
   })
 
   it('the no-space warning shows the size the server reports', async () => {
+    const headCalls: string[] = []
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => new Response('cheio', { status: 200, headers: { 'Content-Length': '7000000' } })),
+      vi.fn(async (url: string, init?: { method?: string }) => {
+        if (init?.method === 'HEAD') headCalls.push(url)
+        return new Response('cheio', { status: 200, headers: { 'Content-Length': '7000000' } })
+      }),
     )
     const { api, fake } = pinViewOf({})
     await flushPromises()
     fake.holdKeeps()
     const done = api.tap(PIANO)
-    fake.pending[0]!.resolve({ ok: false, reason: 'space' })
+    fake.pending[0]!.resolve({ ok: false, reason: 'space', total: 7000000 })
     await done
     await flushPromises()
     expect(api.statusOf(PIANO)).toBe('space')
     expect(api.spaceBytes.value).toBe(7000000)
+    expect(headCalls).toEqual([])
   })
 
   it('a running keep belongs to its song and shows again on return', async () => {
@@ -1171,5 +1176,200 @@ describe('useAudioPinView', () => {
     expect(api.foot.value).toBe('space')
     online.value = false
     expect(api.foot.value).toBe('offline')
+  })
+
+  it('F07: sem espaço usa o tamanho do baixar e não faz HEAD', async () => {
+    const headCalls: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: { method?: string }) => {
+        if (init?.method === 'HEAD') headCalls.push(url)
+        return new Response('erro', { status: 500 })
+      }),
+    )
+    const { api, fake } = pinViewOf({})
+    await flushPromises()
+    fake.holdKeeps()
+    const done = api.tap(PIANO)
+    fake.pending[0]!.resolve({ ok: false, reason: 'space', total: 7000000 })
+    await done
+    await flushPromises()
+    expect(api.statusOf(PIANO)).toBe('space')
+    expect(api.spaceBytes.value).toBe(7000000)
+    expect(headCalls).toEqual([])
+  })
+
+  it('F07: sem espaço sem tamanho não mostra número', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('erro', { status: 500 })),
+    )
+    const { api, fake } = pinViewOf({})
+    await flushPromises()
+    fake.holdKeeps()
+    const done = api.tap(PIANO)
+    fake.pending[0]!.resolve({ ok: false, reason: 'space', total: null })
+    await done
+    await flushPromises()
+    expect(api.spaceBytes.value).toBeNull()
+  })
+
+  it('F08: tirar a guardada na troca mantém o baixar novo até virar guardada', async () => {
+    const { api, fake } = pinViewOf({ tracks: [PIANO, PIANO_SOLO_TRACK], track: PIANO })
+    await flushPromises()
+    await api.tap(PIANO)
+    expect(api.statusOf(PIANO)).toBe('saved')
+    fake.holdKeeps()
+    const swap = api.tap(PIANO_SOLO_TRACK)
+    expect(api.statusOf(PIANO_SOLO_TRACK)).toBe('busy')
+    // Tira a guardada (A) enquanto B baixa: B continua, sem cancelar.
+    await api.tap(PIANO)
+    expect(fake.removed).toEqual(['s1'])
+    expect(api.statusOf(PIANO)).toBe('none')
+    expect(api.statusOf(PIANO_SOLO_TRACK)).toBe('busy')
+    const next: AudioPinRecord = {
+      key: audioTrackKey(PIANO_SOLO_TRACK),
+      group: PIANO_SOLO_TRACK.group,
+      name: PIANO_SOLO_TRACK.name,
+      url: PIANO_SOLO_TRACK.url,
+      bytes: 8,
+      at: Date.now(),
+    }
+    // A anterior saiu antes de B chegar: B vira primeira guardada, sem Saiu.
+    fake.records.delete('s1')
+    fake.pending[0]!.resolve({ ok: true, record: next, replaced: null })
+    const res = await swap
+    expect(res?.replaced).toBeNull()
+    expect(api.statusOf(PIANO_SOLO_TRACK)).toBe('saved')
+    expect(api.statusOf(PIANO)).toBe('none')
+    expect(api.keptLabel.value).toBe('Piano · Só instrumento')
+  })
+
+  it('F17: a re-guarda do fundo nunca aborta o guardar do músico', async () => {
+    const fake = makeFakePin()
+    fake.records.set('s1', {
+      key: audioTrackKey(PIANO),
+      group: PIANO.group,
+      name: PIANO.name,
+      url: PIANO.url,
+      bytes: 8,
+      at: Date.now(),
+    })
+    fake.setCheck(async () => 'missing')
+    fake.holdKeeps()
+    // Começa sem rede: nada automático roda.
+    const { api, online, tracks, fake: f } = pinViewOf({ fake, online: false })
+    await flushPromises()
+    await flushPromises()
+    expect(f.keptCalls.length).toBe(0)
+    // O músico começa a guardar outra faixa ainda sem rede? Sem rede não guarda;
+    // liga a rede com o músico já ocupado: o fundo não pode entrar.
+    const user = api.tap(CANTADO_TRACK)
+    expect(api.statusOf(CANTADO_TRACK)).toBe('busy')
+    online.value = true
+    await flushPromises()
+    await flushPromises()
+    // O fundo (Piano evictado) não pode nem tentar enquanto o músico ocupa.
+    expect(f.keptCalls.some((c) => c.track.url === PIANO_GUIA)).toBe(false)
+    expect(api.statusOf(CANTADO_TRACK)).toBe('busy')
+    f.pending.find((p) => p.track.url === CANTADO_TRACK.url)!.resolve({
+      ok: true,
+      record: {
+        key: audioTrackKey(CANTADO_TRACK),
+        group: CANTADO_TRACK.group,
+        name: CANTADO_TRACK.name,
+        url: CANTADO_TRACK.url,
+        bytes: 8,
+        at: Date.now(),
+      },
+      replaced: null,
+    })
+    await user
+    expect(api.statusOf(CANTADO_TRACK)).toBe('saved')
+    void tracks
+  })
+
+  it('F18: lista vazia (editar) não joga fora a re-guarda do fundo', async () => {
+    const fake = makeFakePin()
+    fake.records.set('s1', {
+      key: audioTrackKey(PIANO),
+      group: PIANO.group,
+      name: PIANO.name,
+      url: PIANO.url,
+      bytes: 8,
+      at: Date.now(),
+    })
+    fake.setCheck(async () => 'missing')
+    fake.holdKeeps()
+    const { api, tracks, fake: f } = pinViewOf({ fake })
+    await flushPromises()
+    await flushPromises()
+    expect(api.statusOf(PIANO)).toBe('busy')
+    expect(f.pending.length).toBe(1)
+    // Entra em edição: a lista esvazia, a música e o arquivo são os mesmos.
+    tracks.value = []
+    await flushPromises()
+    await flushPromises()
+    expect(f.cancelled).toEqual([])
+    expect(f.pending.length).toBe(1)
+    expect(api.statusOf(PIANO)).toBe('busy')
+  })
+
+  it('F09: fundo sem espaço mantém a atual e não pede toque', async () => {
+    const OLD_URL = 'https://cdn.sda/piano-guia.m4a?h=velho'
+    const NEW_URL = 'https://cdn.sda/piano-guia.m4a?h=novo'
+    const newTrack = { group: 'Com guia', name: 'Piano', url: NEW_URL }
+    const fake = makeFakePin()
+    fake.records.set('s1', {
+      key: audioTrackKey(newTrack),
+      group: newTrack.group,
+      name: newTrack.name,
+      url: OLD_URL,
+      bytes: 8,
+      at: Date.now(),
+    })
+    fake.blobs.set(OLD_URL, new Blob([new Uint8Array(6)]))
+    fake.setCheck(async () => 'ok')
+    fake.holdKeeps()
+    const { api, fake: f } = pinViewOf({ fake, tracks: [CANTADO_TRACK, newTrack], track: newTrack })
+    await flushPromises()
+    await flushPromises()
+    expect(api.statusOf(newTrack)).toBe('busy')
+    f.pending[0]!.resolve({ ok: false, reason: 'space', total: 7000000 })
+    await flushPromises()
+    expect(api.foot.value).toBe('space')
+    expect(api.spaceBytes.value).toBe(7000000)
+    expect(api.spaceRetainsKept.value).toBe(true)
+    // A atual continua guardada: o toque tiraria a única cópia, então o pé
+    // não pode pedir o toque.
+    expect(api.statusOf(newTrack)).toBe('saved')
+  })
+
+  it('F19: sem rede depois da troca toca o arquivo velho guardado', async () => {
+    const OLD_URL = 'https://cdn.sda/piano-guia.m4a?h=velho'
+    const NEW_URL = 'https://cdn.sda/piano-guia.m4a?h=novo'
+    const newTrack = { group: 'Com guia', name: 'Piano', url: NEW_URL }
+    const fake = makeFakePin()
+    fake.records.set('s1', {
+      key: audioTrackKey(newTrack),
+      group: newTrack.group,
+      name: newTrack.name,
+      url: OLD_URL,
+      bytes: 8,
+      at: Date.now(),
+    })
+    fake.blobs.set(OLD_URL, new Blob([new Uint8Array(6)]))
+    fake.setCheck(async () => 'ok')
+    fake.holdKeeps()
+    const { api, online } = pinViewOf({ fake, tracks: [CANTADO_TRACK, newTrack], track: newTrack })
+    await flushPromises()
+    await flushPromises()
+    // Online o novo baixa no fundo; o velho ainda cobre a faixa.
+    expect(api.statusOf(newTrack)).toBe('busy')
+    expect(api.coversOffline(newTrack)).toBe(true)
+    online.value = false
+    await flushPromises()
+    expect(api.offlinePlayUrl(newTrack)).toBe(OLD_URL)
+    expect(await api.matchFallback(NEW_URL)).not.toBeNull()
   })
 })
