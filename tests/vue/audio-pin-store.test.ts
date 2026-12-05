@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   AUDIO_PIN_CACHE_NAME,
   audioPinStorageKey,
+  audioTrackKey,
   type AudioTrack,
 } from '../../src/core/index'
 import { createAudioPinStore } from '../../src/vue/use/audio-pin'
@@ -11,15 +12,28 @@ type Store = Map<string, Stored>
 
 const REF_BUCKET = 'titan-chordpro-audio-ref-v1'
 
+/** Ganchos mutáveis: o teste muda o comportamento do balde no meio do caso. */
+type CacheHooks = {
+  failPut?: (url: string) => Error | null
+  /** Segura o `put` dessa URL até a promessa resolver (simula `put` pendente). */
+  gatePut?: (url: string) => Promise<void> | null
+  /** Segura a abertura nº `n` do balde até a promessa resolver. */
+  gateOpen?: (n: number) => Promise<void> | null
+}
+
 function keyOf(req: RequestInfo): string {
   return typeof req === 'string' ? req : req.url
 }
 
-function installCaches(opts: { failPut?: (url: string) => Error | null } = {}) {
+function installCaches(hooks: CacheHooks = {}) {
   const buckets = new Map<string, Store>()
   const putCalls: string[] = []
+  const openCalls: string[] = []
   const cachesLike = {
     open: vi.fn(async (name: string) => {
+      openCalls.push(name)
+      const gate = hooks.gateOpen?.(openCalls.length)
+      if (gate) await gate
       const store = buckets.get(name) ?? new Map<string, Stored>()
       buckets.set(name, store)
       return {
@@ -34,10 +48,13 @@ function installCaches(opts: { failPut?: (url: string) => Error | null } = {}) {
         put: async (req: RequestInfo, res: Response) => {
           const url = keyOf(req)
           putCalls.push(url)
-          const err = opts.failPut?.(url)
+          const err = hooks.failPut?.(url)
           if (err) throw err
+          const body = await res.arrayBuffer()
+          const gate = hooks.gatePut?.(url)
+          if (gate) await gate
           store.set(url, {
-            body: await res.arrayBuffer(),
+            body,
             type: res.headers.get('Content-Type') || 'application/octet-stream',
             status: res.status,
           })
@@ -47,7 +64,7 @@ function installCaches(opts: { failPut?: (url: string) => Error | null } = {}) {
     }),
   }
   Object.defineProperty(globalThis, 'caches', { configurable: true, value: cachesLike })
-  return { buckets, cachesLike, putCalls }
+  return { buckets, cachesLike, putCalls, openCalls }
 }
 
 function makeStorage(initial: Record<string, string> = {}) {
@@ -89,16 +106,30 @@ function fetchOf(body: Uint8Array, headers: Record<string, string> = {}) {
   return vi.fn(async () => streamResponse([body], { 'Content-Type': type, ...headers }))
 }
 
+/** Busca que entrega `sizes` pedaços: o progresso tem que subir a cada um. */
+function chunkedFetch(sizes: number[], headers: Record<string, string> = {}) {
+  const total = sizes.reduce((a, b) => a + b, 0)
+  const chunks = sizes.map((n, i) => new Uint8Array(n).fill(i + 1))
+  return {
+    total,
+    fetchMock: vi.fn(async () =>
+      streamResponse(chunks, { 'Content-Length': String(total), ...headers }),
+    ),
+  }
+}
+
 /** O segundo pedaço só sai quando o teste mandar, para segurar o baixar no meio. */
 function gatedFetch(total: number, headers: Record<string, string> = {}) {
   let release!: () => void
   const gate = new Promise<void>((r) => (release = r))
+  const seenSignals: AbortSignal[] = []
   const firstSize = Math.max(1, Math.floor(total / 4))
   const first = new Uint8Array(firstSize).fill(1)
   const restSize = total - firstSize
   const rest = [new Uint8Array(restSize).fill(2)]
   const fetchMock = vi.fn(async (_url: string, init?: { signal?: AbortSignal }) => {
     const signal = init?.signal
+    if (signal) seenSignals.push(signal)
     const stream = new ReadableStream<Uint8Array>({
       async start(ctrl) {
         const abort = () => {
@@ -129,7 +160,7 @@ function gatedFetch(total: number, headers: Record<string, string> = {}) {
     })
     return new Response(stream, { status: 200, headers })
   })
-  return { fetchMock, release }
+  return { fetchMock, release, seenSignals }
 }
 
 const TRACK_A: AudioTrack = { group: 'Referência', name: 'Cantado', url: 'https://cdn/a.m4a?h=1' }
@@ -145,9 +176,9 @@ function depsOf(o: {
   fetchMock: ReturnType<typeof vi.fn>
   storage?: Storage
   persist?: ReturnType<typeof vi.fn>
-  failPut?: (url: string) => Error | null
+  hooks?: CacheHooks
 }) {
-  const { buckets, putCalls } = installCaches({ failPut: o.failPut })
+  const { buckets, putCalls, openCalls } = installCaches(o.hooks)
   const storage = o.storage ?? makeStorage()
   const persist = o.persist ?? vi.fn(async () => true)
   const store = createAudioPinStore({
@@ -156,7 +187,7 @@ function depsOf(o: {
     fetch: o.fetchMock as unknown as typeof fetch,
     persist: persist as unknown as () => Promise<boolean>,
   })
-  return { store, buckets, storage, persist, putCalls }
+  return { store, buckets, storage, persist, putCalls, openCalls }
 }
 
 function storeWith(o: {
@@ -185,22 +216,24 @@ afterEach(() => {
 
 describe('guardar a faixa no aparelho', () => {
   it('guarda com progresso crescente até 1 quando o tamanho é conhecido', async () => {
-    const total = 100
     const seen: (number | null)[] = []
-    const { store, buckets } = depsOf({
-      fetchMock: fetchOf(new Uint8Array(total).fill(7), { 'Content-Length': String(total) }),
-    })
+    const { total, fetchMock } = chunkedFetch([10, 20, 30, 40])
+    const { store, buckets } = depsOf({ fetchMock })
     const res = await store.keep('mus-1', { ...TRACK_A }, { onProgress: (f) => seen.push(f) })
     expect(res.ok).toBe(true)
     if (!res.ok) return
     expect(res.record.bytes).toBe(total)
     expect(res.record.url).toBe(TRACK_A.url)
     expect(res.replaced).toBeNull()
-    expect(seen.length).toBeGreaterThan(0)
+    // Um pedaço só não prova nada: são 4 pedaços, um aviso por pedaço.
+    expect(seen).toHaveLength(4)
     expect(seen.every((f) => typeof f === 'number')).toBe(true)
     const nums = seen as number[]
-    for (let i = 1; i < nums.length; i++) expect(nums[i]! >= nums[i - 1]!).toBe(true)
-    expect(nums[nums.length - 1]).toBe(1)
+    expect(nums[0]).toBeCloseTo(0.1, 5)
+    expect(nums[1]).toBeCloseTo(0.3, 5)
+    expect(nums[2]).toBeCloseTo(0.6, 5)
+    expect(nums[3]).toBe(1)
+    for (let i = 1; i < nums.length; i++) expect(nums[i]! > nums[i - 1]!).toBe(true)
     expect(await pinnedBody(buckets, TRACK_A.url)).not.toBeNull()
     expect(store.record('mus-1')?.url).toBe(TRACK_A.url)
     expect(await store.check('mus-1')).toBe('ok')
@@ -286,6 +319,126 @@ describe('guardar a faixa no aparelho', () => {
     expect(await store.check('mus-1')).toBe('ok')
   })
 
+  it('recarga da mesma URL abortada com put pendente mantém arquivo e registro', async () => {
+    let releasePut: () => void = () => {}
+    let blockSecondPut = false
+    const hooks: CacheHooks = {
+      gatePut: (url) => {
+        if (blockSecondPut && url === TRACK_A.url)
+          return new Promise<void>((r) => (releasePut = r))
+        return null
+      },
+    }
+    const { store, storage, putCalls } = depsOf({
+      fetchMock: fetchOf(new Uint8Array(10).fill(1)),
+      hooks,
+    })
+    expect((await store.keep('mus-1', TRACK_A)).ok).toBe(true)
+    expect(putCalls).toHaveLength(1)
+    blockSecondPut = true
+    const storeB = storeWith({ storage, fetchMock: fetchOf(new Uint8Array(10).fill(2)) })
+    const pending = storeB.keep('mus-1', TRACK_A)
+    await vi.waitFor(() => expect(putCalls).toHaveLength(2))
+    storeB.cancel('mus-1')
+    releasePut()
+    await expect(pending).resolves.toEqual({ ok: false, reason: 'aborted' })
+    expect(store.record('mus-1')?.url).toBe(TRACK_A.url)
+    expect(await store.match(TRACK_A.url)).not.toBeNull()
+    expect(await store.check('mus-1')).toBe('ok')
+  })
+
+  it('resposta 200 vazia mantém A guardada', async () => {
+    const { store, storage } = depsOf({ fetchMock: fetchOf(new Uint8Array(10).fill(1)) })
+    expect((await store.keep('mus-1', TRACK_A)).ok).toBe(true)
+    const empty = storeWith({
+      storage,
+      fetchMock: fetchOf(new Uint8Array(0), { 'Content-Length': '0' }),
+    })
+    const res = await empty.keep('mus-1', TRACK_B)
+    expect(res).toEqual({ ok: false, reason: 'fail' })
+    expect(store.record('mus-1')?.url).toBe(TRACK_A.url)
+    expect(await store.match(TRACK_A.url)).not.toBeNull()
+    expect(await store.check('mus-1')).toBe('ok')
+  })
+
+  it('troca de outra aba no meio do baixar não deixa arquivo sem registro', async () => {
+    const TRACK_C: AudioTrack = { group: 'Referência', name: 'Guia', url: 'https://cdn/c.m4a?h=1' }
+    const { store, buckets, storage } = depsOf({
+      fetchMock: fetchOf(new Uint8Array(10).fill(1)),
+    })
+    expect((await store.keep('mus-1', TRACK_A)).ok).toBe(true)
+    const { fetchMock, release } = gatedFetch(100, { 'Content-Length': '100' })
+    const storeB = storeWith({ storage, fetchMock })
+    const pending = storeB.keep('mus-1', TRACK_B)
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    // Outra aba troca A por C enquanto B baixa: escreve o registro e o arquivo
+    // de C e apaga o de A, como faria um `keep` bem-sucedido.
+    storage.setItem(
+      audioPinStorageKey('mus-1'),
+      JSON.stringify({
+        key: audioTrackKey({ group: TRACK_C.group, name: TRACK_C.name }),
+        group: TRACK_C.group,
+        name: TRACK_C.name,
+        url: TRACK_C.url,
+        bytes: 50,
+        at: Date.now(),
+      }),
+    )
+    buckets
+      .get(AUDIO_PIN_CACHE_NAME)
+      ?.set(TRACK_C.url, { body: new Uint8Array(50).fill(4).buffer as ArrayBuffer, type: 'audio/mp4', status: 200 })
+    buckets.get(AUDIO_PIN_CACHE_NAME)?.delete(TRACK_A.url)
+    release()
+    const done = await pending
+    expect(done.ok).toBe(true)
+    if (!done.ok) return
+    expect(done.record.url).toBe(TRACK_B.url)
+    expect(store.record('mus-1')?.url).toBe(TRACK_B.url)
+    // C foi o registro de fato substituído: o arquivo dele não pode ficar órfão.
+    expect(await pinnedBody(buckets, TRACK_C.url)).toBeNull()
+    expect(await pinnedBody(buckets, TRACK_B.url)).not.toBeNull()
+    expect(await pinnedBody(buckets, TRACK_A.url)).toBeNull()
+  })
+
+  it('apagar a faixa velha não leva o arquivo que outra música acabou de guardar', async () => {
+    const hooks: CacheHooks = {}
+    const { store, buckets, storage, openCalls } = depsOf({
+      fetchMock: fetchOf(new Uint8Array(10).fill(1)),
+      hooks,
+    })
+    expect((await store.keep('mus-1', TRACK_A)).ok).toBe(true)
+    const baseline = openCalls.length
+    // Segura a abertura do balde que apaga a faixa velha: nesse vão a outra
+    // música guarda a mesma URL (a velha de mus-1). A checagem tem que ver
+    // esse registro novo e desistir do apagar.
+    let releaseOpen: () => void = () => {}
+    const gate = new Promise<void>((r) => (releaseOpen = r))
+    hooks.gateOpen = (n) => (n === baseline + 2 ? gate : null)
+    const pending = store.keep('mus-1', TRACK_B)
+    await vi.waitFor(() => expect(openCalls.length).toBe(baseline + 2))
+    storage.setItem(
+      audioPinStorageKey('mus-2'),
+      JSON.stringify({
+        key: audioTrackKey({ group: TRACK_A.group, name: TRACK_A.name }),
+        group: TRACK_A.group,
+        name: TRACK_A.name,
+        url: TRACK_A.url,
+        bytes: 10,
+        at: Date.now(),
+      }),
+    )
+    buckets
+      .get(AUDIO_PIN_CACHE_NAME)
+      ?.set(TRACK_A.url, { body: new Uint8Array(10).fill(8).buffer as ArrayBuffer, type: 'audio/mp4', status: 200 })
+    releaseOpen()
+    const done = await pending
+    expect(done.ok).toBe(true)
+    expect(store.record('mus-1')?.url).toBe(TRACK_B.url)
+    expect(store.record('mus-2')?.url).toBe(TRACK_A.url)
+    expect(await store.match(TRACK_A.url)).not.toBeNull()
+    expect(await store.check('mus-2')).toBe('ok')
+  })
+
   it('cancel(songId) mantém A guardada', async () => {
     const { store, storage } = depsOf({ fetchMock: fetchOf(new Uint8Array(10).fill(1)) })
     expect((await store.keep('mus-1', TRACK_A)).ok).toBe(true)
@@ -312,29 +465,36 @@ describe('guardar a faixa no aparelho', () => {
     const slow = store1.keep('mus-1', TRACK_A)
     await vi.waitFor(() => expect(firstGate.fetchMock).toHaveBeenCalled())
     const fast = store2.keep('mus-1', TRACK_B)
-    firstGate.release()
+    // Sem soltar a porteira: o primeiro tem que abortar sozinho, pelo sinal.
+    // Se o segundo não cancelar o baixar, o lento fica preso aqui e o teste estoura.
     await expect(slow).resolves.toEqual({ ok: false, reason: 'aborted' })
+    expect(firstGate.seenSignals[0]?.aborted).toBe(true)
     const done = await fast
     expect(done.ok).toBe(true)
     if (!done.ok) return
     expect(done.record.url).toBe(TRACK_B.url)
     expect(store1.record('mus-1')?.url).toBe(TRACK_B.url)
-  })
+  }, 10000)
 
   it('sem espaço mantém A guardada', async () => {
-    const { store, storage } = depsOf({ fetchMock: fetchOf(new Uint8Array(10).fill(1)) })
+    // O mesmo balde do começo ao fim: se o produto apagar A antes do `put`,
+    // o `match` abaixo acusa (com balde novo o defeito ficava invisível).
+    const failUrls = new Set<string>()
+    const { store, storage } = depsOf({
+      fetchMock: fetchOf(new Uint8Array(10).fill(1)),
+      hooks: { failPut: (url) => (failUrls.has(url) ? quotaError() : null) },
+    })
     expect((await store.keep('mus-1', TRACK_A)).ok).toBe(true)
-    // O segundo balde faz o put da URL nova estourar a cota.
-    const { buckets } = installCaches({ failPut: (url) => (url === TRACK_B.url ? quotaError() : null) })
+    failUrls.add(TRACK_B.url)
     const limited = storeWith({
       storage,
       fetchMock: fetchOf(new Uint8Array(10).fill(2), { 'Content-Length': '10' }),
     })
-    void buckets
     const res = await limited.keep('mus-1', TRACK_B)
     expect(res).toEqual({ ok: false, reason: 'space' })
     expect(store.record('mus-1')?.url).toBe(TRACK_A.url)
     expect(await store.match(TRACK_A.url)).not.toBeNull()
+    expect(await store.check('mus-1')).toBe('ok')
   })
 
   it('guarda além dos tetos do cache automático sem tocar nele', async () => {
