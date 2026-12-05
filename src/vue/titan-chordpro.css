@@ -4442,13 +4442,15 @@ div.titan-chordpro-head-id {
   color: var(--muted);
 }
 /* List footer: the rule, the no-space warning, or offline. Every variant
- * wraps: at 390 px the rule takes two lines instead of an ellipsis. */
+ * wraps: at 390 px the rule takes two lines instead of an ellipsis. The
+ * footer alone absorbs those two lines (tight padding); the head and group
+ * insets stay as they were. */
 .titan-chordpro-audio-tracks-foot {
   flex: none;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 6px 12px 8px;
+  padding: 2px 12px 4px;
   border-top: 1px solid var(--line-soft);
 }
 .titan-chordpro-audio-tracks-rule {
