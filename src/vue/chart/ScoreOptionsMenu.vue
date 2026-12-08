@@ -59,6 +59,8 @@ const zoomOptions = computed(() => [
 ])
 const optionsLabel = computed(() => `Opções de ${props.label}`)
 const showRhythm = computed(() => props.view === 'tab' && props.tabAvailable)
+/** The stored preference only takes effect when the file has TAB. */
+const combinedEffective = computed(() => props.display.combined && props.tabAvailable)
 
 function captureTheme() {
   const el = trigger.value
@@ -237,8 +239,8 @@ onUnmounted(() => {
             </button>
           </div>
           <div class="titan-chordpro-reading is-dock" role="group" aria-label="Apresentação">
-            <button type="button" :disabled="!tabAvailable || display.combined" :aria-pressed="view === 'tab'" :class="{ 'is-on': view === 'tab' }" @click="pickView('tab')">TAB</button>
-            <button type="button" :disabled="display.combined" :aria-pressed="view === 'score'" :class="{ 'is-on': view === 'score' }" @click="pickView('score')">Partitura</button>
+            <button type="button" :disabled="!tabAvailable || combinedEffective" :aria-pressed="view === 'tab'" :class="{ 'is-on': view === 'tab' }" @click="pickView('tab')">TAB</button>
+            <button type="button" :disabled="combinedEffective" :aria-pressed="view === 'score'" :class="{ 'is-on': view === 'score' }" @click="pickView('score')">Partitura</button>
           </div>
           <button
             type="button"

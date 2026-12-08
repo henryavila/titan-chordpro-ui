@@ -59,6 +59,8 @@ const view = computed<'tab' | 'score'>({
   },
 })
 const tabAvailable = ref(false)
+/** The stored preference only takes effect when the file has TAB. */
+const combinedEffective = computed(() => display.value.value.combined && tabAvailable.value)
 const error = ref('')
 const downloadError = ref('')
 const downloading = ref(false)
@@ -84,7 +86,7 @@ const resolvedUrl = computed(() => {
   } catch { return '' }
 })
 const zoomLabel = computed(() => `${Math.round(scoreAutoScale(host.value?.clientWidth || 320) * 100)}%`)
-const originalKeyNote = computed(() => !loading.value && !error.value && (props.transpose ?? 0) !== 0 && (view.value === 'tab' || display.value.value.combined))
+const originalKeyNote = computed(() => !loading.value && !error.value && (props.transpose ?? 0) !== 0 && (view.value === 'tab' || combinedEffective.value))
 const noteLaneHeight = (system: NotationSystem) => `${(system.noteNames.reduce((max, name) => Math.max(max, name.row), 0) + 1) * 20}px`
 /** Master bar (1-based) holding the linear playhead, or -1 at/below the top. */
 const currentMasterBar = computed(() => {
@@ -153,7 +155,7 @@ async function redraw() {
       mode: view.value, rhythm: props.preview ? reference.rhythm : preference.value.value ?? reference.rhythm, width: host.value.clientWidth || 320, scale: scale.value,
       noteNames: !props.preview && noteNames.value.value, noteNameFormat: props.noteNameFormat,
       transpose: props.transpose ?? 0, flats: props.flats === true,
-      combined: !props.preview && display.value.value.combined,
+      combined: !props.preview && combinedEffective.value,
       songBook: !props.preview && display.value.value.songBook,
       slash: !props.preview && display.value.value.slash,
       chordDiagrams: !props.preview && display.value.value.chordDiagrams,
@@ -244,7 +246,7 @@ async function onDownload() {
   }
 }
 watch([() => props.text, resolvedUrl], () => { localView.value = 'tab'; load() })
-watch([view, zoom, preference.value, noteNames.value, display.value, () => props.theme, () => props.noteNameFormat, () => props.transpose, () => props.flats], redraw, { flush: 'post' })
+watch([view, zoom, preference.value, noteNames.value, display.value, tabAvailable, () => props.theme, () => props.noteNameFormat, () => props.transpose, () => props.flats], redraw, { flush: 'post' })
 onMounted(() => {
   load()
   observer = new ResizeObserver(() => {
