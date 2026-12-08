@@ -4,6 +4,7 @@ import { readScoreReference, scoreFilenameStem } from '@henryavila/titan-chordpr
 import TitanChordproIcon from '../icon/TitanChordproIcon.vue'
 import { TAB_RHYTHM_OPTIONS } from '../use/useTabRhythm'
 import type { ScoreDisplay } from '../use/useScoreDisplay'
+import type { ScoreTrack } from './body/score-host'
 import { downloadScoreFile, resolveScoreBytes, saveBlob } from './download-score'
 import { excerptGp, excerptMidi } from './export-excerpt'
 
@@ -15,6 +16,16 @@ const props = withDefaults(
     rhythm: string
     noteNames: boolean
     display?: ScoreDisplay
+    /** Every track of the file, in file order, for Mais faixas. */
+    tracks?: ScoreTrack[]
+    /** 1-based reference track. It stays first in the list and cannot be unchecked. */
+    referenceTrack?: number
+    /** Extra 1-based track indexes drawn with the reference track. */
+    extraTracks?: number[]
+    singleLine?: boolean
+    fileBreak?: boolean
+    /** The whole-song Partitura reading scrolls vertically: no Uma linha só. */
+    lockScore?: boolean
     zoom: number
     zoomLabel: string
     downloading?: boolean
@@ -26,14 +37,18 @@ const props = withDefaults(
     getBytes?: () => Uint8Array | null | undefined
     fileType?: string
   }>(),
-  { downloading: false, canEdit: false, canDelete: false,
-    display: () => ({ combined: false, songBook: false, slash: false, chordDiagrams: false }) },
+  { downloading: false, canEdit: false, canDelete: false, lockScore: false,
+    display: () => ({ combined: false, songBook: false, slash: false, chordDiagrams: false }),
+    tracks: () => [], referenceTrack: 1, extraTracks: () => [], singleLine: false, fileBreak: false },
 )
 const emit = defineEmits<{
   view: [view: 'tab' | 'score']
   rhythm: [value: string]
   notes: [value: boolean]
   display: [patch: Partial<ScoreDisplay>]
+  toggleExtra: [index: number]
+  singleLine: [value: boolean]
+  fileBreak: [value: boolean]
   zoom: [value: number]
   adjust: []
   remove: []
@@ -61,6 +76,12 @@ const optionsLabel = computed(() => `Opções de ${props.label}`)
 const showRhythm = computed(() => props.view === 'tab' && props.tabAvailable)
 /** The stored preference only takes effect when the file has TAB. */
 const combinedEffective = computed(() => props.display.combined && props.tabAvailable)
+/** Mais faixas: the reference track stays first and locked, the rest in file order. */
+const allTracks = computed<ScoreTrack[]>(() => {
+  const ref = props.tracks.find(t => t.index === props.referenceTrack)
+  const head = ref ?? { index: props.referenceTrack, name: `Faixa ${props.referenceTrack}` }
+  return [head, ...props.tracks.filter(t => t.index !== props.referenceTrack)]
+})
 
 function captureTheme() {
   const el = trigger.value
@@ -342,6 +363,46 @@ onUnmounted(() => {
               <TitanChordproIcon name="guitar" :size="18" />
               <span class="titan-chordpro-more-copy">Diagramas do arquivo</span>
               <span>{{ display.chordDiagrams ? 'visíveis' : 'ocultos' }}</span>
+            </button>
+            <div class="titan-chordpro-insert-where">Mais faixas</div>
+            <div class="titan-chordpro-score-more-pick" role="group" aria-label="Mais faixas">
+              <button
+                v-for="track in allTracks"
+                :key="track.index"
+                type="button"
+                class="titan-chordpro-score-zoom-option"
+                :disabled="track.index === referenceTrack"
+                :aria-pressed="track.index === referenceTrack || extraTracks.includes(track.index) ? 'true' : 'false'"
+                @click="emit('toggleExtra', track.index)"
+              >
+                <span>{{ track.name }}{{ track.index === referenceTrack ? ' (referência)' : '' }}</span>
+                <TitanChordproIcon v-if="track.index === referenceTrack || extraTracks.includes(track.index)" name="check" :size="16" />
+              </button>
+            </div>
+            <button
+              v-if="!lockScore"
+              type="button"
+              class="titan-chordpro-surface-btn titan-chordpro-more-item"
+              aria-label="Uma linha só"
+              :aria-pressed="singleLine ? 'true' : 'false'"
+              :style="singleLine ? { borderColor: 'var(--chord-edge)', background: 'var(--chord-soft)' } : undefined"
+              @click="emit('singleLine', !singleLine)"
+            >
+              <TitanChordproIcon name="arrowLR" :size="18" />
+              <span class="titan-chordpro-more-copy">Uma linha só</span>
+              <span>{{ singleLine ? 'ligada' : 'desligada' }}</span>
+            </button>
+            <button
+              type="button"
+              class="titan-chordpro-surface-btn titan-chordpro-more-item"
+              aria-label="Quebra do arquivo"
+              :aria-pressed="fileBreak ? 'true' : 'false'"
+              :style="fileBreak ? { borderColor: 'var(--chord-edge)', background: 'var(--chord-soft)' } : undefined"
+              @click="emit('fileBreak', !fileBreak)"
+            >
+              <TitanChordproIcon name="list" :size="18" />
+              <span class="titan-chordpro-more-copy">Quebra do arquivo</span>
+              <span>{{ fileBreak ? 'ligada' : 'desligada' }}</span>
             </button>
           </template>
           <div class="titan-chordpro-insert-where">Zoom</div>

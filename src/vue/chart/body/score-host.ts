@@ -1,5 +1,7 @@
 import type { ScoreDisplay } from '../../use/useScoreDisplay'
 
+export type ScoreTrack = { index: number; name: string }
+
 export type ScoreHost = {
   view: 'tab' | 'score'
   tabAvailable: boolean
@@ -15,4 +17,15 @@ export type ScoreHost = {
   setNoteNames: (value: boolean) => void
   display: ScoreDisplay
   setDisplay: (patch: Partial<ScoreDisplay>) => void
+  /** Every track of the file, in file order, for Mais faixas. */
+  tracks: ScoreTrack[]
+  /** 1-based reference track. It stays first in the list and cannot be unchecked. */
+  referenceTrack: number
+  /** Extra 1-based track indexes drawn with the reference track. */
+  extraTracks: number[]
+  toggleExtraTrack: (index: number) => void
+  singleLine: boolean
+  setSingleLine: (value: boolean) => void
+  fileBreak: boolean
+  setFileBreak: (value: boolean) => void
 }

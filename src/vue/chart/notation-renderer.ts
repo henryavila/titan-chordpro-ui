@@ -30,6 +30,12 @@ export async function drawNotation(score: model.Score, reference: ScoreReference
   songBook?: boolean
   slash?: boolean
   chordDiagrams?: boolean
+  /** Extra 1-based track indexes drawn with the reference track, in file order. */
+  extraTracks?: number[]
+  /** One system scrolling sideways inside the card (screen only). */
+  singleLine?: boolean
+  /** Bars per line as saved in the file (screen only). */
+  fileBreak?: boolean
 }): Promise<NotationSystem[]> {
   await loadFont()
   const alpha = await import('@coderline/alphatab')
@@ -40,12 +46,23 @@ export async function drawNotation(score: model.Score, reference: ScoreReference
   score.stylesheet.barNumberDisplay = alpha.model.BarNumberDisplay.AllBars
   const track = excerptTrack(score, reference.track, reference.start, reference.end)
   if (options.mode === 'tab' && !hasTab(track)) throw new Error('Um dos solos não contém posições nas cordas. Escolha Partitura ou Nenhum.')
+  const extraIndexes = [...new Set(options.extraTracks ?? [])]
+    .map(n => n - 1)
+    .filter(i => Number.isInteger(i) && i >= 0 && i < score.tracks.length && i !== reference.track - 1)
+  const drawnIndexes = [reference.track - 1, ...extraIndexes].sort((a, b) => a - b)
+  const drawn = drawnIndexes.map(i => score.tracks[i]!)
   // TAB keeps the frets of the file: only the staff moves, never the TAB.
   // With "TAB e Partitura juntas" nothing moves: staff and TAB stay in the file's key.
+  // Extra tracks drawn with TAB never move either; standard-notation-only
+  // extras follow the same rule as the reference view.
   const settings = new alpha.Settings()
   const semis = options.combined === true ? 0 : options.mode === 'score' ? (options.transpose ?? 0) : 0
-  if (semis !== 0) applyChartTransposition(settings, score, reference.track - 1, semis, options.flats === true)
-  for (const staff of track.staves) {
+  if (semis !== 0) {
+    const transposeIndexes = [reference.track - 1]
+    for (const i of extraIndexes) if (!hasTab(score.tracks[i]!)) transposeIndexes.push(i)
+    applyChartTransposition(settings, score, transposeIndexes, semis, options.flats === true)
+  }
+  for (const each of drawn) for (const staff of each.staves) {
     staff.showStandardNotation = options.mode === 'score' || options.combined === true
     staff.showTablature = (options.mode === 'tab' || options.combined === true) && staff.isStringed
     staff.showSlash = options.slash === true
@@ -56,8 +73,13 @@ export async function drawNotation(score: model.Score, reference: ScoreReference
   settings.core.useWorkers = false
   settings.core.enableLazyLoading = false
   settings.core.includeNoteBounds = options.noteNames === true
-  settings.display.layoutMode = alpha.LayoutMode.Page
-  settings.display.systemsLayoutMode = alpha.SystemsLayoutMode.Automatic
+  // Uma linha só is one sideways-scrolling system; Quebra do arquivo keeps the
+  // file's bars per line. They exclude each other; the menu turns one off
+  // when the other goes on.
+  settings.display.layoutMode = options.singleLine === true ? alpha.LayoutMode.Horizontal
+    : options.fileBreak === true ? alpha.LayoutMode.Parchment : alpha.LayoutMode.Page
+  settings.display.systemsLayoutMode = options.fileBreak === true
+    ? alpha.SystemsLayoutMode.UseModelLayout : alpha.SystemsLayoutMode.Automatic
   settings.display.scale = options.scale
   settings.display.startBar = reference.start
   settings.display.barCount = reference.end === undefined ? -1 : reference.end - reference.start + 1
@@ -94,12 +116,12 @@ export async function drawNotation(score: model.Score, reference: ScoreReference
   // Chord shapes stored in the file draw above the staff, one per system, on
   // the chord-names band. Only files carrying diagrams open that band, so a
   // chord name without a shape never becomes a missing drawing.
-  const fileDiagrams = options.chordDiagrams === true && track.staves.some(staff =>
-    [...(staff.chords?.values() ?? [])].some(chord => chord.showDiagram))
+  const fileDiagrams = options.chordDiagrams === true && drawn.some(each => each.staves.some(staff =>
+    [...(staff.chords?.values() ?? [])].some(chord => chord.showDiagram)))
   score.stylesheet.globalDisplayChordDiagramsInScore = fileDiagrams
   if (fileDiagrams) settings.notation.elements.set(alpha.NotationElement.EffectChordNames, true)
   const renderer = new alpha.rendering.ScoreRenderer(settings)
-  if ((options.mode === 'tab' || options.combined === true) && rhythm !== 'none') useTabRhythm(renderer, track, rhythm, alpha.model.Duration.Half)
+  if ((options.mode === 'tab' || options.combined === true) && rhythm !== 'none') for (const each of drawn) useTabRhythm(renderer, each, rhythm, alpha.model.Duration.Half)
   renderer.width = Math.max(240, options.width)
   const systems: NotationSystem[] = []
   let failure: Error | undefined
@@ -115,7 +137,7 @@ export async function drawNotation(score: model.Score, reference: ScoreReference
       first: part.firstMasterBarIndex + 1, last: part.lastMasterBarIndex + 1, noteNames: [], bars: [], markers: [] })
   })
   try {
-    renderer.renderScore(score, [reference.track - 1])
+    renderer.renderScore(score, drawnIndexes)
     if (failure) throw failure
     if (!systems.length) throw new Error('O trecho não contém notas para desenhar.')
     for (const system of systems) {
@@ -123,7 +145,7 @@ export async function drawNotation(score: model.Score, reference: ScoreReference
       system.bars = geometry.bars
       system.markers = geometry.markers
     }
-    if (options.noteNames) for (const system of systems) system.noteNames = namesInSystem(renderer, system, reference.start, options.mode, options.noteNameFormat ?? 'letter', semis)
+    if (options.noteNames) for (const system of systems) system.noteNames = namesInSystem(renderer, system, score, reference.track - 1, reference.start, options.mode, options.noteNameFormat ?? 'letter', semis)
     return systems
   } finally { renderer.destroy() }
 }
@@ -147,7 +169,7 @@ export function transposeKeySignature(key: number, semis: number, flats: boolean
 }
 
 /**
- * Transpose the rendered track of a private rendering copy by semitones.
+ * Transpose the rendered tracks of a private rendering copy by semitones.
  * The public per-track setting documents the shift, but ScoreRenderer never
  * runs applyPitchOffsets itself, so mirror its assignment (`transpositionPitch`)
  * on the copy: the staff (and `realValue`, hence the note names) moves while
@@ -157,13 +179,15 @@ export function transposeKeySignature(key: number, semis: number, flats: boolean
  */
 function applyChartTransposition(
   settings: import('@coderline/alphatab').Settings,
-  score: model.Score, trackIndex: number, semis: number, flats: boolean,
+  score: model.Score, trackIndexes: number[], semis: number, flats: boolean,
 ): void {
   const pitches = new Array(score.tracks.length).fill(0)
-  pitches[trackIndex] = semis
+  for (const index of trackIndexes) pitches[index] = semis
   settings.notation.transpositionPitches = pitches
-  const track = score.tracks[trackIndex]
-  if (track) for (const staff of track.staves) staff.transpositionPitch = -semis
+  for (const index of trackIndexes) {
+    const track = score.tracks[index]
+    if (track) for (const staff of track.staves) staff.transpositionPitch = -semis
+  }
   for (const each of score.tracks) for (const staff of each.staves) for (const bar of staff.bars)
     bar.keySignature = transposeKeySignature(Number(bar.keySignature), semis, flats) as model.KeySignature
 }
@@ -198,16 +222,19 @@ function barsInSystem(renderer: import('@coderline/alphatab').rendering.ScoreRen
 }
 
 /** The lookup uses document coordinates; each partial render is one staff system. */
-function namesInSystem(renderer: import('@coderline/alphatab').rendering.ScoreRenderer, system: NotationSystem, start: number, mode: 'tab' | 'score', format: NoteNameFormat, transpose: number): NoteName[] {
+function namesInSystem(renderer: import('@coderline/alphatab').rendering.ScoreRenderer, system: NotationSystem, score: model.Score, referenceTrack: number, start: number, mode: 'tab' | 'score', format: NoteNameFormat, transpose: number): NoteName[] {
   const lookup = renderer.boundsLookup
   if (!lookup) return []
   const staffSystem = lookup.staffSystems.find(bounds => bounds.bars.some(bar => bar.index === system.first - 1))
   if (!staffSystem) return []
+  const refTrack = score.tracks[referenceTrack]
   const labels: NoteName[] = []
   const seen = new Set<string>()
   for (const master of staffSystem.bars) {
     if (master.index < Math.max(start - 1, system.first - 1) || master.index >= system.last) continue
+    // With extra tracks drawn, note names label only the reference track.
     for (const bar of master.bars) for (const beat of bar.beats) {
+      if (refTrack && bar.bar?.staff?.track !== refTrack) continue
       const notes = beat.beat.notes.filter(note => !note.isPercussion && Number.isFinite(note.realValue))
       if (!notes.length) continue
       // The transposed key signature lives on the rendering copy; the pitch
