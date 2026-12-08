@@ -496,7 +496,13 @@ onBeforeUnmount(() => {
   width: min(360px, calc(100% - 32px));
   gap: 8px;
 }
-.titan-chordpro-diagram-instrument {
+/*
+ * The buttons render inside TitanChordproSeg, so the selectors pierce the
+ * child with :deep(). The doubled container class outranks the shared
+ * segment rule (34px): the diagram keeps its 48px touch target, every
+ * other segment in the app stays at 34px.
+ */
+.titan-chordpro-diagram-instruments.titan-chordpro-seg :deep(button.titan-chordpro-diagram-instrument) {
   min-height: 48px;
   border: 0;
   border-radius: 999px;
@@ -508,7 +514,7 @@ onBeforeUnmount(() => {
   padding: 0 8px;
   cursor: pointer;
 }
-.titan-chordpro-diagram-instrument[aria-pressed='true'] {
+.titan-chordpro-diagram-instruments.titan-chordpro-seg :deep(button.titan-chordpro-diagram-instrument[aria-pressed='true']) {
   background: var(--chord);
   color: var(--chord-ink);
 }
