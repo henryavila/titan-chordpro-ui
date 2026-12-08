@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - **Solos de Guitar Pro e MusicXML usam o alphaTab 1.8:** no app que mostra os solos, mantenha o alphaTab 1.8 (`>=1.8.4 <1.9`). Se o app instalou a linha 1.9, volte para a 1.8.4.
 
+### Fixed
+- **Partitura com repetição espera cada volta:** numa música inteira em partitura com reprise, casinhas de 1./2. ou D.S./Coda, o Rolar agora segura a tela pelo tempo de todas as vezes que o trecho toca, e a linha que repete avisa acima da pauta quantas vezes ela toca (`Toca 2×`). Sem repetição, nada muda.
+
 ## [1.0.0] - 2026-12-05
 
 Primeira versão estável. Daqui em diante, uma mudança que obriga o app a se ajustar só sai em versão maior (2.0); recursos novos saem em 1.x e correções em 1.0.x. O app que usa o Titan precisa trocar a dependência para `^1.0.0` e fazer os ajustes marcados como BREAKING CHANGE abaixo.

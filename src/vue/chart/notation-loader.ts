@@ -5,6 +5,24 @@ export async function loadNotation(bytes: Uint8Array): Promise<model.Score> {
   return importer.ScoreLoader.loadScoreFromBytes(bytes, new Settings())
 }
 
+export async function playOrder(score: model.Score): Promise<number[]> {
+  const alpha = await import('@coderline/alphatab')
+  // Generate on a private copy: the rendered score must keep every link and
+  // byte the importer read, while the generator expands repeats, alternate
+  // endings and directions into playback order.
+  const copy = alpha.model.JsonConverter.jsObjectToScore(
+    alpha.model.JsonConverter.scoreToJsObject(score),
+  )
+  const file = new alpha.midi.MidiFile()
+  const generator = new alpha.midi.MidiFileGenerator(
+    copy,
+    null,
+    new alpha.midi.AlphaSynthMidiFileHandler(file),
+  )
+  generator.generate()
+  return generator.tickLookup.masterBars.map((lookup) => lookup.masterBar.index)
+}
+
 export function excerptTrack(score: model.Score, track: number, start: number, end?: number): model.Track {
   const selected = score.tracks[track - 1]
   if (!selected) throw new Error('A faixa escolhida não existe neste arquivo.')

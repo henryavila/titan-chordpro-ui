@@ -4,13 +4,13 @@ import { readScoreReference, scoreAutoScale } from '@henryavila/titan-chordpro-u
 import type { model } from '@coderline/alphatab'
 import type { ScoreReference } from '@henryavila/titan-chordpro-ui'
 import { drawNotation, type NotationSystem } from './notation-renderer'
-import { excerptTrack, hasTab, loadNotation } from './notation-loader'
+import { excerptTrack, hasTab, loadNotation, playOrder } from './notation-loader'
 import { useTabRhythm } from '../use/useTabRhythm'
 import { useNoteNames } from '../use/useNoteNames'
 import ScoreZoom from './ScoreZoom.vue'
 import ScoreOptionsMenu from './ScoreOptionsMenu.vue'
 import { downloadScoreFile } from './download-score'
-import { systemSeconds, timingFromScore, type ScoreTiming } from './score-timing'
+import { systemPlays, systemSeconds, timingFromScore, type ScoreTiming } from './score-timing'
 import type { NoteNameFormat } from '../public'
 
 const props = defineProps<{
@@ -80,6 +80,7 @@ const noteLaneHeight = (system: NotationSystem) => `${(system.noteNames.reduce((
 let score: model.Score | null = null
 let reference: ScoreReference | null = null
 let barSeconds: number[] = []
+let barPlays: number[] = []
 let published: ScoreTiming | null = null
 const systems = ref<NotationSystem[]>([])
 let drawing = 0
@@ -108,7 +109,11 @@ async function redraw() {
     })
     if (disposed || ticket !== drawing || song !== generation) return
     systems.value = reference
-      ? rendered.map((system) => ({ ...system, seconds: systemSeconds(barSeconds, reference!.start, system.first, system.last) }))
+      ? rendered.map((system) => ({
+          ...system,
+          seconds: systemSeconds(barSeconds, reference!.start, system.first, system.last),
+          plays: systemPlays(barPlays, reference!.start, system.first, system.last),
+        }))
       : rendered
     error.value = ''
     loading.value = false
@@ -127,6 +132,7 @@ async function load() {
   score = null
   reference = null
   barSeconds = []
+  barPlays = []
   published = null
   systems.value = []
   error.value = ''
@@ -151,8 +157,10 @@ async function load() {
     const loaded = await loadNotation(buffer)
     if (disposed || ticket !== generation || !host.value) return
     score = loaded
-    const timing = timingFromScore(loaded, props.text, reference.start, reference.end)
+    const timing = timingFromScore(loaded, props.text, reference.start, reference.end, await playOrder(loaded))
+    if (disposed || ticket !== generation || !host.value) return
     barSeconds = timing.seconds
+    barPlays = timing.plays
     published = timing
     const track = excerptTrack(score, reference.track, reference.start, reference.end)
     tabAvailable.value = hasTab(track)
@@ -258,7 +266,9 @@ defineExpose({
       <div v-for="(system, i) in systems" :key="i" class="titan-chordpro-notation-system"
         :data-first-bar="system.first" :data-last-bar="system.last"
         :data-score-system="lockScore ? '' : undefined"
-        :data-score-seconds="lockScore && system.seconds ? system.seconds : undefined" :style="{ width: `${system.width}px` }">
+        :data-score-seconds="lockScore && system.seconds ? system.seconds : undefined"
+        :data-score-plays="lockScore && system.plays && system.plays > 1 ? system.plays : undefined" :style="{ width: `${system.width}px` }">
+        <p v-if="lockScore && system.plays && system.plays > 1" class="titan-chordpro-score-plays">Toca {{ system.plays }}×</p>
         <div v-if="noteNames.value.value && !preview && system.noteNames.length" class="titan-chordpro-note-names"
           :style="{ width: `${system.width}px`, height: noteLaneHeight(system) }" :aria-label="view === 'tab' ? 'Notas da TAB' : 'Notas da partitura'">
           <span v-for="(name, n) in system.noteNames" :key="n" class="titan-chordpro-note-name" :style="{ left: `${name.x}px`, top: `${name.row * 20}px` }">{{ name.text }}</span>
