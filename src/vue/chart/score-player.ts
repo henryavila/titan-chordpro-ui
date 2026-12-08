@@ -1,0 +1,607 @@
+import type { AlphaTabApi, midi, model } from '@coderline/alphatab'
+import bravuraUrl from '@coderline/alphatab/font/Bravura.woff2?url'
+import sonivoxUrl from '@coderline/alphatab/soundfont/sonivox.sf3?url'
+import { excerptTrack, isolateExcerpt } from './notation-loader'
+
+export type MasterBarTick = {
+  index: number
+  start: number
+  end: number
+}
+
+export type ExcerptPlaybackRange = {
+  startTick: number
+  endTick: number
+}
+
+export type ScorePlayerState = 'paused' | 'playing'
+
+export type ScorePlayerPosition = {
+  ms: number
+  tick: number
+}
+
+export type ScorePlayerOptions = {
+  score: model.Score
+  /** 1-based track index. */
+  track: number
+  /** 1-based start master bar. */
+  start: number
+  /** 1-based inclusive end master bar (defaults to the end of the score). */
+  end?: number
+  /** Partitura transposition in semitones (pitch follows Partitura; frets do not change pitch). */
+  transpose?: number
+  /** Optional SoundFont URL override (defaults to bundled sonivox.sf3). */
+  soundFontUrl?: string
+}
+
+export type ScorePlayer = {
+  readonly ready: Promise<void>
+  readonly tickCache: midi.MidiTickLookup | null
+  /** The excerpt bounds currently enforced by the player (null until ready). */
+  readonly playbackRange: ExcerptPlaybackRange | null
+  /** The playback speed ratio currently applied (0.25–1). */
+  readonly playbackSpeed: number
+  /** Whether looping the excerpt is currently on. */
+  readonly isLooping: boolean
+  play(): boolean
+  pause(): void
+  stop(): void
+  setSpeed(ratio: number): void
+  setLoop(on: boolean): void
+  setCountIn(on: boolean): void
+  onState(cb: (state: ScorePlayerState) => void): () => void
+  onPosition(cb: (position: ScorePlayerPosition) => void): () => void
+  onBeat(cb: (beat: model.Beat) => void): () => void
+  destroy(): void
+}
+
+const AVAILABILITY_TIMEOUT_MS = 10000
+
+/** Minimal alphaTex (one note) so the probe has a score to generate MIDI from. */
+const AVAILABILITY_TEX = '3.3.4'
+
+/**
+ * Pure helper computing the MIDI tick playback range for a 1-based bar excerpt.
+ * Starts at the first occurrence of `start` and ends at the start tick of
+ * `end + 1` (or the end tick of the final bar when `end` is omitted or last).
+ */
+export function computePlaybackRange(
+  masterBars: readonly MasterBarTick[],
+  start: number,
+  end?: number,
+): ExcerptPlaybackRange | null {
+  if (!masterBars.length || !Number.isInteger(start) || start < 1) return null
+  if (end !== undefined && (!Number.isInteger(end) || end < start)) return null
+
+  const startIndex = start - 1
+  const firstIdx = masterBars.findIndex((bar) => bar.index === startIndex)
+  if (firstIdx < 0) return null
+  const first = masterBars[firstIdx]!
+
+  if (end !== undefined) {
+    const nextIndex = end
+    const nextBar = masterBars.find(
+      (bar, i) => i > firstIdx && bar.index === nextIndex,
+    )
+    if (nextBar && nextBar.start > first.start) {
+      return { startTick: first.start, endTick: nextBar.start }
+    }
+    const endIndex = end - 1
+    let lastEndBar: MasterBarTick | undefined
+    for (let i = firstIdx; i < masterBars.length; i++) {
+      if (masterBars[i]!.index === endIndex) lastEndBar = masterBars[i]
+    }
+    if (!lastEndBar || lastEndBar.end <= first.start) return null
+    return { startTick: first.start, endTick: lastEndBar.end }
+  }
+
+  const last = masterBars[masterBars.length - 1]!
+  if (last.end <= first.start) return null
+  return { startTick: first.start, endTick: last.end }
+}
+
+function createHiddenHost(): HTMLDivElement {
+  const container = document.createElement('div')
+  container.setAttribute('aria-hidden', 'true')
+  container.dataset.titanChordproScorePlayer = ''
+  Object.assign(container.style, {
+    position: 'fixed',
+    left: '-9999px',
+    top: '0',
+    width: '640px',
+    height: '1px',
+    overflow: 'hidden',
+    opacity: '0',
+    pointerEvents: 'none',
+  })
+  document.body.appendChild(container)
+  return container
+}
+
+function hasBrowserAudioSupport(): boolean {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return false
+  if (typeof Worker === 'undefined') return false
+  const win = window as unknown as {
+    AudioContext?: unknown
+    webkitAudioContext?: unknown
+  }
+  if (!win.AudioContext && !win.webkitAudioContext) return false
+  const hasWorklet = window.isSecureContext && 'AudioWorkletNode' in window
+  const hasScriptProcessor = 'ScriptProcessorNode' in window
+  return hasWorklet || hasScriptProcessor
+}
+
+function getWorkerFromPlayer(player: unknown): Worker | undefined {
+  const wrapper = player as { instance?: { worker?: Worker } } | null | undefined
+  return wrapper?.instance?.worker
+}
+
+/**
+ * In WebKit, calling pause/stop/destroy before alphaTab's async audioWorklet.addModule
+ * resolves calls AudioBufferSourceNode.stop(0) before start(0) and throws InvalidStateError.
+ * Defer output pause until the pending source has started.
+ */
+function guardWorkletPauseRace(player: unknown): void {
+  const output = (player as { output?: unknown } | null | undefined)?.output as
+    | {
+        play?: () => void
+        pause?: () => void
+        destroy?: () => void
+        source?: AudioBufferSourceNode | null
+      }
+    | undefined
+  if (!output || typeof output.play !== 'function' || typeof output.pause !== 'function') return
+
+  const origPlay = output.play.bind(output)
+  const origPause = output.pause.bind(output)
+  const origDestroy = typeof output.destroy === 'function' ? output.destroy.bind(output) : null
+
+  let pendingStart = false
+  let pauseDeferred = false
+  let outputDestroyed = false
+
+  output.play = () => {
+    pauseDeferred = false
+    pendingStart = true
+    origPlay()
+    const src = output.source
+    if (!src) {
+      pendingStart = false
+      return
+    }
+    const origStart = src.start.bind(src)
+    src.start = (...args: Parameters<AudioBufferSourceNode['start']>) => {
+      pendingStart = false
+      const res = origStart(...args)
+      if (pauseDeferred || outputDestroyed) {
+        pauseDeferred = false
+        queueMicrotask(() => {
+          try {
+            origPause()
+          } catch {
+            // Context may already be closed after destroy().
+          }
+        })
+      }
+      return res
+    }
+  }
+
+  output.pause = () => {
+    if (pendingStart) {
+      pauseDeferred = true
+      return
+    }
+    origPause()
+  }
+
+  if (origDestroy) {
+    output.destroy = () => {
+      outputDestroyed = true
+      origDestroy()
+    }
+  }
+}
+
+/**
+ * Checks whether alphaTab's worker-based synthesizer can start in this host.
+ * The probe renders one note with the bundled SoundFont and starts playback
+ * with the master volume at 0, so it only reports available when the worker
+ * comes up, the SoundFont loads
+ * and the audio worklet actually produces samples. A broken worklet reports
+ * playing with no audio, hence waiting for `player.ready` alone is not enough.
+ * Returns false without throwing when the environment or bundler plugin is missing.
+ * Call it after a user gesture: a suspended AudioContext cannot advance playback.
+ */
+export async function scorePlayerAvailable(): Promise<boolean> {
+  if (!hasBrowserAudioSupport()) return false
+  let container: HTMLDivElement | null = null
+  let api: AlphaTabApi | null = null
+  let worker: Worker | undefined
+  const deadline = Date.now() + AVAILABILITY_TIMEOUT_MS
+  const remaining = () => Math.max(0, deadline - Date.now())
+  try {
+    const alpha = await import('@coderline/alphatab')
+    container = createHiddenHost()
+    const settings = new alpha.Settings()
+    settings.core.useWorkers = false
+    settings.core.enableLazyLoading = false
+    settings.core.engine = 'svg'
+    settings.core.smuflFontSources = new Map([[alpha.FontFileFormat.Woff2, bravuraUrl]])
+    settings.player.playerMode = alpha.PlayerMode.EnabledSynthesizer
+    settings.player.enableCursor = false
+    settings.player.enableUserInteraction = false
+    settings.player.scrollMode = alpha.ScrollMode.Off
+    settings.player.soundFont = sonivoxUrl
+
+    api = new alpha.AlphaTabApi(container, settings)
+    const player = api.player
+    if (!player) return false
+    worker = getWorkerFromPlayer(player)
+
+    // The worker and the audio output must come up (the bundler plugin serves them).
+    if (!(await waitForPlayerEvent(player, remaining(), worker, api))) return false
+
+    // One note so the worker generates MIDI and the SoundFont finishes loading.
+    api.tex(AVAILABILITY_TEX)
+    if (!(await waitForPlaybackReady(player, remaining(), worker, api))) return false
+
+    // Start the audio worklet silently and require audible progress: without it
+    // the player reports playing with no audio. Master volume 0 keeps the
+    // one-note probe inaudible while the worklet still has to advance.
+    api.masterVolume = 0
+    api.play()
+    const audible = await waitForAudibleProgress(api, remaining())
+    try {
+      api.pause()
+      api.stop()
+    } catch {
+      // Ignore teardown errors after the probe playback.
+    }
+    return audible
+  } catch {
+    return false
+  } finally {
+    try {
+      api?.destroy()
+    } catch {
+      // Ignore cleanup errors when probing unavailable workers.
+    }
+    try {
+      worker?.terminate()
+    } catch {
+      // Ignore worker termination errors.
+    }
+    container?.remove()
+  }
+}
+
+function waitForPlayerEvent(
+  player: NonNullable<AlphaTabApi['player']>,
+  timeoutMs: number,
+  worker: Worker | undefined,
+  api: AlphaTabApi,
+): Promise<boolean> {
+  if (player.isReady) return Promise.resolve(true)
+  if (timeoutMs <= 0) return Promise.resolve(false)
+  return new Promise<boolean>((resolve) => {
+    let settled = false
+    const finish = (ok: boolean) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      unregReady()
+      unregError()
+      worker?.removeEventListener('error', onWorkerError)
+      resolve(ok)
+    }
+    const onWorkerError = () => finish(false)
+    const unregReady = player.ready.on(() => finish(true))
+    const unregError = api.error.on(() => finish(false))
+    worker?.addEventListener('error', onWorkerError)
+    const timer = setTimeout(() => finish(false), timeoutMs)
+    if (player.isReady) finish(true)
+  })
+}
+
+function waitForPlaybackReady(
+  player: NonNullable<AlphaTabApi['player']>,
+  timeoutMs: number,
+  worker: Worker | undefined,
+  api: AlphaTabApi,
+): Promise<boolean> {
+  if (player.isReadyForPlayback) return Promise.resolve(true)
+  if (timeoutMs <= 0) return Promise.resolve(false)
+  return new Promise<boolean>((resolve) => {
+    let settled = false
+    const finish = (ok: boolean) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      unregReady()
+      unregSfError()
+      unregMidiError()
+      unregError()
+      worker?.removeEventListener('error', onWorkerError)
+      resolve(ok)
+    }
+    const onWorkerError = () => finish(false)
+    const unregReady = player.readyForPlayback.on(() => finish(true))
+    const unregSfError = player.soundFontLoadFailed.on(() => finish(false))
+    const unregMidiError = player.midiLoadFailed.on(() => finish(false))
+    const unregError = api.error.on(() => finish(false))
+    worker?.addEventListener('error', onWorkerError)
+    const timer = setTimeout(() => finish(false), timeoutMs)
+    if (player.isReadyForPlayback) finish(true)
+  })
+}
+
+function waitForAudibleProgress(api: AlphaTabApi, timeoutMs: number): Promise<boolean> {
+  if (timeoutMs <= 0) return Promise.resolve(false)
+  return new Promise<boolean>((resolve) => {
+    let settled = false
+    const finish = (ok: boolean) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      unregPosition()
+      unregError()
+      resolve(ok)
+    }
+    const unregPosition = api.playerPositionChanged.on((args) => {
+      if (args.currentTime > 0) finish(true)
+    })
+    const unregError = api.error.on(() => finish(false))
+    const timer = setTimeout(() => finish(false), timeoutMs)
+  })
+}
+
+function clampSpeed(ratio: number): number {
+  if (!Number.isFinite(ratio)) return 1
+  return Math.min(1, Math.max(0.25, ratio))
+}
+
+export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
+  if (!Number.isInteger(options.start) || options.start < 1) {
+    throw new Error('O compasso inicial deve ser um número inteiro a partir de 1.')
+  }
+  if (options.end !== undefined && (!Number.isInteger(options.end) || options.end < options.start)) {
+    throw new Error('O último compasso deve vir depois do primeiro.')
+  }
+  excerptTrack(options.score, options.track, options.start, options.end)
+
+  let destroyed = false
+  let readySettled = false
+  let isReady = false
+  let desiredSpeed = 1
+  let desiredLoop = false
+  let desiredCountIn = false
+  let api: AlphaTabApi | null = null
+  let container: HTMLDivElement | null = null
+  let worker: Worker | undefined
+
+  const stateListeners = new Set<(state: ScorePlayerState) => void>()
+  const positionListeners = new Set<(position: ScorePlayerPosition) => void>()
+  const beatListeners = new Set<(beat: model.Beat) => void>()
+
+  const ready = (async () => {
+    const alpha = await import('@coderline/alphatab')
+    const sfUrl = options.soundFontUrl ?? sonivoxUrl
+
+    if (destroyed) throw new Error('Tocador destruído antes de iniciar.')
+
+    // Private rendering/playback copy: keep caller's score intact.
+    const copy = isolateExcerpt(
+      alpha.model.JsonConverter.jsObjectToScore(
+        alpha.model.JsonConverter.scoreToJsObject(options.score),
+      ),
+      options.start,
+      options.end,
+    )
+
+    const trackIndex = options.track - 1
+    const targetTrack = copy.tracks[trackIndex]
+    if (!targetTrack) throw new Error('A faixa escolhida não existe neste arquivo.')
+
+    const settings = new alpha.Settings()
+    settings.core.useWorkers = false
+    settings.core.enableLazyLoading = false
+    settings.core.engine = 'svg'
+    settings.core.smuflFontSources = new Map([[alpha.FontFileFormat.Woff2, bravuraUrl]])
+    settings.display.startBar = options.start
+    settings.display.barCount =
+      options.end === undefined ? -1 : options.end - options.start + 1
+
+    const semis = options.transpose ?? 0
+    if (semis !== 0) {
+      settings.notation.transpositionPitches = copy.tracks.map((_, i) =>
+        i === trackIndex ? semis : 0,
+      )
+    }
+
+    settings.player.playerMode = alpha.PlayerMode.EnabledSynthesizer
+    settings.player.enablePlayer = true
+    settings.player.enableCursor = false
+    settings.player.enableAnimatedBeatCursor = false
+    settings.player.enableElementHighlighting = false
+    settings.player.enableUserInteraction = false
+    settings.player.scrollMode = alpha.ScrollMode.Off
+    settings.player.soundFont = sfUrl
+
+    container = createHiddenHost()
+    api = new alpha.AlphaTabApi(container, settings)
+    const alphaPlayer = api.player
+    if (!alphaPlayer) {
+      throw new Error('Tocador indisponível neste navegador.')
+    }
+    guardWorkletPauseRace(alphaPlayer)
+    worker = getWorkerFromPlayer(alphaPlayer)
+
+    await new Promise<void>((resolve, reject) => {
+      const finish = (err?: unknown) => {
+        if (readySettled) return
+        readySettled = true
+        unregReady()
+        unregSfError()
+        unregMidiError()
+        unregError()
+        worker?.removeEventListener('error', onWorkerError)
+        if (err) {
+          reject(err instanceof Error ? err : new Error(String(err)))
+        } else {
+          resolve()
+        }
+      }
+
+      const applyPlaybackConfiguration = () => {
+        if (!api || destroyed) return
+        const lookup = api.tickCache
+        if (lookup) {
+          const ticks: MasterBarTick[] = lookup.masterBars.map((b) => ({
+            index: b.masterBar.index,
+            start: b.start,
+            end: b.end,
+          }))
+          const range = computePlaybackRange(ticks, options.start, options.end)
+          if (range) api.playbackRange = range
+        }
+        if (copy.tracks.length > 1) {
+          api.changeTrackSolo([targetTrack], true)
+        }
+        api.playbackSpeed = desiredSpeed
+        api.isLooping = desiredLoop
+        api.countInVolume = desiredCountIn ? 1 : 0
+      }
+
+      const unregReady = api!.playerReady.on(() => {
+        if (destroyed) {
+          finish(new Error('Tocador destruído antes de iniciar.'))
+          return
+        }
+        isReady = true
+        applyPlaybackConfiguration()
+        finish()
+      })
+      const unregSfError = alphaPlayer.soundFontLoadFailed.on((err) => finish(err))
+      const unregMidiError = alphaPlayer.midiLoadFailed.on((err) => finish(err))
+      const unregError = api!.error.on((err) => finish(err))
+      const onWorkerError = () =>
+        finish(new Error('Não foi possível iniciar o sintetizador de áudio.'))
+      worker?.addEventListener('error', onWorkerError)
+
+      api!.playerStateChanged.on((args) => {
+        if (destroyed) return
+        const next: ScorePlayerState =
+          args.state === alpha.synth.PlayerState.Playing ? 'playing' : 'paused'
+        for (const cb of stateListeners) cb(next)
+      })
+
+      api!.playerPositionChanged.on((args) => {
+        if (destroyed) return
+        const pos: ScorePlayerPosition = {
+          ms: args.currentTime,
+          tick: args.currentTick,
+        }
+        for (const cb of positionListeners) cb(pos)
+      })
+
+      api!.playedBeatChanged.on((beat) => {
+        if (destroyed) return
+        for (const cb of beatListeners) cb(beat)
+      })
+
+      api!.renderScore(copy, [trackIndex])
+
+      if (api!.isReadyForPlayback) {
+        isReady = true
+        applyPlaybackConfiguration()
+        finish()
+      }
+    })
+  })()
+
+  // Prevent unhandled rejection when caller destroys early without awaiting ready.
+  ready.catch(() => {})
+
+  return {
+    ready,
+    get tickCache() {
+      return api?.tickCache ?? null
+    },
+    get playbackRange() {
+      const range = api?.playbackRange
+      return range ? { startTick: range.startTick, endTick: range.endTick } : null
+    },
+    get playbackSpeed() {
+      return api ? api.playbackSpeed : desiredSpeed
+    },
+    get isLooping() {
+      return api ? api.isLooping : desiredLoop
+    },
+    play() {
+      if (destroyed || !api || !isReady) return false
+      return api.play()
+    },
+    pause() {
+      if (destroyed || !api || !isReady) return
+      api.pause()
+    },
+    stop() {
+      if (destroyed || !api || !isReady) return
+      api.stop()
+    },
+    setSpeed(ratio: number) {
+      desiredSpeed = clampSpeed(ratio)
+      if (!destroyed && api) api.playbackSpeed = desiredSpeed
+    },
+    setLoop(on: boolean) {
+      desiredLoop = Boolean(on)
+      if (!destroyed && api) api.isLooping = desiredLoop
+    },
+    setCountIn(on: boolean) {
+      desiredCountIn = Boolean(on)
+      if (!destroyed && api) api.countInVolume = desiredCountIn ? 1 : 0
+    },
+    onState(cb) {
+      stateListeners.add(cb)
+      return () => {
+        stateListeners.delete(cb)
+      }
+    },
+    onPosition(cb) {
+      positionListeners.add(cb)
+      return () => {
+        positionListeners.delete(cb)
+      }
+    },
+    onBeat(cb) {
+      beatListeners.add(cb)
+      return () => {
+        beatListeners.delete(cb)
+      }
+    },
+    destroy() {
+      if (destroyed) return
+      destroyed = true
+      isReady = false
+      stateListeners.clear()
+      positionListeners.clear()
+      beatListeners.clear()
+      try {
+        api?.destroy()
+      } catch {
+        // Ignore teardown errors.
+      }
+      try {
+        worker?.terminate()
+      } catch {
+        // Ignore worker teardown errors.
+      }
+      api = null
+      worker = undefined
+      container?.remove()
+      container = null
+    },
+  }
+}

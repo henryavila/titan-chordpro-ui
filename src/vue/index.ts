@@ -2,6 +2,15 @@ import TitanChordpro from './TitanChordpro.vue'
 
 export { TitanChordpro }
 export default TitanChordpro
+export { computePlaybackRange, createScorePlayer, scorePlayerAvailable } from './chart/score-player'
+export type {
+  ExcerptPlaybackRange,
+  MasterBarTick,
+  ScorePlayer,
+  ScorePlayerOptions,
+  ScorePlayerPosition,
+  ScorePlayerState,
+} from './chart/score-player'
 export type {
   TitanChordproEmits,
   TitanChordproProps,
