@@ -1165,6 +1165,8 @@ Instale o peer opcional `@coderline/alphatab` (>=1.8.4 <1.9). Ele é carregado a
 quando se abre um solo externo. A linha 1.9 não é suportada. A fonte Bravura acompanha o pacote, sem CDN,
 worker ou SoundFont. O core continua sem Vue e sem alphaTab em runtime.
 
+**Ouvir (tocador).** Para habilitar a reprodução de áudio dos solos pelo sintetizador do alphaTab, o app consumidor precisa configurar o plugin de bundler do alphaTab na mesma versão `1.8.x` do peer (`@coderline/alphatab-vite` no Vite ou `@coderline/alphatab-webpack` no webpack) para servir o worker e o worklet de áudio. Sem essa configuração (ou quando o navegador não consegue iniciar o worker/worklet), o tocador fica simplesmente indisponível, sem erros na abertura da cifra. O pacote carrega por padrão o SoundFont `sonivox.sf3` sob demanda ao acionar o tocador, e aceita a opção `soundFontUrl` para substituí-lo por outro arquivo `.sf2`/`.sf3`.
+
 - `uploadScore(file): Promise<{ ref: string }>` habilita a opção de inserir
   Guitar Pro / MusicXML e escolher um arquivo do aparelho; o host guarda os bytes originais e devolve uma referência permanente.
 - `resolveScore(ref): string` transforma essa referência em URL acessível ao
