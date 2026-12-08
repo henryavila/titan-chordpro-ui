@@ -25,11 +25,17 @@ test('creates the chart from the file, asks before replacing, undo restores', as
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.goto('/?chart=meta&gp=1')
   await page.locator('[data-edit]').click()
+  // The source pane stays usable for the direct-fill step below.
+  await page.locator('[data-source]').click()
 
-  // Header-only chart: the draft fills it in directly, no question.
+  // Empty chart: the draft fills it in directly, no question. The chart is
+  // emptied while the dialog is open (a comment alone already asks).
   const first = await openImport(page, 'beat-lyrics.gp')
+  await page.getByRole('textbox', { name: 'Fonte ChordPro' }).fill('')
   await first.getByRole('button', { name: 'Criar cifra deste arquivo' }).click()
   await expect(first).toHaveCount(0)
+  // The pane stayed open behind the dialog: close it now that the modal is gone.
+  await page.getByRole('button', { name: 'Fechar painel de source' }).click()
   await expect(page.locator('.titan-chordpro-chart')).toContainText('This is a test file for lyrics')
   const draftLyrics = await readSource(page)
   expect(draftLyrics).toContain('{tempo:120}')
