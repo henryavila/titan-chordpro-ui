@@ -37,6 +37,53 @@ describe('score clock', () => {
     expect(clock.seconds[0]).toBeCloseTo(4)
     expect(clock.moments).toEqual([{ at: 0, bpm: 60, beats: 4, meter: '4/4' }])
   })
+
+  it('counts every bar once without a play order', () => {
+    const ticks = SCORE_TICKS_PER_QUARTER * 4
+    const clock = scoreClock(
+      [bar(ticks), bar(ticks, [{ ratio: 0, bpm: 60 }]), bar(ticks)],
+      120,
+    )
+    expect(clock.seconds.map((sec) => Math.round(sec * 100) / 100)).toEqual([2, 4, 4])
+    expect(clock.plays).toEqual([1, 1, 1])
+  })
+
+  it('sums the seconds of every play and counts them', () => {
+    const ticks = SCORE_TICKS_PER_QUARTER * 4
+    const bars = [bar(ticks), bar(ticks), bar(ticks)]
+    const clock = scoreClock(bars, 120, [0, 1, 0, 1, 2])
+    expect(clock.seconds.map((sec) => Math.round(sec * 100) / 100)).toEqual([4, 4, 2])
+    expect(clock.plays).toEqual([2, 2, 1])
+  })
+
+  it('carries a tempo change in play order into the second play of a bar', () => {
+    const ticks = SCORE_TICKS_PER_QUARTER * 4
+    const bars = [bar(ticks), bar(ticks, [{ ratio: 0, bpm: 60 }]), bar(ticks)]
+    const clock = scoreClock(bars, 120, [0, 1, 0, 1, 2])
+    // Bar 0: 2 s at 120, then 4 s at the 60 carried from bar 1.
+    expect(clock.seconds.map((sec) => Math.round(sec * 100) / 100)).toEqual([6, 8, 4])
+    expect(clock.plays).toEqual([2, 2, 1])
+    // Linear page time: the second play of bar 0 starts after its first 2 s.
+    expect(clock.moments).toEqual([
+      { at: 0, bpm: 120, beats: 4, meter: '4/4' },
+      { at: 2, bpm: 60, beats: 4, meter: '4/4' },
+    ])
+  })
+
+  it('places moments of repeated plays in linear time, sorted', () => {
+    const ticks = SCORE_TICKS_PER_QUARTER * 4
+    const bars = [bar(ticks, [{ ratio: 0.5, bpm: 60 }])]
+    const clock = scoreClock(bars, 120, [0, 0])
+    // First play: 1 s at 120 then 2 s at 60. Second play carries the 60.
+    expect(clock.seconds[0]).toBeCloseTo(7)
+    expect(clock.plays).toEqual([2])
+    const ats = clock.moments.map((moment) => moment.at)
+    expect([...ats].sort((a, b) => a - b)).toEqual(ats)
+    expect(clock.moments).toEqual([
+      { at: 0, bpm: 120, beats: 4, meter: '4/4' },
+      { at: 1, bpm: 60, beats: 4, meter: '4/4' },
+    ])
+  })
 })
 
 describe('song score block', () => {
