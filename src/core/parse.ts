@@ -6,7 +6,7 @@ import {
   transposeDefines,
   type ChordDefine,
 } from './define'
-import { chartDocument, notationMask } from './charts'
+import { canonicalMetaKey, chartDocument, notationMask } from './charts'
 import { notationEdge } from './notation-region'
 import { looksLikeOnSong, normalizeOnSong } from './onsong'
 import { semitoneDelta, transposeTextChords, transposeToken, usesFlats } from './transpose'
@@ -331,8 +331,8 @@ export function normalizeSource(source: string): string {
   return looksLikeOnSong(text) ? normalizeOnSong(text) : text
 }
 
-/** A whole-line `{directive}` carries no lyric or chord of its own. */
-const DIRECTIVE_LINE = /^\{[^{}]*\}$/
+/** A whole-line metadata directive carries no lyric or chord of its own. */
+const META_DIRECTIVE = /^\s*\{\s*([a-zA-Z_][a-zA-Z0-9_-]*)\s*:?[^}]*\}\s*$/
 
 /**
  * Whether the chart carries anything besides metadata directives and blank
@@ -344,7 +344,10 @@ export function chartHasBody(source: string): boolean {
     .split('\n')
     .some((line) => {
       const text = line.trim()
-      return !!text && !DIRECTIVE_LINE.test(text)
+      if (!text) return false
+      const m = text.match(META_DIRECTIVE)
+      if (m && canonicalMetaKey(m[1] ?? '') !== null) return false
+      return true
     })
 }
 
