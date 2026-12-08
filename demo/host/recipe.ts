@@ -117,6 +117,23 @@ export const DEMOS: readonly DemoEntry[] = [
 />`,
   },
   {
+    id: 'novidade-criar-cifra',
+    href: '/standalone.html?novidade=criar-cifra',
+    group: 'alphatab',
+    kicker: 'Guitar Pro · MusicXML',
+    title: 'Criar cifra do arquivo',
+    blurb: 'Cifra nova a partir de um arquivo: na tela vazia, toque em Guitar Pro / MusicXML, escolha o arquivo e toque em Criar cifra deste arquivo — a letra e os acordes entram direto, sem pergunta.',
+    call: `<TitanChordpro
+  :source="novidade"
+  song-id="novidade-criar-cifra"
+  edit-mode="persisted"
+  :upload-score="uploadScore"
+/>`,
+    extra: [
+      { href: '/notation/beat-lyrics.gp', label: 'Baixar beat-lyrics.gp para testar' },
+    ],
+  },
+  {
     id: 'standalone',
     href: '/standalone.html',
     group: 'incorporar',

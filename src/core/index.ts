@@ -51,7 +51,7 @@ export {
 } from './preferences'
 export type { UserPreferences, NotationChoice, NotationPreferences } from './preferences'
 
-export { parse, normalizeSource, setKey, transpose } from './parse'
+export { parse, normalizeSource, chartHasBody, setKey, transpose } from './parse'
 export type { ParseOpts } from './parse'
 export {
   ChartEnvelopeError,

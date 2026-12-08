@@ -8,6 +8,8 @@ defineProps<{
   listEmpty: boolean
   isEmpty: boolean
   canStartNew: boolean
+  /** Host enables Guitar Pro upload: the + menu shows Guitar Pro / MusicXML. */
+  canUploadScore?: boolean
   fatal: string
   isLoading: boolean
   failTitle: string
@@ -23,7 +25,7 @@ const emit = defineEmits<{
   openList: []
   prev: []
   next: []
-  start: [kind: 'import' | 'blank']
+  start: [kind: 'import' | 'blank' | 'score']
 }>()
 </script>
 
@@ -127,6 +129,18 @@ const emit = defineEmits<{
           <span style="display:flex;flex-direction:column;gap:3px;min-width:0;">
             <span style="font-size:14.5px;font-weight:700;">Começar em branco</span>
             <span style="font-size:11.5px;line-height:1.45;color:var(--muted);text-wrap:pretty;">Digitar letra e acordes no editor, do zero.</span>
+          </span>
+        </button>
+        <button
+          v-if="canUploadScore"
+          data-start-score
+          style="display:flex;align-items:center;gap:12px;width:100%;padding:14px;border:1px solid var(--line);border-radius:15px;background:transparent;color:var(--text);font-family:inherit;text-align:left;cursor:pointer;"
+          @click="emit('start', 'score')"
+        >
+          <span style="flex:none;width:34px;height:34px;border-radius:11px;border:1px dashed var(--line);display:flex;align-items:center;justify-content:center;color:var(--muted);"><TitanChordproIcon name="music2" :size="16" /></span>
+          <span style="display:flex;flex-direction:column;gap:3px;min-width:0;">
+            <span style="font-size:14.5px;font-weight:700;">Guitar Pro / MusicXML</span>
+            <span style="font-size:11.5px;line-height:1.45;color:var(--muted);text-wrap:pretty;">Um arquivo .gp ou MusicXML vira o rascunho da cifra.</span>
           </span>
         </button>
       </div>

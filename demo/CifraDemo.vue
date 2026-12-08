@@ -83,8 +83,10 @@ async function uploadScore(file: File): Promise<{ ref: string }> {
   return { ref: refName }
 }
 const lab = labQuery(typeof location === 'undefined' ? '' : location.search)
-/** AlphaTab feature card: a real fixture chart plus one bundled score directive. */
+/** AlphaTab feature card: a real fixture chart plus one bundled score directive. Empty string: an empty chart, like `?criar=1`. */
 const novidadeSource = lab.novidade ? novidadeChart(lab.novidade) : null
+/** `?novidade=criar-cifra` authors a missing chart: one empty song, persisted mode. */
+const novidadeNova = novidadeSource === ''
 /** Demo host: the personal overlay stays in ChartStore; the queue is host-owned. */
 const suggestionQueue = ref<Suggestion[]>(readDemoSuggestions())
 function updateSuggestionQueue(queue: Suggestion[]) {
@@ -136,7 +138,7 @@ function onSaveStrumPreset(payload: SaveStrumPresetPayload) {
 }
 
 const id = ref(
-  novidadeSource
+  novidadeSource !== null
     ? `novidade-${lab.novidade}`
     : lab.criar
       ? 'vazio'
@@ -195,7 +197,7 @@ function withTrackList(cho: string) {
   return next
 }
 
-const initialOfficial = novidadeSource
+const initialOfficial = novidadeSource !== null
   ? withAudio(novidadeSource)
   : lab.criar
     ? ''
@@ -212,10 +214,10 @@ function pick(next: string) {
 
 const listaMode = computed(() => {
   // Authoring a missing chart is one song, not a rehearsal.
-  if (lab.criar || !props.lista) return 'off' as const
+  if (lab.criar || novidadeNova || !props.lista) return 'off' as const
   return lab.carga
 })
-const editMode = writeEditMode(lab)
+const editMode = novidadeNova ? 'persisted' : writeEditMode(lab)
 const actorKey = editMode === 'local' ? 'demo-musico' : undefined
 /** `demanda` and `cache` ask for charts after open; juntas ships `source`. */
 const lazyLista = computed(() => listaMode.value === 'demanda' || listaMode.value === 'cache')
@@ -246,7 +248,7 @@ async function capturedCifra(slug: string): Promise<string | null> {
 }
 
 const needsCorpus =
-  !lab.criar && !lab.cc && (props.lista || !!(lab.song && !(lab.song in fixtures.value)))
+  !lab.criar && !novidadeNova && !lab.cc && (props.lista || !!(lab.song && !(lab.song in fixtures.value)))
 const boot = ref(needsCorpus || !!lab.cc)
 
 /**

@@ -84,7 +84,7 @@ describe('the catalog', () => {
       'shell-apresentacao',
     ])
     expect(demosOf('editar').map((d) => d.id)).toEqual(['edit-local', 'edit-persisted', 'edit-none'])
-    expect(demosOf('alphatab').map((d) => d.id)).toEqual(['novidade-ritornelo', 'novidade-trecho'])
+    expect(demosOf('alphatab').map((d) => d.id)).toEqual(['novidade-ritornelo', 'novidade-trecho', 'novidade-criar-cifra'])
   })
 
   it('keeps the four states and the extras on those cells, not as sibling types', () => {
@@ -130,14 +130,20 @@ describe('the catalog', () => {
     expect(DEMOS.find((d) => d.id === 'accent-hex')?.call).toMatch(/accent="#4F46E5"/)
   })
 
-  it('only links the four mounts plus the Media Session host, with query flags', () => {
+  it('only links the four mounts plus the Media Session host and served fixtures, with query flags', () => {
     const pages = new Set([...PAGES.map((p) => p.href), '/media.html'])
     for (const demo of DEMOS) {
       expect(pages.has(demo.href.split('?')[0] ?? ''), demo.href).toBe(true)
       for (const link of demo.extra ?? []) {
-        expect(pages.has(link.href.split('?')[0] ?? ''), link.href).toBe(true)
+        const path = link.href.split('?')[0] ?? ''
+        const served =
+          pages.has(path) || existsSync(join(root, 'demo/public', path.replace(/^\//, '')))
+        expect(served, link.href).toBe(true)
       }
     }
+    expect(DEMOS.find((d) => d.id === 'novidade-criar-cifra')?.extra?.map((l) => l.href)).toEqual([
+      '/notation/beat-lyrics.gp',
+    ])
   })
 
   it('ships the Media Session host as a complete consumer example', () => {
