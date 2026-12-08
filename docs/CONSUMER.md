@@ -1120,8 +1120,8 @@ O desenho SVG reorganiza os compassos conforme a largura e mantém escala mínim
 de 110%; um compasso muito denso pode rolar horizontalmente sem diminuir as notas.
 O zoom manual vai até 200%. A notação conserva o tom do arquivo original.
 
-Instale o peer opcional `@coderline/alphatab` (>=1.8.4 <2). Ele é carregado apenas
-quando se abre um solo externo. A fonte Bravura acompanha o pacote, sem CDN,
+Instale o peer opcional `@coderline/alphatab` (>=1.8.4 <1.9). Ele é carregado apenas
+quando se abre um solo externo. A linha 1.9 não é suportada. A fonte Bravura acompanha o pacote, sem CDN,
 worker ou SoundFont. O core continua sem Vue e sem alphaTab em runtime.
 
 - `uploadScore(file): Promise<{ ref: string }>` habilita a opção de inserir
