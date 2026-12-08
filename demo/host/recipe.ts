@@ -130,6 +130,19 @@ export const DEMOS: readonly DemoEntry[] = [
 />`,
   },
   {
+    id: 'novidade-exibicao',
+    href: '/standalone.html?novidade=exibicao',
+    group: 'alphatab',
+    kicker: 'Solo',
+    title: 'Exibição',
+    blurb: 'Abra o solo, toque nos três pontinhos, abra Exibição e ligue cada chave: TAB com partitura, Cancioneiro, Barras de ritmo e Diagramas do arquivo.',
+    call: `<TitanChordpro
+  :source="novidade"
+  song-id="novidade-exibicao"
+  edit-mode="local"
+/>`,
+  },
+  {
     id: 'novidade-criar-cifra',
     href: '/standalone.html?novidade=criar-cifra',
     group: 'alphatab',

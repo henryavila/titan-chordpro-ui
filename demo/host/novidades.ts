@@ -1,4 +1,5 @@
 import baseCho from '../../fixtures/sda/001-tudo-que-ha-de-bom-em-mim.cho?raw'
+import chordsUrl from '../../fixtures/notation/chords.gp?url'
 import fullSongUrl from '../../fixtures/notation/full-song.gp?url'
 import repeatUrl from '../../fixtures/notation/repeat-alternate-endings.gp?url'
 
@@ -10,12 +11,13 @@ import repeatUrl from '../../fixtures/notation/repeat-alternate-endings.gp?url'
  * `criar-cifra` is the exception: an empty chart, so the musician starts
  * from the empty screen and builds the chart from a file.
  */
-export type NovidadeId = 'ritornelo' | 'trecho' | 'compasso' | 'criar-cifra'
+export type NovidadeId = 'ritornelo' | 'trecho' | 'compasso' | 'exibicao' | 'criar-cifra'
 
 /** Stable score refs used inside the novidade charts, served from bundled fixtures. */
 export const NOVIDADE_SCORES: Record<string, string> = {
   'novidade/repeat-alternate-endings.gp': repeatUrl,
   'novidade/full-song.gp': fullSongUrl,
+  'novidade/chords.gp': chordsUrl,
 }
 
 export function resolveNovidadeScore(src: string): string | undefined {
@@ -44,6 +46,13 @@ export function novidadeChart(novidade: string | null): string | null {
     // being played and the file's section names (Chorus) sit above the staff.
     return withScore(
       '{x_titan_score: src="novidade/full-song.gp" track=5 start=1 name="Partitura da música"}',
+    )
+  }
+  if (novidade === 'exibicao') {
+    // Ways to see a solo: a solo from chords.gp. Open the three dots,
+    // Exibição, and try each switch.
+    return withScore(
+      '{x_titan_score: src="novidade/chords.gp" track=1 start=1 name="Solo para ver"}',
     )
   }
   if (novidade === 'criar-cifra') {
