@@ -2218,20 +2218,13 @@ const moreSheetBind = computed((): MoreSheetModel => ({
  */
 /**
  * A song with no chart, for whoever may write for everyone: importing is the
- * normal way in, blank is for whoever already has it in their head. What comes
- * out of the dialog becomes the chart of the system, and the editor opens on it.
+ * normal way in, blank is for whoever has it in their head, score opens the same
+ * import dialog straight into edit. What comes out becomes the chart of the system.
  */
 const novaOpen = ref(false)
 const novaStart = ref<'import' | 'blank'>('import')
 function startNew(kind: 'import' | 'blank' | 'score') {
-  // From the empty chart, a Guitar Pro / MusicXML file becomes the chart:
-  // edit opens with the import dialog, and the draft fills the empty chart
-  // directly — undo brings the empty chart back.
-  if (kind === 'score') {
-    beginEdit('persisted')
-    externalEd.value = { text: '' }
-    return
-  }
+  if (kind === 'score') { beginEdit('persisted'); externalEd.value = { text: '' }; return }
   novaStart.value = kind
   novaOpen.value = true
 }
@@ -2991,8 +2984,7 @@ defineExpose({
       :song-loading="songLoading"
       :list-empty="listEmpty"
       :is-empty="isEmpty"
-      :can-start-new="canStartNew"
-      :can-upload-score="!!props.uploadScore"
+      :can-start-new="canStartNew" :can-upload-score="!!props.uploadScore"
       :fatal="fatal || ''"
       :is-loading="isLoading"
       :fail-title="setlist.current.value?.title || ''"
