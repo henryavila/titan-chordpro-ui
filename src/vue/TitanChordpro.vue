@@ -2223,7 +2223,15 @@ const moreSheetBind = computed((): MoreSheetModel => ({
  */
 const novaOpen = ref(false)
 const novaStart = ref<'import' | 'blank'>('import')
-function startNew(kind: 'import' | 'blank') {
+function startNew(kind: 'import' | 'blank' | 'score') {
+  // From the empty chart, a Guitar Pro / MusicXML file becomes the chart:
+  // edit opens with the import dialog, and the draft fills the empty chart
+  // directly — undo brings the empty chart back.
+  if (kind === 'score') {
+    beginEdit('persisted')
+    externalEd.value = { text: '' }
+    return
+  }
   novaStart.value = kind
   novaOpen.value = true
 }
@@ -2984,6 +2992,7 @@ defineExpose({
       :list-empty="listEmpty"
       :is-empty="isEmpty"
       :can-start-new="canStartNew"
+      :can-upload-score="!!props.uploadScore"
       :fatal="fatal || ''"
       :is-loading="isLoading"
       :fail-title="setlist.current.value?.title || ''"
