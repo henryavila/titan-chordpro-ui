@@ -1154,7 +1154,12 @@ o trecho na cifra e no PDF. Referências antigas, sem nome, mostram **Solo**.
 Na leitura, o cabeçalho mostra somente esse nome, sem faixa, intervalo ou aviso
 de tom original. Nos três pontos, **Baixar** entrega o arquivo original no aparelho, com esse
 mesmo nome e a extensão do Guitar Pro/MusicXML (`Solo de entrada.gp`). Sem
-nome, o arquivo baixa como `Solo` mais a extensão original. A notação continua no tom do arquivo. A seta no canto do card
+nome, o arquivo baixa como `Solo` mais a extensão original. Logo abaixo,
+**Baixar só o trecho (.gp)** entrega um arquivo novo só com a faixa e os
+compassos do trecho (`Solo de entrada.gp`), para levar o recorte a outro
+programa sem o resto da música, e **Baixar MIDI do trecho** entrega o mesmo
+recorte em MIDI (`Solo de entrada.mid`). O arquivo original e a cifra não
+mudam. A notação continua no tom do arquivo. A seta no canto do card
 oculta ou mostra o conteúdo, mantendo o título visível; não flutua sobre a cifra.
 O card aproveita uma área mais larga que a coluna da letra no desktop e respeita
 a largura disponível no celular e no componente incorporado.

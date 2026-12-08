@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Baixar só o trecho:** no menu dos três pontos de um solo, dois botões novos abaixo de Baixar: **Baixar só o trecho (.gp)** e **Baixar MIDI do trecho**. Eles entregam um arquivo novo só com a faixa e os compassos do trecho, com o nome do trecho (`Solo de entrada.gp`, `Solo de entrada.mid`). O arquivo original e a cifra não mudam.
+
 ### Changed
 - **Solos de Guitar Pro e MusicXML usam o alphaTab 1.8:** no app que mostra os solos, mantenha o alphaTab 1.8 (`>=1.8.4 <1.9`). Se o app instalou a linha 1.9, volte para a 1.8.4.
 
