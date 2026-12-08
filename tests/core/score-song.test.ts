@@ -186,4 +186,40 @@ describe('importedSongToChordPro', () => {
     expect(isPlayedLine(lines[1] ?? '')).toBe(false)
     expect(isPlayedLine(lines[2] ?? '')).toBe(true)
   })
+
+  it('rounds a chord on a half beat to an exact bar', () => {
+    const out = importedSongToChordPro(
+      song({
+        bars: [bar({ chords: [{ at: 0, name: 'G' }, { at: 1.5, name: 'D' }] })],
+      }),
+    )
+    const line = out.split('\n').find((l) => l.includes('[G]'))
+    expect(line).toBe('[G]x/ [D]//')
+    expect(lineBeats(line ?? '')).toBe(4)
+  })
+
+  it('carries the chord across a section boundary', () => {
+    const out = importedSongToChordPro(
+      song({
+        bars: [bar({ chords: [{ at: 0, name: 'G' }] }), bar({ marker: 'Chorus' })],
+      }),
+    )
+    const lines = out.split('\n').filter((l) => l.trim() && isPlayedLine(l))
+    expect(lines).toHaveLength(2)
+    expect(lines[1]).toContain('x///')
+    expect(lineBeats(lines[1] ?? '')).toBe(4)
+  })
+
+  it('joins a hyphenated word across a barline without space', () => {
+    const out = importedSongToChordPro(
+      song({
+        bars: [
+          bar({ syllables: [{ at: 0, text: 'Hel-' }] }),
+          bar({ syllables: [{ at: 0, text: 'lo' }] }),
+        ],
+      }),
+    )
+    const line = out.split('\n').find((l) => l.includes('Hel'))
+    expect(line).toBe('Hello')
+  })
 })
