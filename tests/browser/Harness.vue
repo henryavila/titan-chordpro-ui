@@ -31,6 +31,7 @@ const PLAYED =
 const META_ONLY = '{title:Rascunho}\n{artist:Quem canta}\n{comment:Escolha um arquivo para criar a cifra}\n'
 function pickSource(): string {
   const name = q.get('chart')
+  if (name === 'vazio') return ''
   if (name === 'meta') return META_ONLY
   if (name === 'played') return PLAYED
   if (name === 'song-score') {
