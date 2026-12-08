@@ -16,6 +16,7 @@ describe('novidades do alphaTab', () => {
       'novidade-compasso',
       'novidade-exibicao',
       'novidade-criar-cifra',
+      'novidade-alphatex',
     ])
     const w = mount(Hub)
     const groups = w.findAll('[data-group]').map((g) => g.attributes('data-group'))
@@ -26,6 +27,7 @@ describe('novidades do alphaTab', () => {
     expect(hrefs).toContain('/standalone.html?novidade=compasso')
     expect(hrefs).toContain('/standalone.html?novidade=exibicao')
     expect(hrefs).toContain('/standalone.html?novidade=criar-cifra')
+    expect(hrefs).toContain('/standalone.html?novidade=alphatex')
     for (const demo of demosOf('alphatab')) {
       expect(DEMOS).toContainEqual(expect.objectContaining({ id: demo.id }))
       expect(w.get(`[data-demo="${demo.id}"]`).text()).toBeTruthy()
@@ -39,6 +41,7 @@ describe('novidades do alphaTab', () => {
     expect(labQuery('?novidade=compasso').novidade).toBe('compasso')
     expect(labQuery('?novidade=exibicao').novidade).toBe('exibicao')
     expect(labQuery('?novidade=criar-cifra').novidade).toBe('criar-cifra')
+    expect(labQuery('?novidade=alphatex').novidade).toBe('alphatex')
     expect(labQuery('').novidade).toBeNull()
   })
 
@@ -93,6 +96,26 @@ describe('novidades do alphaTab', () => {
       expect(viewer.props('editMode')).toBe('persisted')
       expect(viewer.props('songs')).toBeUndefined()
       expect(viewer.props('songId')).toBe('novidade-criar-cifra')
+      w.unmount()
+    } finally {
+      window.history.replaceState({}, '', prev || '/')
+    }
+  })
+
+  it('standalone opens ?novidade=alphatex on a chart with format=alphatex', () => {
+    const source = novidadeChart('alphatex')
+    expect(source).toContain('{x_titan_start_of_score: format=alphatex')
+    expect(source).toContain('{x_titan_end_of_score}')
+    const prev = window.location.search
+    window.history.replaceState({}, '', '?novidade=alphatex')
+    try {
+      const w = mount(CifraDemo, {
+        props: { surface: 'standalone', lista: false },
+        global: { stubs: stub },
+      })
+      const viewer = w.getComponent({ name: 'TitanChordpro' })
+      expect(String(viewer.props('source'))).toContain('format=alphatex')
+      expect(viewer.props('songId')).toBe('novidade-alphatex')
       w.unmount()
     } finally {
       window.history.replaceState({}, '', prev || '/')

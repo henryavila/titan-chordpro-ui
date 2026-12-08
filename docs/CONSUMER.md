@@ -1177,6 +1177,33 @@ O source usa uma diretiva única para cada referência externa:
 `{x_titan_score: ...}` não possui conteúdo interno nem tag de fechamento.
 `{x_titan_start_of_score}…{x_titan_end_of_score}` fica reservado à notação escrita dentro da própria cifra.
 
+**Notação alphaTex dentro da cifra (opcional).** Para escrever um trecho em
+[alphaTex](https://alphatab.net/docs/alphatex/introduction) direto no `.cho`
+sem arquivo externo, passe `format=alphatex` na diretiva de abertura (o mesmo
+mecanismo de nome opcional `name="…"` e `rhythm=extended|base|none`):
+
+```chordpro
+{x_titan_start_of_score: format=alphatex name="Riff"}
+\tempo 92
+:8 5.3 7.3 { b (0 4) } 7.3 5.3 :4 7.3 5.3 | 5.2 { sl } 7.2 :4 5.2 :2 3.2
+{x_titan_end_of_score}
+```
+
+- **O que funciona:** leitura com o mesmo quadro e compositor dos solos
+  Guitar Pro (faixa 1, todos os compassos), alternância TAB/Partitura (TAB só
+  aparece quando o texto traz cordas e casas), estilos de ritmo da TAB, nomes
+  das notas, grupo **Exibição ›**, transposição (a Partitura acompanha o tom da
+  cifra; a TAB mantém as casas), escolha TAB/Partitura/Nenhum no PDF, ocultação
+  na lente Só letra e identificação no HTML estático. Erros de sintaxe mostram
+  aviso no próprio quadro com a linha e a coluna do conteúdo do bloco quando o
+  alphaTab 1.8 informa a posição, sem derrubar a cifra.
+- **O que não muda nem entra nesta etapa:** blocos sem `format=alphatex`
+  continuam usando o parser do Titan, VexFlow e o editor visual; blocos
+  `format=alphatex` são editados no código-fonte (não abrem o editor visual de
+  partitura nem a janela de arquivo externo), não ativam a leitura **Só
+  partitura** da música inteira e não exibem os downloads de arquivo original,
+  recorte `.gp` ou MIDI no menu dos três pontos.
+
 O atributo opcional `name="Solo de entrada"` (`ScoreReference.name`) identifica
 o trecho na cifra e no PDF. Referências antigas, sem nome, mostram **Solo**.
 Na leitura, o cabeçalho mostra somente esse nome, sem faixa ou intervalo. Com a

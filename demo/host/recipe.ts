@@ -160,6 +160,19 @@ export const DEMOS: readonly DemoEntry[] = [
     ],
   },
   {
+    id: 'novidade-alphatex',
+    href: '/standalone.html?novidade=alphatex',
+    group: 'alphatab',
+    kicker: 'alphaTex',
+    title: 'Notação alphaTex na cifra',
+    blurb: 'Cifra com notação alphaTex escrita direto no texto: TAB com bend e slide, Partitura, transposição e PDF sem arquivo externo.',
+    call: `<TitanChordpro
+  :source="novidade"
+  song-id="novidade-alphatex"
+  edit-mode="local"
+/>`,
+  },
+  {
     id: 'standalone',
     href: '/standalone.html',
     group: 'incorporar',
