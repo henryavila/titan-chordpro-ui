@@ -104,33 +104,57 @@ function playedBarText(bar: ImportedBar, meter: string, current: string | null):
   }
   const startChord = leading?.name ?? null
   if (!startChord && !inner.length && !current) return { text: null, current }
-  const edges = [0, ...inner.map((c) => c.at), bpb]
-  // Cumulative rounding keeps the bar exact: each edge snaps to the nearest
-  // mark and a segment is the difference, so independent `Math.round(len)`
-  // calls can no longer add a phantom mark on half beats.
-  const snapped = edges.map((e) => Math.round(e * mpb))
-  for (let i = 1; i < snapped.length; i++) {
-    const prev = snapped[i - 1] ?? 0
-    const cur = snapped[i] ?? 0
-    if (cur < prev) snapped[i] = prev
-  }
-  const chordFor = edges.slice(0, -1).map((_, i) => (i === 0 ? startChord : (inner[i - 1]?.name ?? startChord)))
-  const segMarks = snapped.slice(1).map((s, i) => (s ?? 0) - (snapped[i] ?? 0))
-  // A chord that exists never rounds to zero: steal the mark from the
-  // longest segment so the bar total stays exact.
-  for (let i = 0; i < segMarks.length; i++) {
-    if (chordFor[i] && (segMarks[i] ?? 0) <= 0 && edges[i + 1] !== undefined && (edges[i + 1] ?? 0) - (edges[i] ?? 0) > EPS) {
-      let donor = -1
-      for (let j = 0; j < segMarks.length; j++) {
-        if (j !== i && (segMarks[j] ?? 0) > 1 && (donor === -1 || (segMarks[j] ?? 0) > (segMarks[donor] ?? 0))) donor = j
-      }
-      if (donor !== -1) {
-        segMarks[donor] = (segMarks[donor] ?? 0) - 1
-        segMarks[i] = 1
-      } else {
-        segMarks[i] = 1
+  // The clock wins over the chord: the bar always carries exactly
+  // `bpb * mpb` marks. A chord that rounds to zero steals one mark from the
+  // longest segment; when no segment can donate, the crowded chord is left
+  // out of the bar (the previous chord keeps the mark), never given an
+  // extra mark that would stretch the auto-scroll clock.
+  let workInner = [...inner]
+  let edges: number[] = [0, bpb]
+  let snapped: number[] = [0, 0]
+  let chordFor: Array<string | null> = [startChord]
+  let segMarks: number[] = [0]
+  for (;;) {
+    edges = [0, ...workInner.map((c) => c.at), bpb]
+    // Cumulative rounding keeps the bar exact: each edge snaps to the nearest
+    // mark and a segment is the difference, so independent `Math.round(len)`
+    // calls can no longer add a phantom mark on half beats.
+    snapped = edges.map((e) => Math.round(e * mpb))
+    for (let i = 1; i < snapped.length; i++) {
+      const prev = snapped[i - 1] ?? 0
+      const cur = snapped[i] ?? 0
+      if (cur < prev) snapped[i] = prev
+    }
+    chordFor = edges.slice(0, -1).map((_, i) => (i === 0 ? startChord : (workInner[i - 1]?.name ?? startChord)))
+    segMarks = snapped.slice(1).map((s, i) => (s ?? 0) - (snapped[i] ?? 0))
+    // A chord that exists never rounds to zero: steal the mark from the
+    // longest segment so the bar total stays exact.
+    let removed = false
+    for (let i = 0; i < segMarks.length; i++) {
+      if (chordFor[i] && (segMarks[i] ?? 0) <= 0 && edges[i + 1] !== undefined && (edges[i + 1] ?? 0) - (edges[i] ?? 0) > EPS) {
+        let donor = -1
+        for (let j = 0; j < segMarks.length; j++) {
+          if (j !== i && (segMarks[j] ?? 0) > 1 && (donor === -1 || (segMarks[j] ?? 0) > (segMarks[donor] ?? 0))) donor = j
+        }
+        if (donor !== -1) {
+          segMarks[donor] = (segMarks[donor] ?? 0) - 1
+          segMarks[i] = 1
+        } else if (i === 0) {
+          // The crowded chord is the first inner edge; the start chord keeps it.
+          if (!workInner.length) break
+          workInner.splice(0, 1)
+          removed = true
+          break
+        } else {
+          // Drop the chord that opens this zero-length segment; the previous
+          // chord keeps the mark.
+          workInner.splice(i - 1, 1)
+          removed = true
+          break
+        }
       }
     }
+    if (!removed) break
   }
   const parts: string[] = []
   for (let i = 0; i < edges.length - 1; i++) {
@@ -148,7 +172,8 @@ function playedBarText(bar: ImportedBar, meter: string, current: string | null):
     }
   }
   if (!parts.length) return { text: null, current }
-  return { text: parts.join(' '), current: lastChordName(bar) ?? current }
+  const keptLast = workInner.length ? (workInner[workInner.length - 1]?.name ?? startChord) : startChord
+  return { text: parts.join(' '), current: keptLast ?? current }
 }
 
 /**

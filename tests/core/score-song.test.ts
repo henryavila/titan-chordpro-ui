@@ -222,4 +222,70 @@ describe('importedSongToChordPro', () => {
     const line = out.split('\n').find((l) => l.includes('Hel'))
     expect(line).toBe('Hello')
   })
+
+  it('crowded 4/4 bar keeps exactly the bar clock and only input chords', () => {
+    const names = ['G', 'C', 'D', 'Em']
+    const positions = [0, 0.1, 0.2, 0.3]
+    const out = importedSongToChordPro(
+      song({
+        bars: [bar({ chords: positions.map((at, i) => ({ at, name: names[i] as string })) })],
+      }),
+    )
+    const line = out.split('\n').find((l) => l.trim() && isPlayedLine(l))
+    expect(line).toBeDefined()
+    expect(lineBeats(line ?? '')).toBe(beatsPerBar('4/4') * marksPerBeat('4/4'))
+    for (const printed of (line ?? '').match(/\[([^\]]+)\]/g) ?? []) {
+      const name = printed.slice(1, -1)
+      expect(names).toContain(name)
+    }
+  })
+
+  it('crowded 2/4 bar drops the chord without its own mark', () => {
+    const names = ['G', 'C', 'D']
+    const positions = [0, 0.5, 1]
+    const out = importedSongToChordPro(
+      song({
+        bars: [bar({ meter: '2/4', chords: positions.map((at, i) => ({ at, name: names[i] as string })) })],
+      }),
+    )
+    const line = out.split('\n').find((l) => l.trim() && isPlayedLine(l))
+    expect(line).toBeDefined()
+    expect(lineBeats(line ?? '')).toBe(beatsPerBar('2/4') * marksPerBeat('2/4'))
+    for (const printed of (line ?? '').match(/\[([^\]]+)\]/g) ?? []) {
+      const name = printed.slice(1, -1)
+      expect(names).toContain(name)
+    }
+  })
+
+  it.each(['2/4', '3/4', '4/4', '6/8', '12/8'] as const)(
+    'crowded positions never stretch the clock in %s',
+    (meter) => {
+      const bpb = beatsPerBar(meter)
+      const expected = bpb * marksPerBeat(meter)
+      const sets: number[][] = [
+        [0],
+        [0, 1],
+        [0, 0.5, 1],
+        [0, 0.1, 0.2, 0.3],
+        [0, 0.33, 0.66],
+        [0, 1.5],
+        [0, 0.5, 1, 1.5],
+      ]
+      for (const positions of sets) {
+        const inside = positions.filter((at) => at < bpb - 1e-6)
+        if (!inside.length) continue
+        const chords = inside.map((at, i) => ({ at, name: `C${i}` }))
+        const out = importedSongToChordPro(song({ bars: [bar({ meter, chords })] }))
+        const lines = out.split('\n').filter((l) => l.trim() && isPlayedLine(l))
+        expect(lines.length).toBeGreaterThan(0)
+        for (const line of lines) {
+          // One bar per line here, so the sum of bar beats is the bar itself.
+          expect(lineBeats(line)).toBe(expected)
+          for (const printed of line.match(/\[([^\]]+)\]/g) ?? []) {
+            expect(chords.map((c) => c.name)).toContain(printed.slice(1, -1))
+          }
+        }
+      }
+    },
+  )
 })
