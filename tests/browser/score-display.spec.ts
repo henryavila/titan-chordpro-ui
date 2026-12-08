@@ -99,9 +99,15 @@ test('Diagramas do arquivo shows the file chord shapes and hides them when off',
   await expect(page.getByRole('button', { name: 'Diagramas do arquivo' })).toHaveAttribute('aria-pressed', 'true')
   await expect.poll(() => firstSystemHeight(page)).toBeGreaterThan(before)
   expect(await paper.innerHTML()).not.toBe(plain)
+  // Chord names alone also grow the system and change the HTML, so require the
+  // chord-diagram fret glyphs the file's shapes draw (U+E858, absent without
+  // diagrams; the DOM serializes the SMuFL entity as the literal character).
+  const diagramFret = String.fromCharCode(59480)
+  await expect.poll(() => paper.innerHTML()).toContain(diagramFret)
   await expect(paper).not.toContainText(/rendered by|Tuning|Copyright/)
   await page.getByRole('button', { name: 'Diagramas do arquivo' }).click()
   await expect.poll(() => firstSystemHeight(page)).toBe(before)
+  await expect.poll(() => paper.innerHTML()).not.toContain(diagramFret)
   await expect.poll(() => paper.innerHTML()).toBe(plain)
 })
 
