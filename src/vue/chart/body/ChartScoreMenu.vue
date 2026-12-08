@@ -9,6 +9,7 @@ defineProps<{
   resolveScore?: (src: string) => string
   canEdit?: boolean
   canDelete?: boolean
+  lockScore?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -26,6 +27,12 @@ const emit = defineEmits<{
     :rhythm="host?.rhythm ?? 'default'"
     :note-names="!!host?.noteNamesOn"
     :display="host?.display"
+    :tracks="host?.tracks ?? []"
+    :reference-track="host?.referenceTrack ?? 1"
+    :extra-tracks="host?.extraTracks ?? []"
+    :single-line="!!host?.singleLine"
+    :file-break="!!host?.fileBreak"
+    :lock-score="!!lockScore"
     :zoom="host?.zoom ?? 0"
     :zoom-label="host?.zoomLabel ?? '110%'"
     :downloading="!!host?.downloading"
@@ -39,6 +46,9 @@ const emit = defineEmits<{
     @rhythm="value => host?.setRhythm(value)"
     @notes="value => host?.setNoteNames(value)"
     @display="value => host?.setDisplay(value)"
+    @toggle-extra="value => host?.toggleExtraTrack(value)"
+    @single-line="value => host?.setSingleLine(value)"
+    @file-break="value => host?.setFileBreak(value)"
     @zoom="value => { if (host) host.zoom = value }"
     @adjust="emit('editScore')"
     @remove="emit('remove')"

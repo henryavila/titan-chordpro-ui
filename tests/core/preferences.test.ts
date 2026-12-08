@@ -46,4 +46,17 @@ describe('reader preferences', () => {
     expect(overlayKey('song')).toBe('titan-chordpro:my:song')
     expect(notationKey('song/1')).toBe('titan-chordpro:notation:song%2F1')
   })
+
+  it('keeps excerpt layouts per song and excerpt without touching the chart', () => {
+    const store = memoryStore({ 'titan-chordpro:my:song': 'unchanged source' })
+    writeNotationPreferences(store, 'song/1', {
+      solo: { extraTracks: [6, 4], singleLine: true, fileBreak: false },
+    })
+    expect(readNotationPreferences(store, 'song/1')).toEqual({
+      solo: { extraTracks: [6, 4], singleLine: true },
+    })
+    writeNotationPreferences(store, 'song/1', { solo: { fileBreak: true } })
+    expect(readNotationPreferences(store, 'song/1')).toEqual({ solo: { fileBreak: true } })
+    expect(store.get('titan-chordpro:my:song')).toBe('unchanged source')
+  })
 })

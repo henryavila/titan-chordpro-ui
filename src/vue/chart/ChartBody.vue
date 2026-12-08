@@ -97,6 +97,7 @@ const emit = defineEmits<{
   editScore: [bi: number]
   toggleNotation: [bi: number]
   scoreViewChange: [bi: number, view: 'tab' | 'score']
+  scoreLayoutChange: [bi: number, patch: { extraTracks?: number[]; singleLine?: boolean; fileBreak?: boolean }]
   diagram: [payload: { shapeName: string; concert: string; capoFret: number }]
   scoreTiming: [payload: ScoreTiming]
   'update:scoreZoom': [value: number]
@@ -114,6 +115,21 @@ function isFolded(i: number): boolean {
 function preferredView(i: number): 'tab' | 'score' | undefined {
   const id = props.notationIds?.[i]
   return id ? props.notationChoices?.[id]?.view : undefined
+}
+function preferredExtraTracks(i: number): number[] | undefined {
+  const id = props.notationIds?.[i]
+  const list = id ? props.notationChoices?.[id]?.extraTracks : undefined
+  return list?.length ? [...list] : undefined
+}
+function preferredSingleLine(i: number): boolean | undefined {
+  const id = props.notationIds?.[i]
+  const value = id ? props.notationChoices?.[id]?.singleLine : undefined
+  return value === true ? true : undefined
+}
+function preferredFileBreak(i: number): boolean | undefined {
+  const id = props.notationIds?.[i]
+  const value = id ? props.notationChoices?.[id]?.fileBreak : undefined
+  return value === true ? true : undefined
 }
 
 const scoreHosts = shallowReactive<Record<number, ScoreHost | undefined>>({})
@@ -229,6 +245,9 @@ useChartBodyEffects(props, bodyEl)
             :theme="theme"
             :note-name-format="noteNameFormat"
             :preferred-view="preferredView(i)"
+            :preferred-extra-tracks="preferredExtraTracks(i)"
+            :preferred-single-line="preferredSingleLine(i)"
+            :preferred-file-break="preferredFileBreak(i)"
             :lock-score="isSongStaff(songScore, block)"
             :transpose="transpose"
             :flats="flats"
@@ -236,6 +255,7 @@ useChartBodyEffects(props, bodyEl)
             :playhead="isSongStaff(songScore, block) ? scorePlayhead : undefined"
             :bind="(el) => bindScore(i, el)"
             @view-change="emit('scoreViewChange', i, $event)"
+            @layout-change="emit('scoreLayoutChange', i, $event)"
             @edit-score="emit('editScore', i)"
             @timing="emit('scoreTiming', $event)"
             @update:zoom="emit('update:scoreZoom', $event)"

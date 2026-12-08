@@ -44,6 +44,12 @@ function pickSource(): string {
   if (name === 'song-full') {
     return `{title: Música com refrão}\n{duration: 03:00}\n{tempo: 120}\n{time: 4/4}\n{key: C}\n\n{c:Verso}\n[C]Linha da cifra com acordes\n\n{x_titan_score: src=${JSON.stringify(fullSongUrl)} track=5 start=1 name="Pauta da música"}\n`
   }
+  if (name === 'song-excerpt') {
+    return `{title: Solo do refrão}\n{duration: 03:00}\n{tempo: 120}\n{time: 4/4}\n{key: C}\n\n{c:Verso}\n[C]Linha da cifra com acordes\n\n{x_titan_score: src=${JSON.stringify(fullSongUrl)} track=5 start=46 end=53 name="Solo do refrão"}\n`
+  }
+  if (name === 'song-excerpt-t1') {
+    return `{title: Solo do refrão}\n{duration: 03:00}\n{tempo: 120}\n{time: 4/4}\n{key: C}\n\n{c:Verso}\n[C]Linha da cifra com acordes\n\n{x_titan_score: src=${JSON.stringify(fullSongUrl)} track=1 start=46 end=53 name="Solo do refrão"}\n`
+  }
   if (name && name !== '084') {
     const hit = Object.entries(catalog).find(([k]) => k.endsWith(`/${name}`) || k.endsWith(`/${name}.cho`))
     if (hit) return String(hit[1])
