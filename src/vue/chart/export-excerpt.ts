@@ -48,12 +48,15 @@ function clearOutgoingLinks(score: model.Score, start: number, end: number): voi
 function clipRepeats(masterBars: model.MasterBar[]): void {
   let open = 0
   for (const bar of masterBars) {
+    // A bar that closes a repeat still belongs to that repeat, so check the
+    // alternate endings before closing it.
+    const repeatsOpen = open > 0 || bar.isRepeatStart
+    if (bar.alternateEndings !== 0 && !repeatsOpen) bar.alternateEndings = 0
     if (bar.isRepeatStart) open++
     else if (bar.isRepeatEnd) {
       if (open > 0) open--
       else bar.repeatCount = 0
     }
-    if (bar.alternateEndings !== 0 && open === 0 && !bar.isRepeatStart) bar.alternateEndings = 0
   }
 }
 
@@ -75,6 +78,12 @@ export async function excerptScore(bytes: Uint8Array, reference: ScoreReference)
   // Incoming links first (shared helper), then forward links, then slice.
   isolateExcerpt(score, reference.start, end)
   clearOutgoingLinks(score, reference.start, end)
+  // score.tempo only reflects the first bar, so an excerpt starting after a
+  // tempo change would fall back to 120. Carry the effective tempo forward.
+  let carriedTempo: model.Automation | null = null
+  for (let i = 0; i < reference.start - 1 && i < score.masterBars.length; i++) {
+    for (const automation of score.masterBars[i]!.tempoAutomations) carriedTempo = automation
+  }
   score.tracks = [selected]
   selected.index = 0
   selected.score = score
@@ -101,6 +110,17 @@ export async function excerptScore(bytes: Uint8Array, reference: ScoreReference)
     bar.nextMasterBar = index < masterBars.length - 1 ? masterBars[index + 1]! : null
   })
   masterBars[0]!.start = 0
+  const firstBar = masterBars[0]!
+  if (carriedTempo && !firstBar.tempoAutomations.some(automation => automation.ratioPosition === 0)) {
+    const automation = new alpha.model.Automation()
+    automation.type = alpha.model.AutomationType.Tempo
+    automation.isLinear = carriedTempo.isLinear
+    automation.value = carriedTempo.value
+    automation.ratioPosition = 0
+    automation.text = carriedTempo.text
+    automation.isVisible = carriedTempo.isVisible
+    firstBar.tempoAutomations.unshift(automation)
+  }
   clipRepeats(masterBars)
   score.rebuildRepeatGroups()
   score.finish(new alpha.Settings())
