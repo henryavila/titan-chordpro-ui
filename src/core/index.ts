@@ -290,6 +290,13 @@ export {
   youtubeEmbedUrl,
   youtubeWatchUrl,
 } from './import-chordpro'
+export { importedSongToChordPro } from './import/score-song'
+export type {
+  ImportedBar,
+  ImportedChord,
+  ImportedSong,
+  ImportedSyllable,
+} from './import/score-song'
 export {
   AUDIO_ART_DEFAULT_PX,
   AUDIO_ART_MEDIA_PX,
