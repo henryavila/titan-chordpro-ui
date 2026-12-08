@@ -1092,7 +1092,9 @@ inclui o arquivo inteiro. Os controles ficam ao lado da prévia no computador
 e acima dela no celular, com as ações de salvar e cancelar sempre acessíveis.
 Para montar a cifra a partir do arquivo em vez de guardar um trecho, toque em
 **Criar cifra deste arquivo**: o rascunho usa a letra e os acordes do arquivo já
-aberto, sem enviar nada de novo. Se a cifra só tem cabeçalho, o rascunho entra
+aberto, sem enviar nada de novo. Na cifra vazia, a mesma janela abre pelo botão
+**Guitar Pro / MusicXML** da tela inicial, e o rascunho entra direto, sem pergunta.
+Se a cifra só tem cabeçalho, o rascunho entra
 direto; se ela já tem letra ou acordes, o Titan pergunta **Substituir a cifra
 atual pelo rascunho do arquivo?** — **Substituir** troca de uma vez (o Desfazer
 do editor traz a cifra anterior de volta) e **Cancelar** mantém tudo, com a
