@@ -331,6 +331,23 @@ export function normalizeSource(source: string): string {
   return looksLikeOnSong(text) ? normalizeOnSong(text) : text
 }
 
+/** A whole-line `{directive}` carries no lyric or chord of its own. */
+const DIRECTIVE_LINE = /^\{[^{}]*\}$/
+
+/**
+ * Whether the chart carries anything besides metadata directives and blank
+ * lines. A Guitar Pro / MusicXML draft fills a header-only chart directly;
+ * a chart that already has lyrics or chords asks first.
+ */
+export function chartHasBody(source: string): boolean {
+  return String(source ?? '')
+    .split('\n')
+    .some((line) => {
+      const text = line.trim()
+      return !!text && !DIRECTIVE_LINE.test(text)
+    })
+}
+
 export type ParseOpts = {
   /** Named chart inside an N>1 envelope. Absent → file default / implicit `default`. */
   chartId?: string

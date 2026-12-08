@@ -80,6 +80,7 @@ import ChordDialog from './edit/ChordDialog.vue'
 import ImagePicker from './edit/ImagePicker.vue'
 import ScoreEditor from './edit/ScoreEditor.vue'
 import ImportScoreDialog from './edit/ImportScoreDialog.vue'
+import CreateChartConfirm from './edit/CreateChartConfirm.vue'
 import NewChartDialog from './edit/NewChartDialog.vue'
 import MetaDialog from './edit/MetaDialog.vue'
 import MyVersionPanel from './overlay/MyVersionPanel.vue'
@@ -105,6 +106,7 @@ import TitanChordproEditDock from './chrome/TitanChordproEditDock.vue'
 import TitanChordproEndOffer from './chrome/TitanChordproEndOffer.vue'
 import TitanChordproSwipeVeil from './chrome/TitanChordproSwipeVeil.vue'
 import { useBlockEdit } from './use/useBlockEdit'
+import { useCreateChart } from './use/useCreateChart'
 import { useFullscreen, warnIfHostBlocksFullscreen } from './use/useFullscreen'
 import { pinWouldFillViewport } from './use/viewportPin'
 import { useMetronome, metronomePulseHit } from './use/useMetronome'
@@ -2282,17 +2284,18 @@ function onFixTune() {
 type ScoreEdit = { li0: number; li1: number; kind: 'score' | 'tab'; text: string; fresh: boolean }
 const scoreEd = ref<ScoreEdit | null>(null)
 const externalEd = ref<{ text: string; li0?: number; li1?: number } | null>(null)
+const createChart = useCreateChart({ getSource: session.getSource, replace: session.replace, touch, editor: externalEd })
 clearScoreEditors = () => {
   scoreEd.value = null
-  externalEd.value = null
+  createChart.close()
 }
-watch(() => props.source, () => { externalEd.value = null })
+watch(() => props.source, () => { createChart.close() })
 function saveExternalScore(text: string, asSong = false) {
   const edit = externalEd.value
   if (!edit) return
   if (edit.li0 === undefined) bedit.insertScore(text)
   else bedit.replaceSpan(edit.li0, edit.li1!, text, 'Solo atualizado')
-  externalEd.value = null
+  createChart.close()
   if (!asSong) return
   partituraOn.value = true
   exitEdit()
@@ -3219,8 +3222,10 @@ defineExpose({
     />
 
     <ImportScoreDialog v-if="isEdit && externalEd" :text="externalEd.text" :theme="effTheme"
-      :resolve-score="resolveScore" :upload-score="props.uploadScore"
-      @save="saveExternalScore" @save-song="text => saveExternalScore(text, true)" @close="externalEd = null" />
+      :resolve-score="resolveScore" :upload-score="props.uploadScore" :confirming="createChart.pending.value !== null"
+      @save="saveExternalScore" @save-song="text => saveExternalScore(text, true)" @create-chart="createChart.create" @close="createChart.close" />
+    <CreateChartConfirm v-if="isEdit && externalEd" :draft="createChart.pending.value"
+      @cancel="createChart.cancel" @confirm="createChart.confirm" />
     <div v-if="isEdit && scoreEd" class="titan-chordpro-score-modal" role="dialog" aria-modal="true" aria-label="Editor de partitura">
       <ScoreEditor
         :title="meta.title || 'Partitura'"
