@@ -4651,7 +4651,11 @@ div.titan-chordpro-head-id {
 .titan-chordpro-notation-fold-toggle:focus-visible { outline: 2px solid var(--chord); outline-offset: -2px; }
 .titan-chordpro-notation-fold-toggle > svg { flex: none; }
 .titan-chordpro-notation-fold-toggle[aria-expanded="true"] > svg { transform: rotate(180deg); }
-.titan-chordpro-score-more { position: relative; z-index: 13; flex: none; display: flex; align-items: center; }
+/* The open menu is teleported (z-80 sheet), so this wrapper only orders the
+   closed trigger against chart content. It stays at the chrome level: above
+   it, a heading scrolled under the translucent edit bar would steal the
+   bar's own taps. The chrome comes later in the DOM and wins the tie. */
+.titan-chordpro-score-more { position: relative; z-index: 12; flex: none; display: flex; align-items: center; }
 .titan-chordpro-score-more-trigger { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--muted); cursor: pointer; }
 .titan-chordpro-score-more-trigger:hover { background: var(--hover); color: var(--text); }
 .titan-chordpro-score-more-trigger:focus-visible { outline: 2px solid var(--chord); outline-offset: -2px; }
