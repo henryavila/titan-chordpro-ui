@@ -32,6 +32,9 @@ test('partitura reading holds repeated bars and labels the repeated line', async
   await expect(system).toHaveAttribute('data-score-plays', '4')
   await expect(system.locator('.titan-chordpro-score-plays')).toHaveText('Toca 4×')
   await expect
+    .poll(async () => system.locator('.titan-chordpro-score-plays').evaluate((el) => getComputedStyle(el).fontSize))
+    .toBe('11px')
+  await expect
     .poll(async () => Number(await system.getAttribute('data-score-seconds')))
     .toBeGreaterThan(0)
 })
