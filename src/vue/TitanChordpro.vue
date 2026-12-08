@@ -1847,10 +1847,8 @@ function scoreMomentNow(): ScoreMoment | null {
   return current
 }
 
-/** Linear page time the scroll already uses: `progress × total`, in seconds. */
 const scorePlayhead = computed(() => {
-  if (!scoreReading.value || !(progress.value > 0)) return 0
-  const total = scoreSeconds.value.reduce((sum, sec) => sum + sec, 0)
+  const total = scoreReading.value && progress.value > 0 ? scoreSeconds.value.reduce((sum, sec) => sum + sec, 0) : 0
   return total > 0 ? progress.value * total : 0
 })
 
