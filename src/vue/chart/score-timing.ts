@@ -58,3 +58,25 @@ export function systemPlays(plays: readonly number[], start: number, first: numb
   for (let bar = first; bar <= last; bar++) max = Math.max(max, plays[bar - start] ?? 0)
   return max
 }
+
+/**
+ * Index into `seconds` of the bar holding the linear playhead `t`.
+ * The page time is a sum of plays laid out in file order, so a boundary
+ * belongs to the bar that starts there; zero-length bars never hold it.
+ * At or before the top (`t <= 0`) there is no bar (-1); at and beyond the
+ * end the last played bar holds it.
+ */
+export function barAt(seconds: readonly number[], t: number): number {
+  if (!(t > 0)) return -1
+  let start = 0
+  let last = -1
+  for (let i = 0; i < seconds.length; i++) {
+    const duration = seconds[i] ?? 0
+    if (!(duration > 0)) continue
+    last = i
+    const end = start + duration
+    if (t >= start && t < end) return i
+    start = end
+  }
+  return last
+}
