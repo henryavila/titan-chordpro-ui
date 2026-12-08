@@ -76,6 +76,27 @@ export async function drawNotation(score: model.Score, reference: ScoreReference
   // Uma linha só is one sideways-scrolling system; Quebra do arquivo keeps the
   // file's bars per line. They exclude each other; the menu turns one off
   // when the other goes on.
+  const excerptEnd = reference.end ?? score.masterBars.length
+  if (options.fileBreak === true) {
+    // UseModelLayout restarts at startBar and, with extra tracks, reads the
+    // score-level layout. Slice the reference track's stored breaks from bar 1
+    // so the excerpt keeps the file's position; with extras the same slice
+    // goes to the score level, which is what multi-track rendering reads.
+    const refTrack = score.tracks[reference.track - 1]
+    if (refTrack) {
+      const sliced = excerptSystemsLayout([...refTrack.systemsLayout], refTrack.defaultSystemsLayout, reference.start, excerptEnd)
+      if (sliced.length > 0) {
+        const last = sliced[sliced.length - 1]!
+        if (drawnIndexes.length > 1) {
+          score.systemsLayout = sliced
+          score.defaultSystemsLayout = last
+        } else {
+          refTrack.systemsLayout = sliced
+          refTrack.defaultSystemsLayout = last
+        }
+      }
+    }
+  }
   settings.display.layoutMode = options.singleLine === true ? alpha.LayoutMode.Horizontal
     : options.fileBreak === true ? alpha.LayoutMode.Parchment : alpha.LayoutMode.Page
   settings.display.systemsLayoutMode = options.fileBreak === true
@@ -169,15 +190,46 @@ export function transposeKeySignature(key: number, semis: number, flats: boolean
 }
 
 /**
+ * Slice a track's stored bars-per-system from bar 1 so an excerpt starting
+ * mid-file keeps the file's system boundaries. `layout` is the track's
+ * `systemsLayout`, `def` its `defaultSystemsLayout`, `start`/`end` the excerpt
+ * in 1-based bars. Single-track rendering reads the track level and
+ * multi-track rendering reads the score level; both receive this slice.
+ */
+export function excerptSystemsLayout(layout: number[], def: number, start: number, end: number): number[] {
+  const fallback = Number.isFinite(def) && def > 0 ? Math.floor(def as number) : 3
+  const sizes: number[] = []
+  let bar = 1
+  let i = 0
+  while (bar <= end) {
+    const raw = i < layout.length ? layout[i]! : fallback
+    const size = Math.floor(raw)
+    if (!Number.isFinite(size) || size <= 0) break
+    const sysEnd = bar + size - 1
+    if (sysEnd >= start) {
+      const first = Math.max(bar, start)
+      const last = Math.min(sysEnd, end)
+      if (last >= first) sizes.push(last - first + 1)
+    }
+    bar += size
+    i += 1
+    if (bar > 10000) break
+  }
+  return sizes
+}
+
+/**
  * Transpose the rendered tracks of a private rendering copy by semitones.
  * The public per-track setting documents the shift, but ScoreRenderer never
  * runs applyPitchOffsets itself, so mirror its assignment (`transpositionPitch`)
  * on the copy: the staff (and `realValue`, hence the note names) moves while
  * the TAB fret numbers stay untouched. alphaTab does not move the key
- * signature with the pitch, so shift every master bar of the copy along the
+ * signature with the pitch, so shift the transposed tracks along the
  * circle of fifths; the key signature type (major/minor) is preserved.
+ * Tracks that stay (extras with TAB, and everything when combined) keep the
+ * file's key signature.
  */
-function applyChartTransposition(
+export function applyChartTransposition(
   settings: import('@coderline/alphatab').Settings,
   score: model.Score, trackIndexes: number[], semis: number, flats: boolean,
 ): void {
@@ -188,8 +240,12 @@ function applyChartTransposition(
     const track = score.tracks[index]
     if (track) for (const staff of track.staves) staff.transpositionPitch = -semis
   }
-  for (const each of score.tracks) for (const staff of each.staves) for (const bar of staff.bars)
-    bar.keySignature = transposeKeySignature(Number(bar.keySignature), semis, flats) as model.KeySignature
+  for (const index of trackIndexes) {
+    const track = score.tracks[index]
+    if (!track) continue
+    for (const staff of track.staves) for (const bar of staff.bars)
+      bar.keySignature = transposeKeySignature(Number(bar.keySignature), semis, flats) as model.KeySignature
+  }
 }
 
 function pitchName(value: number, flats: boolean, format: NoteNameFormat): string {
