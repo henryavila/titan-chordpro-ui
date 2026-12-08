@@ -158,13 +158,15 @@ function barsInSystem(renderer: import('@coderline/alphatab').rendering.ScoreRen
   if (!lookup) return empty
   const staffSystem = lookup.staffSystems.find(bounds => bounds.bars.some(bar => bar.index === system.first - 1))
   if (!staffSystem) return empty
-  const baseX = staffSystem.realBounds.x
   const bars: ScoreBarGeometry[] = []
   const markers: ScoreMarker[] = []
   const low = Math.max(start - 1, system.first - 1)
   for (const master of staffSystem.bars) {
     if (master.index < low || master.index >= system.last) continue
-    const x = Math.max(0, master.realBounds.x - baseX)
+    // Each partial SVG keeps the page origin: the system is painted with its
+    // page offset intact, so a lookup x is already the overlay x. Subtracting
+    // the system's own x shifts every bar left by the page padding.
+    const x = Math.max(0, Math.min(master.realBounds.x, system.width))
     const w = Math.max(0, Math.min(master.realBounds.w, system.width - x))
     bars.push({ index: master.index + 1, x, w })
     const text = score.masterBars[master.index]?.section?.text?.trim()
