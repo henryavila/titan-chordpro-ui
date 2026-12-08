@@ -1,4 +1,6 @@
 import type { AlphaTabApi, midi, model } from '@coderline/alphatab'
+import bravuraUrl from '@coderline/alphatab/font/Bravura.woff2?url'
+import sonivoxUrl from '@coderline/alphatab/soundfont/sonivox.sf3?url'
 import { excerptTrack, isolateExcerpt } from './notation-loader'
 
 export type MasterBarTick = {
@@ -36,6 +38,12 @@ export type ScorePlayerOptions = {
 export type ScorePlayer = {
   readonly ready: Promise<void>
   readonly tickCache: midi.MidiTickLookup | null
+  /** The excerpt bounds currently enforced by the player (null until ready). */
+  readonly playbackRange: ExcerptPlaybackRange | null
+  /** The playback speed ratio currently applied (0.25–1). */
+  readonly playbackSpeed: number
+  /** Whether looping the excerpt is currently on. */
+  readonly isLooping: boolean
   play(): boolean
   pause(): void
   stop(): void
@@ -49,6 +57,9 @@ export type ScorePlayer = {
 }
 
 const AVAILABILITY_TIMEOUT_MS = 10000
+
+/** Minimal alphaTex (one note) so the probe has a score to generate MIDI from. */
+const AVAILABILITY_TEX = '3.3.4'
 
 /**
  * Pure helper computing the MIDI tick playback range for a 1-based bar excerpt.
@@ -195,53 +206,57 @@ function guardWorkletPauseRace(player: unknown): void {
 
 /**
  * Checks whether alphaTab's worker-based synthesizer can start in this host.
+ * The probe renders one note with the bundled SoundFont and starts playback,
+ * so it only reports available when the worker comes up, the SoundFont loads
+ * and the audio worklet actually produces samples. A broken worklet reports
+ * playing with no audio, hence waiting for `player.ready` alone is not enough.
  * Returns false without throwing when the environment or bundler plugin is missing.
+ * Call it after a user gesture: a suspended AudioContext cannot advance playback.
  */
 export async function scorePlayerAvailable(): Promise<boolean> {
   if (!hasBrowserAudioSupport()) return false
   let container: HTMLDivElement | null = null
   let api: AlphaTabApi | null = null
   let worker: Worker | undefined
+  const deadline = Date.now() + AVAILABILITY_TIMEOUT_MS
+  const remaining = () => Math.max(0, deadline - Date.now())
   try {
-    const [alpha, { default: bravuraUrl }] = await Promise.all([
-      import('@coderline/alphatab'),
-      import('@coderline/alphatab/font/Bravura.woff2?url'),
-    ])
+    const alpha = await import('@coderline/alphatab')
     container = createHiddenHost()
     const settings = new alpha.Settings()
     settings.core.useWorkers = false
     settings.core.enableLazyLoading = false
+    settings.core.engine = 'svg'
     settings.core.smuflFontSources = new Map([[alpha.FontFileFormat.Woff2, bravuraUrl]])
     settings.player.playerMode = alpha.PlayerMode.EnabledSynthesizer
     settings.player.enableCursor = false
     settings.player.enableUserInteraction = false
     settings.player.scrollMode = alpha.ScrollMode.Off
-    settings.player.soundFont = null
+    settings.player.soundFont = sonivoxUrl
 
     api = new alpha.AlphaTabApi(container, settings)
     const player = api.player
     if (!player) return false
-    if (player.isReady) return true
-
     worker = getWorkerFromPlayer(player)
-    return await new Promise<boolean>((resolve) => {
-      let settled = false
-      const finish = (ok: boolean) => {
-        if (settled) return
-        settled = true
-        clearTimeout(timer)
-        unregReady()
-        unregError()
-        worker?.removeEventListener('error', onWorkerError)
-        resolve(ok)
-      }
-      const onWorkerError = () => finish(false)
-      const unregReady = player.ready.on(() => finish(true))
-      const unregError = api!.error.on(() => finish(false))
-      worker?.addEventListener('error', onWorkerError)
-      const timer = setTimeout(() => finish(false), AVAILABILITY_TIMEOUT_MS)
-      if (player.isReady) finish(true)
-    })
+
+    // The worker and the audio output must come up (the bundler plugin serves them).
+    if (!(await waitForPlayerEvent(player, remaining(), worker, api))) return false
+
+    // One note so the worker generates MIDI and the SoundFont finishes loading.
+    api.tex(AVAILABILITY_TEX)
+    if (!(await waitForPlaybackReady(player, remaining(), worker, api))) return false
+
+    // Start the audio worklet and require audible progress: without it the
+    // player reports playing with no audio.
+    api.play()
+    const audible = await waitForAudibleProgress(api, remaining())
+    try {
+      api.pause()
+      api.stop()
+    } catch {
+      // Ignore teardown errors after the probe playback.
+    }
+    return audible
   } catch {
     return false
   } finally {
@@ -257,6 +272,86 @@ export async function scorePlayerAvailable(): Promise<boolean> {
     }
     container?.remove()
   }
+}
+
+function waitForPlayerEvent(
+  player: NonNullable<AlphaTabApi['player']>,
+  timeoutMs: number,
+  worker: Worker | undefined,
+  api: AlphaTabApi,
+): Promise<boolean> {
+  if (player.isReady) return Promise.resolve(true)
+  if (timeoutMs <= 0) return Promise.resolve(false)
+  return new Promise<boolean>((resolve) => {
+    let settled = false
+    const finish = (ok: boolean) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      unregReady()
+      unregError()
+      worker?.removeEventListener('error', onWorkerError)
+      resolve(ok)
+    }
+    const onWorkerError = () => finish(false)
+    const unregReady = player.ready.on(() => finish(true))
+    const unregError = api.error.on(() => finish(false))
+    worker?.addEventListener('error', onWorkerError)
+    const timer = setTimeout(() => finish(false), timeoutMs)
+    if (player.isReady) finish(true)
+  })
+}
+
+function waitForPlaybackReady(
+  player: NonNullable<AlphaTabApi['player']>,
+  timeoutMs: number,
+  worker: Worker | undefined,
+  api: AlphaTabApi,
+): Promise<boolean> {
+  if (player.isReadyForPlayback) return Promise.resolve(true)
+  if (timeoutMs <= 0) return Promise.resolve(false)
+  return new Promise<boolean>((resolve) => {
+    let settled = false
+    const finish = (ok: boolean) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      unregReady()
+      unregSfError()
+      unregMidiError()
+      unregError()
+      worker?.removeEventListener('error', onWorkerError)
+      resolve(ok)
+    }
+    const onWorkerError = () => finish(false)
+    const unregReady = player.readyForPlayback.on(() => finish(true))
+    const unregSfError = player.soundFontLoadFailed.on(() => finish(false))
+    const unregMidiError = player.midiLoadFailed.on(() => finish(false))
+    const unregError = api.error.on(() => finish(false))
+    worker?.addEventListener('error', onWorkerError)
+    const timer = setTimeout(() => finish(false), timeoutMs)
+    if (player.isReadyForPlayback) finish(true)
+  })
+}
+
+function waitForAudibleProgress(api: AlphaTabApi, timeoutMs: number): Promise<boolean> {
+  if (timeoutMs <= 0) return Promise.resolve(false)
+  return new Promise<boolean>((resolve) => {
+    let settled = false
+    const finish = (ok: boolean) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      unregPosition()
+      unregError()
+      resolve(ok)
+    }
+    const unregPosition = api.playerPositionChanged.on((args) => {
+      if (args.currentTime > 0) finish(true)
+    })
+    const unregError = api.error.on(() => finish(false))
+    const timer = setTimeout(() => finish(false), timeoutMs)
+  })
 }
 
 function clampSpeed(ratio: number): number {
@@ -288,13 +383,8 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
   const beatListeners = new Set<(beat: model.Beat) => void>()
 
   const ready = (async () => {
-    const [alpha, { default: bravuraUrl }] = await Promise.all([
-      import('@coderline/alphatab'),
-      import('@coderline/alphatab/font/Bravura.woff2?url'),
-    ])
-    const sfUrl =
-      options.soundFontUrl ??
-      (await import('@coderline/alphatab/soundfont/sonivox.sf3?url')).default
+    const alpha = await import('@coderline/alphatab')
+    const sfUrl = options.soundFontUrl ?? sonivoxUrl
 
     if (destroyed) throw new Error('Tocador destruído antes de iniciar.')
 
@@ -435,6 +525,16 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
     ready,
     get tickCache() {
       return api?.tickCache ?? null
+    },
+    get playbackRange() {
+      const range = api?.playbackRange
+      return range ? { startTick: range.startTick, endTick: range.endTick } : null
+    },
+    get playbackSpeed() {
+      return api ? api.playbackSpeed : desiredSpeed
+    },
+    get isLooping() {
+      return api ? api.isLooping : desiredLoop
     },
     play() {
       if (destroyed || !api || !isReady) return false
