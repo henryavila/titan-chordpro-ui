@@ -117,6 +117,19 @@ export const DEMOS: readonly DemoEntry[] = [
 />`,
   },
   {
+    id: 'novidade-compasso',
+    href: '/standalone.html?novidade=compasso',
+    group: 'alphatab',
+    kicker: 'Partitura',
+    title: 'Compasso atual e marcadores',
+    blurb: 'Toque em Partitura, aperte Rolar e acompanhe a pauta: a faixa clara segue o compasso que está tocando e o nome Chorus aparece sobre o refrão.',
+    call: `<TitanChordpro
+  :source="novidade"
+  song-id="novidade-compasso"
+  edit-mode="local"
+/>`,
+  },
+  {
     id: 'novidade-criar-cifra',
     href: '/standalone.html?novidade=criar-cifra',
     group: 'alphatab',

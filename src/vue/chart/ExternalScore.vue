@@ -10,7 +10,7 @@ import { useNoteNames } from '../use/useNoteNames'
 import ScoreZoom from './ScoreZoom.vue'
 import ScoreOptionsMenu from './ScoreOptionsMenu.vue'
 import { downloadScoreFile } from './download-score'
-import { systemPlays, systemSeconds, timingFromScore, type ScoreTiming } from './score-timing'
+import { systemPlays, systemSeconds, barAt, timingFromScore, type ScoreTiming } from './score-timing'
 import type { NoteNameFormat } from '../public'
 
 const props = defineProps<{
@@ -32,6 +32,8 @@ const props = defineProps<{
   flats?: boolean
   /** Controlled zoom. Omit it and the card keeps its own. 0 is automatic. */
   zoom?: number
+  /** Linear page time in seconds (`progress × total`). The band follows it. */
+  playhead?: number
 }>()
 const emit = defineEmits<{
   editScore: []
@@ -82,6 +84,45 @@ const resolvedUrl = computed(() => {
 const zoomLabel = computed(() => `${Math.round(scoreAutoScale(host.value?.clientWidth || 320) * 100)}%`)
 const originalKeyNote = computed(() => !loading.value && !error.value && view.value === 'tab' && (props.transpose ?? 0) !== 0)
 const noteLaneHeight = (system: NotationSystem) => `${(system.noteNames.reduce((max, name) => Math.max(max, name.row), 0) + 1) * 20}px`
+/** Master bar (1-based) holding the linear playhead, or -1 at/below the top. */
+const currentMasterBar = computed(() => {
+  if (!props.lockScore) return -1
+  const t = props.playhead ?? 0
+  const excerpt = barAt(barSeconds, t)
+  if (excerpt < 0 || !reference) return -1
+  return reference.start + excerpt
+})
+function bandFor(system: NotationSystem): { left: number; width: number } | null {
+  if (!props.lockScore) return null
+  const master = currentMasterBar.value
+  if (master < system.first || master > system.last) return null
+  const bar = system.bars.find((b) => b.index === master)
+  if (!bar || !(bar.w > 0)) return null
+  return { left: bar.x, width: bar.w }
+}
+type CaptionItem = { x: number; text: string; kind: 'plays' | 'marker'; row: number; width: number }
+/** Plays + section markers share one caption lane, wrapped into rows like note names. */
+function captionsFor(system: NotationSystem): { items: CaptionItem[]; height: string } | null {
+  if (!props.lockScore || !system.markers.length) return null
+  const ctx = typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d')
+  if (ctx) ctx.font = '600 11px sans-serif'
+  const measure = (text: string) => ctx?.measureText(text).width ?? text.length * 7
+  const raw: Array<{ x: number; text: string; kind: 'plays' | 'marker' }> = []
+  if (system.plays && system.plays > 1) raw.push({ x: 0, text: `Toca ${system.plays}×`, kind: 'plays' })
+  for (const marker of system.markers) raw.push({ x: marker.x, text: marker.text, kind: 'marker' })
+  raw.sort((a, b) => a.x - b.x)
+  const items: CaptionItem[] = []
+  const rowEnds: number[] = []
+  for (const entry of raw) {
+    const width = measure(entry.text)
+    const left = Math.max(0, Math.min(entry.x, Math.max(0, system.width - width)))
+    let row = rowEnds.findIndex((end) => left >= end + 4)
+    if (row < 0) { row = rowEnds.length; rowEnds.push(0) }
+    items.push({ ...entry, x: left, row, width })
+    rowEnds[row] = left + width
+  }
+  return { items, height: `${Math.max(1, rowEnds.length) * 20}px` }
+}
 let score: model.Score | null = null
 let reference: ScoreReference | null = null
 let barSeconds: number[] = []
@@ -275,12 +316,22 @@ defineExpose({
         :data-score-system="lockScore ? '' : undefined"
         :data-score-seconds="lockScore && system.seconds ? system.seconds : undefined"
         :data-score-plays="lockScore && system.plays && system.plays > 1 ? system.plays : undefined" :style="{ width: `${system.width}px` }">
-        <p v-if="lockScore && system.plays && system.plays > 1" class="titan-chordpro-score-plays">Toca {{ system.plays }}×</p>
+        <p v-if="lockScore && system.plays && system.plays > 1 && !system.markers.length" class="titan-chordpro-score-plays">Toca {{ system.plays }}×</p>
+        <div v-else-if="lockScore && system.markers.length" class="titan-chordpro-score-captions"
+          :style="{ width: `${system.width}px`, height: captionsFor(system)?.height ?? '20px' }">
+          <span v-for="(caption, c) in captionsFor(system)?.items ?? []" :key="c"
+            :class="caption.kind === 'plays' ? 'titan-chordpro-score-plays' : 'titan-chordpro-score-marker'"
+            :style="{ left: `${caption.x}px`, top: `${caption.row * 20}px` }">{{ caption.text }}</span>
+        </div>
         <div v-if="noteNames.value.value && !preview && system.noteNames.length" class="titan-chordpro-note-names"
           :style="{ width: `${system.width}px`, height: noteLaneHeight(system) }" :aria-label="view === 'tab' ? 'Notas da TAB' : 'Notas da partitura'">
           <span v-for="(name, n) in system.noteNames" :key="n" class="titan-chordpro-note-name" :style="{ left: `${name.x}px`, top: `${name.row * 20}px` }">{{ name.text }}</span>
         </div>
-        <div v-html="system.content" />
+        <div v-if="lockScore && bandFor(system)" class="titan-chordpro-notation-staff">
+          <div class="titan-chordpro-score-band" data-score-band :style="{ left: `${bandFor(system)!.left}px`, width: `${bandFor(system)!.width}px` }" />
+          <div class="titan-chordpro-notation-drawing" v-html="system.content" />
+        </div>
+        <div v-else v-html="system.content" />
       </div>
     </div></div>
   </figure>

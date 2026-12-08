@@ -1211,6 +1211,11 @@ o zoom da pauta. Transpor a cifra transpõe a pauta desta leitura (o capo não
 muda a pauta, que mostra o som real); os controles de tom, os graus, os
 comentários e o ajuste ao espaço ficam na leitura Cifra, porque não alteram
 o arquivo. Um solo que não cobre o arquivo inteiro não abre esse modo.
+Enquanto o Rolar anda (ou pausado no meio da música), a faixa clara marca o
+compasso que está tocando; no topo, sem rolagem, não há marca. Quando o
+arquivo nomeia trechos, o nome aparece sobre a pauta (por exemplo `Chorus`),
+na mesma linha do `Toca 2×` sem empilhar. Cartões de solo, Cifra, Letra e PDF
+não mudam.
 
 Referência do motor: https://alphatab.net/docs/introduction
 

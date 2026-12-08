@@ -132,6 +132,7 @@ import { useChromeLayout } from './use/useChromeLayout'
 import { useEditSession } from './use/useEditSession'
 import { useExport } from './use/useExport'
 import { useNotationPrefs } from './use/useNotationPrefs'
+import { useScoreReading } from './use/useScoreReading'
 import { mediaSessionArtwork, useMediaSession } from './use/useMediaSession'
 import { defaultArt } from './assets/default-art'
 import type { TitanChordproProps, EditMode, RehearsalFocus, WriteMode } from './public'
@@ -1776,41 +1777,23 @@ function setLens(value: Lens) {
   emit('update:lens', value)
 }
 
-function showCifra() {
-  partituraOn.value = false
-  setLens(chordLens.value)
-}
-
-function showLetra() {
-  partituraOn.value = false
-  setLens('letra')
-}
-
-function showPartitura() {
-  if (!partituraAvailable.value) return
-  partituraOn.value = true
-}
-
-function toggleReading() {
-  if (scoreReading.value) showCifra()
-  else if (lens.value === 'letra') showCifra()
-  else showLetra()
-}
-
-const SCORE_ZOOMS = [0, 1.1, 1.3, 1.5, 2] as const
-function stepScoreZoom(dir: -1 | 1) {
-  const at = SCORE_ZOOMS.indexOf(scoreZoom.value as (typeof SCORE_ZOOMS)[number])
-  const i = at < 0 ? 0 : at
-  scoreZoom.value = SCORE_ZOOMS[Math.max(0, Math.min(SCORE_ZOOMS.length - 1, i + dir))]!
-}
-function smallerReading() {
-  if (scoreReading.value) stepScoreZoom(-1)
-  else bias.value = Math.max(-3, bias.value - 1)
-}
-function biggerReading() {
-  if (scoreReading.value) stepScoreZoom(1)
-  else bias.value = Math.min(5, bias.value + 1)
-}
+const {
+  showCifra,
+  showLetra,
+  showPartitura,
+  toggleReading,
+  smallerReading,
+  biggerReading,
+} = useScoreReading({
+  partituraOn,
+  partituraAvailable,
+  scoreReading,
+  lens,
+  chordLens,
+  setLens,
+  scoreZoom,
+  bias,
+})
 
 function onScoreTiming(payload: ScoreTiming) {
   knownScoreBars.value = { ...knownScoreBars.value, [payload.text]: payload.barCount }
@@ -1848,6 +1831,11 @@ function scoreMomentNow(): ScoreMoment | null {
   }
   return current
 }
+
+const scorePlayhead = computed(() => {
+  const total = scoreReading.value && progress.value > 0 ? scoreSeconds.value.reduce((sum, sec) => sum + sec, 0) : 0
+  return total > 0 ? progress.value * total : 0
+})
 
 function toggleNashville() {
   if (!hasKey.value) return
@@ -2964,6 +2952,7 @@ defineExpose({
           :insert-items="isEdit ? insertItems : []"
           :song-score="scoreReading"
           :score-zoom="scoreZoom"
+          :score-playhead="scorePlayhead"
           :transpose="viewSemis"
           :flats="flats"
           @update:score-zoom="scoreZoom = $event"

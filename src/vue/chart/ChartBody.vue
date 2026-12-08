@@ -72,6 +72,8 @@ const props = withDefaults(
     flats?: boolean
     /** Zoom of that staff. 0 is automatic. */
     scoreZoom?: number
+    /** Linear page time in seconds, shown as a band only on that staff. */
+    scorePlayhead?: number
   }>(),
   {
     resolveImage: (src: string) => src,
@@ -231,6 +233,7 @@ useChartBodyEffects(props, bodyEl)
             :transpose="transpose"
             :flats="flats"
             :zoom="scoreZoom"
+            :playhead="isSongStaff(songScore, block) ? scorePlayhead : undefined"
             :bind="(el) => bindScore(i, el)"
             @view-change="emit('scoreViewChange', i, $event)"
             @edit-score="emit('editScore', i)"

@@ -5,6 +5,7 @@ import type { Lens } from '../../src/vue'
 import { TitanChordpro } from '../../src/vue'
 import raw from '../../fixtures/sda/084-escuta-meu-clamor.cho?raw'
 import gpUrl from '../../fixtures/notation/notes.gp?url'
+import fullSongUrl from '../../fixtures/notation/full-song.gp?url'
 import repeatUrl from '../../fixtures/notation/repeat-alternate-endings.gp?url'
 import refAudio from '../../demo/ref-audio.wav?url'
 import refPlayback from '../../demo/ref-audio-playback.wav?url'
@@ -39,6 +40,9 @@ function pickSource(): string {
   }
   if (name === 'song-repeat') {
     return `{title: Música com repetição}\n{duration: 03:00}\n{tempo: 120}\n{time: 4/4}\n{key: C}\n\n{c:Verso}\n[C]Linha da cifra com acordes\n\n{x_titan_score: src=${JSON.stringify(repeatUrl)} track=1 start=1 name="Pauta com repetição"}\n`
+  }
+  if (name === 'song-full') {
+    return `{title: Música com refrão}\n{duration: 03:00}\n{tempo: 120}\n{time: 4/4}\n{key: C}\n\n{c:Verso}\n[C]Linha da cifra com acordes\n\n{x_titan_score: src=${JSON.stringify(fullSongUrl)} track=5 start=1 name="Pauta da música"}\n`
   }
   if (name && name !== '084') {
     const hit = Object.entries(catalog).find(([k]) => k.endsWith(`/${name}`) || k.endsWith(`/${name}.cho`))

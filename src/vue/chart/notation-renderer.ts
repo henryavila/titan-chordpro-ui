@@ -8,7 +8,9 @@ import { excerptTrack, hasTab, isolateExcerpt } from './notation-loader'
 
 export type NotationPalette = { ink: string; secondary: string; line: string; accent: string }
 export type NoteName = { x: number; text: string; row: number }
-export type NotationSystem = { content: string | HTMLCanvasElement; width: number; height: number; first: number; last: number; noteNames: NoteName[]; seconds?: number; plays?: number }
+export type ScoreBarGeometry = { index: number; x: number; w: number }
+export type ScoreMarker = { x: number; text: string }
+export type NotationSystem = { content: string | HTMLCanvasElement; width: number; height: number; first: number; last: number; noteNames: NoteName[]; bars: ScoreBarGeometry[]; markers: ScoreMarker[]; seconds?: number; plays?: number }
 export const PAPER_PALETTE: NotationPalette = { ink: '#13161d', secondary: '#434957', line: '#737b88', accent: '#17713c' }
 let font: Promise<void> | undefined
 function loadFont(): Promise<void> {
@@ -88,12 +90,17 @@ export async function drawNotation(score: model.Score, reference: ScoreReference
       ? part.renderResult.replaceAll('class="at"', `class="at" style="font: ${resources.engravingSettings.musicFontSize}px TitanNotation"`)
       : part.renderResult
     systems.push({ content, width: part.width, height: part.height,
-      first: part.firstMasterBarIndex + 1, last: part.lastMasterBarIndex + 1, noteNames: [] })
+      first: part.firstMasterBarIndex + 1, last: part.lastMasterBarIndex + 1, noteNames: [], bars: [], markers: [] })
   })
   try {
     renderer.renderScore(score, [reference.track - 1])
     if (failure) throw failure
     if (!systems.length) throw new Error('O trecho não contém notas para desenhar.')
+    for (const system of systems) {
+      const geometry = barsInSystem(renderer, system, score, reference.start)
+      system.bars = geometry.bars
+      system.markers = geometry.markers
+    }
     if (options.noteNames) for (const system of systems) system.noteNames = namesInSystem(renderer, system, reference.start, options.mode, options.noteNameFormat ?? 'letter', semis)
     return systems
   } finally { renderer.destroy() }
@@ -142,6 +149,30 @@ function applyChartTransposition(
 function pitchName(value: number, flats: boolean, format: NoteNameFormat): string {
   const pitch = ((Math.round(value) % 12) + 12) % 12
   return (format === 'solfege' ? (flats ? FLAT_NAMES : SHARP_NAMES) : (flats ? FLAT_LETTERS : SHARP_LETTERS))[pitch]!
+}
+
+/** Master-bar cells of one drawn system, in the same coordinates as the note names. */
+function barsInSystem(renderer: import('@coderline/alphatab').rendering.ScoreRenderer, system: NotationSystem, score: model.Score, start: number): { bars: ScoreBarGeometry[]; markers: ScoreMarker[] } {
+  const empty = { bars: [] as ScoreBarGeometry[], markers: [] as ScoreMarker[] }
+  const lookup = renderer.boundsLookup
+  if (!lookup) return empty
+  const staffSystem = lookup.staffSystems.find(bounds => bounds.bars.some(bar => bar.index === system.first - 1))
+  if (!staffSystem) return empty
+  const bars: ScoreBarGeometry[] = []
+  const markers: ScoreMarker[] = []
+  const low = Math.max(start - 1, system.first - 1)
+  for (const master of staffSystem.bars) {
+    if (master.index < low || master.index >= system.last) continue
+    // Each partial SVG keeps the page origin: the system is painted with its
+    // page offset intact, so a lookup x is already the overlay x. Subtracting
+    // the system's own x shifts every bar left by the page padding.
+    const x = Math.max(0, Math.min(master.realBounds.x, system.width))
+    const w = Math.max(0, Math.min(master.realBounds.w, system.width - x))
+    bars.push({ index: master.index + 1, x, w })
+    const text = score.masterBars[master.index]?.section?.text?.trim()
+    if (text) markers.push({ x, text })
+  }
+  return { bars, markers }
 }
 
 /** The lookup uses document coordinates; each partial render is one staff system. */
