@@ -1143,8 +1143,7 @@ no mesmo `STORE_KEYS.prefs` (campos `scoreCombined`, `scoreSongBook`,
 ficam guardadas por música e por trecho, junto da escolha TAB/Partitura, em
 `notationKey(songId)` (`titan-chordpro:notation:{songId}`) — nunca na cifra.
 Com **TAB e Partitura juntas** ligada, nada transpõe: pauta e TAB ficam no tom
-do arquivo, e as faixas extras com TAB também; as faixas extras só de partitura
-acompanham o tom da cifra como a pauta do trecho.
+do arquivo, com ou sem faixas extras.
 A escolha TAB/Partitura e o estado aberto/recolhido de cada referência ficam em
 `notationKey(songId)` (`titan-chordpro:notation:{songId}`), separados por música e por
 trecho. Passe um `songId` estável; sem ele, o título é usado. Essas escolhas
