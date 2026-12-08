@@ -236,7 +236,13 @@ export function useAutoScroll(opts: UseAutoScrollOpts) {
    * relayout; standing still, the pixel they were reading is.
    */
   function reflowPage(before: PageSpot) {
-    void nextTick(() => {
+    // The chrome answers in two phases: the reactive measures (gap, chrome
+    // top, column) flush in a microtask, but the head height is read back
+    // from its box (ResizeObserver), so the top pad moves again after the
+    // first paint. Adopt the same anchor until the frame settles; a pass on
+    // stable layout measures zero and writes nothing new.
+    let pass = 0
+    const settle = () => {
       const el = scroller.value
       timeline = null
       if (!el) return
@@ -260,7 +266,20 @@ export function useAutoScroll(opts: UseAutoScrollOpts) {
         el.scrollTop = Math.max(0, Math.min(max, before.scroll + shift))
       }
       written = el.scrollTop
-    })
+      // Adopt the measured head height without fighting a reader who has
+      // since taken the wheel: only while our own write still stands.
+      if (++pass < 3 && !scrolling.value) {
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            const live = scroller.value
+            if (!live || scrolling.value) return
+            if (Math.abs(live.scrollTop - written) > 0.5) return
+            settle()
+          }),
+        )
+      }
+    }
+    void nextTick(settle)
   }
 
   /**
