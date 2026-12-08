@@ -71,7 +71,7 @@ test('partitura highlights the bar being played while it rolls', async ({ page }
   const position = () => page.locator('[data-score-band]').evaluate((el) => {
     const nodes = [...document.querySelectorAll('[data-score-system]')]
     const system = el.closest('[data-score-system]')
-    return { system: nodes.indexOf(system), left: parseFloat((el as HTMLElement).style.left) || 0 }
+    return { system: system ? nodes.indexOf(system) : -1, left: parseFloat((el as HTMLElement).style.left) || 0 }
   })
   const before = await position()
   await page.clock.runFor(5000)
