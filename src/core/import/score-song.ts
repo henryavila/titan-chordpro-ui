@@ -105,15 +105,41 @@ function playedBarText(bar: ImportedBar, meter: string, current: string | null):
   const startChord = leading?.name ?? null
   if (!startChord && !inner.length && !current) return { text: null, current }
   const edges = [0, ...inner.map((c) => c.at), bpb]
+  // Cumulative rounding keeps the bar exact: each edge snaps to the nearest
+  // mark and a segment is the difference, so independent `Math.round(len)`
+  // calls can no longer add a phantom mark on half beats.
+  const snapped = edges.map((e) => Math.round(e * mpb))
+  for (let i = 1; i < snapped.length; i++) {
+    const prev = snapped[i - 1] ?? 0
+    const cur = snapped[i] ?? 0
+    if (cur < prev) snapped[i] = prev
+  }
+  const chordFor = edges.slice(0, -1).map((_, i) => (i === 0 ? startChord : (inner[i - 1]?.name ?? startChord)))
+  const segMarks = snapped.slice(1).map((s, i) => (s ?? 0) - (snapped[i] ?? 0))
+  // A chord that exists never rounds to zero: steal the mark from the
+  // longest segment so the bar total stays exact.
+  for (let i = 0; i < segMarks.length; i++) {
+    if (chordFor[i] && (segMarks[i] ?? 0) <= 0 && edges[i + 1] !== undefined && (edges[i + 1] ?? 0) - (edges[i] ?? 0) > EPS) {
+      let donor = -1
+      for (let j = 0; j < segMarks.length; j++) {
+        if (j !== i && (segMarks[j] ?? 0) > 1 && (donor === -1 || (segMarks[j] ?? 0) > (segMarks[donor] ?? 0))) donor = j
+      }
+      if (donor !== -1) {
+        segMarks[donor] = (segMarks[donor] ?? 0) - 1
+        segMarks[i] = 1
+      } else {
+        segMarks[i] = 1
+      }
+    }
+  }
   const parts: string[] = []
   for (let i = 0; i < edges.length - 1; i++) {
     const start = edges[i] ?? 0
     const end = edges[i + 1] ?? bpb
     const len = end - start
     if (len <= EPS) continue
-    const chord = i === 0 ? startChord : (inner[i - 1]?.name ?? startChord)
-    let marks = Math.round(len * mpb)
-    if (chord) marks = Math.max(1, marks)
+    const chord = chordFor[i] ?? null
+    const marks = segMarks[i] ?? 0
     if (marks <= 0) continue
     if (chord) {
       parts.push(i === 0 ? `[${chord}]x${'/'.repeat(marks - 1)}` : `[${chord}]${'/'.repeat(marks)}`)
@@ -175,8 +201,11 @@ export function importedSongToChordPro(song: ImportedSong): string {
   }
 
   const out = [...head]
+  let carried: string | null = null
   for (const sec of sections) {
-    const lines = sectionLines(sec.bars)
+    const r = sectionLines(sec.bars, carried)
+    carried = r.end
+    const lines = r.lines
     if (!sec.heading && !lines.length) continue
     // A marker always opens after a blank line.
     out.push('')
@@ -186,30 +215,38 @@ export function importedSongToChordPro(song: ImportedSong): string {
   return out.join('\n')
 }
 
-function sectionLines(bars: ImportedBar[]): string[] {
-  if (!bars.length) return []
+function sectionLines(bars: ImportedBar[], start: string | null): { lines: string[]; end: string | null } {
+  if (!bars.length) return { lines: [], end: start }
   const sectionMeter = textOf(bars[0]?.meter) || '4/4'
   const perLine = beatsPerBar(sectionMeter) > 4 ? 2 : 4
   const lines: string[] = []
   let acc: string[] = []
   let accKind: 'played' | 'sung' | null = null
-  let current: string | null = null
+  let current: string | null = start
+  // A trailing `-` on the last syllable joins the next bar's first syllable
+  // without space, including across the barline.
+  let joinNext = false
   const flush = () => {
     if (acc.length) lines.push(acc.join(' '))
     acc = []
     accKind = null
+    joinNext = false
   }
   for (const b of bars) {
     const meter = textOf(b.meter) || '4/4'
     const syllables = sungSyllables(b)
     const kind = syllables.length ? 'sung' : 'played'
     if (accKind && accKind !== kind) flush()
-    if (acc.length >= perLine) flush()
+    if (acc.length >= perLine && !(kind === 'sung' && accKind === 'sung' && joinNext)) flush()
     if (kind === 'sung') {
-      acc.push(sungBarText(b, syllables))
+      const text = sungBarText(b, syllables)
+      const endsWithHyphen = (syllables[syllables.length - 1]?.text ?? '').endsWith('-')
+      if (joinNext && acc.length && accKind === 'sung') acc[acc.length - 1] += text
+      else acc.push(text)
       const last = lastChordName(b)
       if (last) current = last
       accKind = 'sung'
+      joinNext = endsWithHyphen
     } else {
       const before = current
       const played = playedBarText(b, meter, current)
@@ -221,8 +258,9 @@ function sectionLines(bars: ImportedBar[]): string[] {
       if (!acc.length && /^[x/]/.test(t) && before) t = `[${before}]${t}`
       acc.push(t)
       accKind = 'played'
+      joinNext = false
     }
   }
   flush()
-  return lines
+  return { lines, end: current }
 }
