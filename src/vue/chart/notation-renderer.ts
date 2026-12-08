@@ -49,7 +49,7 @@ export async function drawNotation(score: model.Score, reference: ScoreReference
   const extraIndexes = [...new Set(options.extraTracks ?? [])]
     .map(n => n - 1)
     .filter(i => Number.isInteger(i) && i >= 0 && i < score.tracks.length && i !== reference.track - 1)
-  const drawnIndexes = [reference.track - 1, ...extraIndexes].sort((a, b) => a - b)
+  const drawnIndexes = [...new Set([reference.track - 1, ...extraIndexes])].sort((a, b) => a - b)
   const drawn = drawnIndexes.map(i => score.tracks[i]!)
   // TAB keeps the frets of the file: only the staff moves, never the TAB.
   // With "TAB e Partitura juntas" nothing moves: staff and TAB stay in the file's key.

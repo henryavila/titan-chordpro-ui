@@ -72,7 +72,7 @@ const extraTracks = ref<number[]>([...(props.preferredExtraTracks ?? [])])
 const singleLine = ref(!!props.preferredSingleLine)
 const fileBreak = ref(!!props.preferredFileBreak)
 const trackList = ref<ScoreTrack[]>([])
-const referenceTrack = computed(() => reference?.track ?? 1)
+const referenceTrack = ref(1)
 function cleanExtras(list: readonly number[]): number[] {
   const count = trackList.value.length || null
   return [...new Set(list)]
@@ -262,6 +262,7 @@ async function load() {
     published = timing
     const track = excerptTrack(score, reference.track, reference.start, reference.end)
     tabAvailable.value = hasTab(track)
+    referenceTrack.value = reference.track
     trackList.value = (loaded.tracks ?? []).map((t, i) => ({ index: i + 1, name: t.name?.trim() || `Faixa ${i + 1}` }))
     if (!props.preview) {
       extraTracks.value = cleanExtras(props.preferredExtraTracks ?? extraTracks.value)
