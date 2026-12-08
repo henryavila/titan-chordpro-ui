@@ -42,7 +42,10 @@ describe('novidades do alphaTab', () => {
     expect(source).toContain(file)
   })
 
-  it.each(['ritornelo', 'trecho'])('standalone opens ?novidade=%s on its chart', (novidade) => {
+  it.each([
+    ['ritornelo', 'repeat-alternate-endings.gp'],
+    ['trecho', 'full-song.gp'],
+  ])('standalone opens ?novidade=%s on its chart', (novidade, file) => {
     const prev = window.location.search
     window.history.replaceState({}, '', `?novidade=${novidade}`)
     try {
@@ -52,6 +55,7 @@ describe('novidades do alphaTab', () => {
       })
       const source = String(w.getComponent({ name: 'TitanChordpro' }).props('source'))
       expect(source).toContain('{x_titan_score:')
+      expect(source).toContain(file)
       w.unmount()
     } finally {
       window.history.replaceState({}, '', prev || '/')
