@@ -45,6 +45,6 @@ describe('notation fixtures (alphaTab 9dc087c)', () => {
     expect(score.backingTrack).not.toBeNull()
     const bars = score.masterBars.filter((bar) => bar.syncPoints && bar.syncPoints.length > 0)
     expect(bars.length).toBe(7)
-    expect(bars.reduce((sum, bar) => sum + bar.syncPoints.length, 0)).toBe(9)
+    expect(bars.reduce((sum, bar) => sum + (bar.syncPoints?.length ?? 0), 0)).toBe(9)
   })
 })
