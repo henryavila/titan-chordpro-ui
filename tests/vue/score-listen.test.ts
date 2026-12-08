@@ -1,0 +1,362 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
+import { writeScoreReference } from '../../src/core'
+import ExternalScore from '../../src/vue/chart/ExternalScore.vue'
+import ChartScoreMenu from '../../src/vue/chart/body/ChartScoreMenu.vue'
+import type { ScoreHost } from '../../src/vue/chart/body/score-host'
+import {
+  resetScorePlaybackSession,
+  scorePlaybackUnsupported,
+} from '../../src/vue/use/useScorePlayback'
+
+type StateCb = (state: 'playing' | 'paused') => void
+
+type FakePlayer = {
+  ready: Promise<void>
+  play: ReturnType<typeof vi.fn>
+  pause: ReturnType<typeof vi.fn>
+  stop: ReturnType<typeof vi.fn>
+  setSpeed: ReturnType<typeof vi.fn>
+  setLoop: ReturnType<typeof vi.fn>
+  setCountIn: ReturnType<typeof vi.fn>
+  destroy: ReturnType<typeof vi.fn>
+  emitState: (state: 'playing' | 'paused') => void
+}
+
+const session = vi.hoisted(() => ({
+  players: [] as FakePlayer[],
+  created: [] as unknown[],
+  availableCalls: 0,
+  available: true,
+}))
+
+vi.mock('../../src/vue/chart/score-player', () => ({
+  scorePlayerAvailable: vi.fn(async () => {
+    session.availableCalls++
+    return session.available
+  }),
+  createScorePlayer: vi.fn((options: unknown) => {
+    session.created.push(options)
+    const stateCbs: StateCb[] = []
+    const player: FakePlayer = {
+      ready: Promise.resolve(),
+      play: vi.fn(() => true),
+      pause: vi.fn(),
+      stop: vi.fn(),
+      setSpeed: vi.fn(),
+      setLoop: vi.fn(),
+      setCountIn: vi.fn(),
+      destroy: vi.fn(),
+      emitState: (state) => {
+        for (const cb of stateCbs) cb(state)
+      },
+    }
+    void player
+    const withSubs = {
+      ...player,
+      onState: vi.fn((cb: StateCb) => {
+        stateCbs.push(cb)
+        return () => {}
+      }),
+      onPosition: vi.fn(() => () => {}),
+      onBeat: vi.fn(() => () => {}),
+    }
+    session.players.push(withSubs as unknown as FakePlayer)
+    return withSubs
+  }),
+}))
+
+vi.mock('../../src/vue/chart/notation-loader', () => ({
+  loadNotation: vi.fn(async () => ({})),
+  loadAlphaTex: vi.fn(async () => ({})),
+  hasTab: vi.fn(() => true),
+  excerptTrack: vi.fn(() => ({})),
+  playOrder: vi.fn(async () => []),
+}))
+vi.mock('../../src/vue/chart/notation-renderer', () => ({
+  drawNotation: vi.fn(async () => []),
+}))
+vi.mock('../../src/vue/chart/score-timing', () => ({
+  timingFromScore: vi.fn(() => ({ text: '', barCount: 8, seconds: [], plays: [], moments: [], start: 46 })),
+  systemSeconds: vi.fn(() => 0),
+  systemPlays: vi.fn(() => 0),
+  barAt: vi.fn(() => -1),
+}))
+
+import { createScorePlayer, scorePlayerAvailable } from '../../src/vue/chart/score-player'
+
+const TEXT = writeScoreReference({
+  src: 'https://files.test/full-song.gp',
+  track: 5,
+  start: 46,
+  end: 53,
+  name: 'Solo do refrão',
+})
+
+function stubEnv() {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue({
+      ok: true,
+      headers: { get: () => 'application/octet-stream' },
+      arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer,
+    }),
+  )
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+    configurable: true,
+    get() {
+      return 800
+    },
+  })
+}
+
+const mounted: ReturnType<typeof mount>[] = []
+
+function mountCard(props: Record<string, unknown> = {}) {
+  const wrapper = mount(ExternalScore, {
+    props: { text: TEXT, blockGap: '0', ...props },
+    attachTo: document.body,
+  })
+  mounted.push(wrapper)
+  return wrapper
+}
+
+async function openMenu(wrapper: ReturnType<typeof mount>) {
+  await flushPromises()
+  await wrapper.get('button.titan-chordpro-score-more-trigger').trigger('click')
+  await flushPromises()
+}
+
+function sheetListenItem(): HTMLElement | null {
+  return document.body.querySelector<HTMLElement>('[data-listen]')
+}
+
+function toolbar(): HTMLElement | null {
+  return document.body.querySelector<HTMLElement>('[role="toolbar"][aria-label="Ouvir o solo"]')
+}
+
+function tap(el: HTMLElement | null): void {
+  el!.click()
+}
+
+describe('Ouvir bar on the solo card', () => {
+  beforeEach(() => {
+    stubEnv()
+    resetScorePlaybackSession()
+    session.players.length = 0
+    session.created.length = 0
+    session.availableCalls = 0
+    session.available = true
+  })
+
+  afterEach(() => {
+    mounted.splice(0).forEach((w) => w.unmount())
+    document.body.querySelectorAll('.titan-chordpro-score-sheet').forEach((el) => el.remove())
+    document.body.innerHTML = ''
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+    localStorage.clear()
+    // @ts-expect-error restore jsdom default
+    delete HTMLElement.prototype.clientWidth
+  })
+
+  it('offers Ouvir in view mode only', async () => {
+    const view = mountCard()
+    await openMenu(view)
+    expect(sheetListenItem()).not.toBeNull()
+
+    for (const props of [{ preview: true }, { canEdit: true }, { canListen: false }, { lockScore: true }]) {
+      document.body.querySelectorAll('.titan-chordpro-score-sheet').forEach((el) => el.remove())
+      const hidden = mountCard(props)
+      await flushPromises()
+      if (!props.preview) await openMenu(hidden)
+      else await flushPromises()
+      expect(sheetListenItem(), JSON.stringify(props)).toBeNull()
+    }
+    expect(toolbar()).toBeNull()
+  })
+
+  it('opens the bar without probing audio; the first ▶ loads and plays', async () => {
+    const wrapper = mountCard()
+    await openMenu(wrapper)
+    tap(sheetListenItem()!)
+    await flushPromises()
+    await nextTick()
+    expect(toolbar()).not.toBeNull()
+    expect(session.availableCalls).toBe(0)
+    expect(createScorePlayer).not.toHaveBeenCalled()
+
+    tap(toolbar()!.querySelector<HTMLElement>('button[aria-label="Tocar"]')!)
+    await flushPromises()
+    await nextTick()
+    expect(session.availableCalls).toBe(1)
+    expect(createScorePlayer).toHaveBeenCalledTimes(1)
+    expect(session.created[0]).toMatchObject({ track: 5, start: 46, end: 53, transpose: 0 })
+    const player = session.players[0]!
+    expect(player.play).toHaveBeenCalledTimes(1)
+
+    player.emitState('playing')
+    await nextTick()
+    expect(toolbar()!.querySelector<HTMLElement>('button[aria-label="Pausar"]')).not.toBeNull()
+
+    tap(toolbar()!.querySelector<HTMLElement>('button[aria-label="Pausar"]')!)
+    await flushPromises()
+    expect(player.pause).toHaveBeenCalledTimes(1)
+  })
+
+  it('drives speed, loop and count-in without pausing playback', async () => {
+    const wrapper = mountCard()
+    await openMenu(wrapper)
+    tap(sheetListenItem()!)
+    await flushPromises()
+    tap(toolbar()!.querySelector<HTMLElement>('button[aria-label="Tocar"]')!)
+    await flushPromises()
+    const player = session.players[0]!
+    player.emitState('playing')
+    await nextTick()
+
+    tap(toolbar()!.querySelector<HTMLElement>('button[aria-label="Velocidade 50%"]')!)
+    expect(player.setSpeed).toHaveBeenCalledWith(0.5)
+    expect(player.pause).not.toHaveBeenCalled()
+
+    const repeat = toolbar()!.querySelector<HTMLElement>('button[aria-label="Repetir"]')!
+    tap(repeat)
+    await nextTick()
+    expect(player.setLoop).toHaveBeenCalledWith(true)
+    expect(repeat.getAttribute('aria-pressed')).toBe('true')
+
+    const countIn = toolbar()!.querySelector<HTMLElement>('button[aria-label="Contagem"]')!
+    tap(countIn)
+    await nextTick()
+    expect(player.setCountIn).toHaveBeenCalledWith(true)
+    expect(countIn.getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('✕ stops, destroys and removes the bar; unmount destroys', async () => {
+    const wrapper = mountCard()
+    await openMenu(wrapper)
+    tap(sheetListenItem()!)
+    await flushPromises()
+    tap(toolbar()!.querySelector<HTMLElement>('button[aria-label="Tocar"]')!)
+    await flushPromises()
+    const player = session.players[0]!
+
+    tap(toolbar()!.querySelector<HTMLElement>('button[aria-label="Fechar"]')!)
+    await nextTick()
+    expect(player.stop).toHaveBeenCalled()
+    expect(player.destroy).toHaveBeenCalled()
+    expect(toolbar()).toBeNull()
+
+    await openMenu(wrapper)
+    tap(sheetListenItem()!)
+    await flushPromises()
+    tap(toolbar()!.querySelector<HTMLElement>('button[aria-label="Tocar"]')!)
+    await flushPromises()
+    const second = session.players[1]!
+    wrapper.unmount()
+    expect(second.destroy).toHaveBeenCalled()
+  })
+
+  it('pauses the first card when a second card plays', async () => {
+    const first = mountCard()
+    await openMenu(first)
+    tap(sheetListenItem()!)
+    await flushPromises()
+    tap(toolbar()!.querySelector<HTMLElement>('button[aria-label="Tocar"]')!)
+    await flushPromises()
+    const playerA = session.players[0]!
+    playerA.emitState('playing')
+    await nextTick()
+
+    const second = mountCard()
+    await openMenu(second)
+    tap(sheetListenItem()!)
+    await flushPromises()
+    const bars = document.body.querySelectorAll<HTMLElement>('[role="toolbar"][aria-label="Ouvir o solo"]')
+    expect(bars).toHaveLength(2)
+    tap(bars[1]!.querySelector<HTMLElement>('button[aria-label="Tocar"]'))
+    await flushPromises()
+    expect(playerA.pause).toHaveBeenCalledTimes(1)
+    expect(session.players[1]!.play).toHaveBeenCalledTimes(1)
+  })
+
+  it('hides Ouvir everywhere after the device fails to start audio', async () => {
+    session.available = false
+    const wrapper = mountCard()
+    await openMenu(wrapper)
+    tap(sheetListenItem()!)
+    await flushPromises()
+    tap(toolbar()!.querySelector<HTMLElement>('button[aria-label="Tocar"]')!)
+    await flushPromises()
+    await nextTick()
+    expect(toolbar()!.textContent).toContain('Não foi possível tocar o som neste aparelho.')
+    expect(scorePlayerAvailable).toHaveBeenCalled()
+    expect(scorePlaybackUnsupported.value).toBe(true)
+
+    document.body.querySelectorAll('.titan-chordpro-score-sheet').forEach((el) => el.remove())
+    const other = mountCard()
+    await openMenu(other)
+    expect(sheetListenItem()).toBeNull()
+  })
+
+  it('recreates a stopped player with the new transpose', async () => {
+    const wrapper = mountCard()
+    await openMenu(wrapper)
+    tap(sheetListenItem()!)
+    await flushPromises()
+    tap(toolbar()!.querySelector<HTMLElement>('button[aria-label="Tocar"]')!)
+    await flushPromises()
+    const player = session.players[0]!
+    expect(createScorePlayer).toHaveBeenCalledTimes(1)
+
+    await wrapper.setProps({ transpose: 2 })
+    await flushPromises()
+    await nextTick()
+    expect(player.destroy).toHaveBeenCalled()
+    expect(createScorePlayer).toHaveBeenCalledTimes(2)
+    expect(session.created[1]).toMatchObject({ transpose: 2 })
+    expect(session.players[1]!.play).not.toHaveBeenCalled()
+    expect(toolbar()).not.toBeNull()
+  })
+
+  it('forwards Ouvir from the folded card menu through the host', async () => {
+    const openListen = vi.fn()
+    const host: ScoreHost = {
+      view: 'tab',
+      tabAvailable: true,
+      zoom: 0,
+      zoomLabel: '110%',
+      downloading: false,
+      fileBytes: null,
+      fileType: '',
+      rhythm: 'default',
+      setRhythm: () => {},
+      noteNamesOn: false,
+      setNoteNames: () => {},
+      download: () => {},
+      display: { combined: false, songBook: false, slash: false, chordDiagrams: false },
+      setDisplay: () => {},
+      tracks: [],
+      referenceTrack: 1,
+      extraTracks: [],
+      toggleExtraTrack: () => {},
+      singleLine: false,
+      setSingleLine: () => {},
+      fileBreak: false,
+      setFileBreak: () => {},
+      canListen: true,
+      openListen,
+    }
+    const wrapper = mount(ChartScoreMenu, {
+      props: { label: 'Solo', host, text: TEXT },
+      attachTo: document.body,
+    })
+    mounted.push(wrapper)
+    await wrapper.get('button.titan-chordpro-score-more-trigger').trigger('click')
+    await flushPromises()
+    expect(sheetListenItem()).not.toBeNull()
+    tap(sheetListenItem()!)
+    expect(openListen).toHaveBeenCalledTimes(1)
+  })
+})

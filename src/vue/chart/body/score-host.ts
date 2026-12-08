@@ -28,4 +28,8 @@ export type ScoreHost = {
   setSingleLine: (value: boolean) => void
   fileBreak: boolean
   setFileBreak: (value: boolean) => void
+  /** Ouvir: this excerpt may sound (view mode, host player on, device able). */
+  canListen: boolean
+  /** Open the Ouvir bar under the card title. */
+  openListen: () => void
 }

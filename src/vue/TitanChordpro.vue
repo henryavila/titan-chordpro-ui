@@ -2958,6 +2958,7 @@ defineExpose({
           @revert-line="ov.revertLine"
           @edit-score="openScore"
           :diagrams="props.capabilities?.diagrams !== false && activeLens !== 'letra' && !isEdit && !scoreReading"
+          :player="props.capabilities?.player !== false"
           @diagram="openDiagram"
         />
         </div>

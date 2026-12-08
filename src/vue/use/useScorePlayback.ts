@@ -1,0 +1,230 @@
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import type { ScorePlayer, ScorePlayerOptions } from '../chart/score-player'
+
+/**
+ * Session-wide: sound cannot start on this device (no bundler plugin, or the
+ * worker/worklet failed its first start). Ouvir hides on every card from then on.
+ * Decided on the first ▶ tap only — importing this module requests nothing.
+ */
+export const scorePlaybackUnsupported = ref(false)
+
+/** The card currently sounding, so a second ▶ pauses the first. */
+let sounding: { pause: () => void } | null = null
+
+/** @internal Test-only: drop the session flags between mounts. */
+export function resetScorePlaybackSession(): void {
+  scorePlaybackUnsupported.value = false
+  sounding = null
+}
+
+export type ScorePlaybackSource = {
+  getScore: () => ScorePlayerOptions['score'] | null
+  getTrack: () => number
+  getStart: () => number
+  getEnd: () => number | undefined
+  getTranspose: () => number
+}
+
+/**
+ * One solo card's Ouvir bar. Nothing loads when the bar opens: the first ▶
+ * tap probes the worker/worklet/SoundFont, then plays the excerpt. Closing
+ * the bar (or unmounting) stops and destroys the player.
+ */
+export function useScorePlayback(source: ScorePlaybackSource) {
+  const barOpen = ref(false)
+  const loading = ref(false)
+  const playing = ref(false)
+  const failed = ref(false)
+  const speed = ref(1)
+  const loop = ref(false)
+  const countIn = ref(false)
+  const state = computed(() =>
+    failed.value ? 'failed' : loading.value ? 'loading' : playing.value ? 'playing' : 'paused',
+  )
+  /** The rendered toolbar; position ticks land on it as an attribute (no re-render). */
+  let barEl: HTMLElement | null = null
+  function setBarEl(el: HTMLElement | null): void {
+    barEl = el
+  }
+
+  let player: ScorePlayer | null = null
+  let ticket = 0
+  let destroyed = false
+  const self = { pause: () => player?.pause() }
+
+  function dropPlayer(): void {
+    ticket++
+    if (player) {
+      try {
+        player.stop()
+      } catch {
+        // Ignore teardown errors after a blocked start.
+      }
+      player.destroy()
+      player = null
+    }
+    if (sounding === self) sounding = null
+    playing.value = false
+  }
+
+  function fail(): void {
+    dropPlayer()
+    loading.value = false
+    failed.value = true
+    scorePlaybackUnsupported.value = true
+  }
+
+  async function ensure(autoplay: boolean): Promise<void> {
+    const my = ticket
+    if (player || failed.value || destroyed || !barOpen.value) return
+    const score = source.getScore()
+    if (!score) return
+    loading.value = true
+    try {
+      // The engine (worker, worklet, SoundFont) loads here, on the first ▶ —
+      // importing this composable requests nothing.
+      const { createScorePlayer, scorePlayerAvailable } = await import('../chart/score-player')
+      const ok = await scorePlayerAvailable()
+      if (my !== ticket || destroyed || !barOpen.value) return
+      if (!ok) {
+        fail()
+        return
+      }
+      const next = createScorePlayer({
+        score,
+        track: source.getTrack(),
+        start: source.getStart(),
+        end: source.getEnd(),
+        transpose: source.getTranspose(),
+      })
+      if (my !== ticket || destroyed || !barOpen.value) {
+        next.destroy()
+        return
+      }
+      player = next
+      player.onState((nextState) => {
+        if (destroyed) return
+        playing.value = nextState === 'playing'
+        if (nextState === 'playing') {
+          if (sounding && sounding !== self) sounding.pause()
+          sounding = self
+        } else if (sounding === self) {
+          sounding = null
+        }
+      })
+      player.onPosition(({ tick }) => {
+        barEl?.setAttribute('data-listen-tick', String(tick))
+      })
+      player.setSpeed(speed.value)
+      player.setLoop(loop.value)
+      player.setCountIn(countIn.value)
+      await player.ready
+      if (my !== ticket || destroyed || !barOpen.value) {
+        dropPlayer()
+        return
+      }
+      loading.value = false
+      if (autoplay && player) {
+        if (sounding && sounding !== self) sounding.pause()
+        sounding = self
+        player.play()
+      }
+    } catch {
+      if (my !== ticket || destroyed) return
+      fail()
+    }
+  }
+
+  function open(): void {
+    if (barOpen.value || destroyed) return
+    barOpen.value = true
+    failed.value = false
+  }
+
+  async function togglePlay(): Promise<void> {
+    if (loading.value || failed.value || destroyed || !barOpen.value) return
+    if (playing.value) {
+      player?.pause()
+      return
+    }
+    if (!player) {
+      await ensure(true)
+      return
+    }
+    if (sounding && sounding !== self) sounding.pause()
+    sounding = self
+    player.play()
+  }
+
+  function setSpeed(ratio: number): void {
+    speed.value = ratio
+    player?.setSpeed(ratio)
+  }
+
+  function setLoop(on: boolean): void {
+    loop.value = on
+    player?.setLoop(on)
+  }
+
+  function setCountIn(on: boolean): void {
+    countIn.value = on
+    player?.setCountIn(on)
+  }
+
+  function close(): void {
+    dropPlayer()
+    loading.value = false
+    failed.value = false
+    speed.value = 1
+    loop.value = false
+    countIn.value = false
+    barOpen.value = false
+  }
+
+  // A new key needs a new player (stopped): the next ▶ plays transposed.
+  watch(
+    () => source.getTranspose(),
+    (next, prev) => {
+      if (next === prev || destroyed || !barOpen.value || failed.value || !player) return
+      dropPlayer()
+      void ensure(false)
+    },
+  )
+
+  function onVisibility(): void {
+    if (typeof document !== 'undefined' && document.hidden) player?.pause()
+  }
+
+  onMounted(() => {
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibility)
+    }
+  })
+  onUnmounted(() => {
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+    destroyed = true
+    dropPlayer()
+  })
+
+  return {
+    barOpen,
+    loading,
+    playing,
+    failed,
+    speed,
+    loop,
+    countIn,
+    state,
+    setBarEl,
+    open,
+    togglePlay,
+    setSpeed,
+    setLoop,
+    setCountIn,
+    close,
+  }
+}
+
+export type ScorePlayback = ReturnType<typeof useScorePlayback>

@@ -12,12 +12,13 @@ import repeatUrl from '../../fixtures/notation/repeat-alternate-endings.gp?url'
  * `criar-cifra` is the exception: an empty chart, so the musician starts
  * from the empty screen and builds the chart from a file.
  */
-export type NovidadeId = 'ritornelo' | 'trecho' | 'transpor' | 'compasso' | 'exibicao' | 'exibicao-layouts' | 'criar-cifra' | 'alphatex'
+export type NovidadeId = 'ritornelo' | 'trecho' | 'transpor' | 'compasso' | 'exibicao' | 'exibicao-layouts' | 'criar-cifra' | 'alphatex' | 'ouvir'
 
 /** Stable score refs used inside the novidade charts, served from bundled fixtures. */
 export const NOVIDADE_SCORES: Record<string, string> = {
   'novidade/repeat-alternate-endings.gp': repeatUrl,
   'novidade/full-song.gp': fullSongUrl,
+  'novidade/ouvir-solo.gp': fullSongUrl,
   'novidade/notes.gp': notesUrl,
   'novidade/chords.gp': chordsUrl,
 }
@@ -82,6 +83,13 @@ export function novidadeChart(novidade: string | null): string | null {
       ':8 5.3 7.3 { b (0 4) } 7.3 5.3 :4 7.3 5.3 | 5.2 { sl } 7.2 :4 5.2 :2 3.2',
       '{x_titan_end_of_score}',
     ].join('\n'))
+  }
+  if (novidade === 'ouvir') {
+    // A 4-bar chorus excerpt on the distortion guitar (track 5): short enough
+    // to audition, long enough to feel speed, loop and count-in.
+    return withScore(
+      '{x_titan_score: src="novidade/ouvir-solo.gp" track=5 start=46 end=49 name="Ouvir o solo"}',
+    )
   }
   return null
 }

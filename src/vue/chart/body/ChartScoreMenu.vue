@@ -42,6 +42,7 @@ const emit = defineEmits<{
     :file-type="host?.fileType"
     :can-edit="!!canEdit"
     :can-delete="!!canDelete"
+    :can-listen="host?.canListen ?? false"
     @view="view => { if (host) host.view = view }"
     @rhythm="value => host?.setRhythm(value)"
     @notes="value => host?.setNoteNames(value)"
@@ -53,5 +54,6 @@ const emit = defineEmits<{
     @adjust="emit('editScore')"
     @remove="emit('remove')"
     @read-song="emit('readSong')"
+    @listen="host?.openListen()"
   />
 </template>
