@@ -202,3 +202,5 @@ CHANGELOG escrita para o músico, fixtures reais em `fixtures/`.
 - **Escopo:** todas as features (F1–F6) serão feitas. F5 e F6 começam por um documento de desenho aprovado antes do código. A F6 muda o VISAO.md (sync de áudio deixa de ser fora de escopo para a partitura).
 - **Regra para todas:** nada muda no que já aparece por padrão. Opções novas ficam no menu de três pontos ou no cartão do solo.
 - **Fixtures novas** (alphaTab `9dc087c`): `repeat-alternate-endings.gp`, `directions.gp`, `lyrics.gp`, `beat-lyrics.gp`, `syncpoints.gp`.
+- **Criar cifra do arquivo (F2):** com a cifra vazia, preenche direto. Com conteúdo, pergunta "Substituir a cifra atual pelo rascunho do arquivo?" (Substituir / Cancelar).
+- **Formas de ver (F4):** ficam num grupo recolhido "Exibição ›" no menu de três pontos do solo. O menu de hoje não muda até alguém abrir o grupo.
