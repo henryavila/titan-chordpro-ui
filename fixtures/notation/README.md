@@ -13,5 +13,14 @@ Source: https://github.com/CoderLine/alphaTab/tree/212f2ece99303eb09abc925e61929
 - `notes.gp`: `guitarpro7/notes.gp`
 - `bends.musicxml`: `musicxml4/bends.xml`
 
+Unmodified alphaTab interoperability samples, revision `9dc087cab9396fa3ad4982d1c4e87268caeb4588`.
+Source: https://github.com/CoderLine/alphaTab/tree/9dc087cab9396fa3ad4982d1c4e87268caeb4588/packages/alphatab/test-data
+
+- `repeat-alternate-endings.gp`: `guitarpro7/repeat-close-alternate-endings.gp` (repeats with alternate endings)
+- `directions.gp`: `guitarpro8/directions.gp` (D.S./Coda/Fine directions)
+- `lyrics.gp`: `guitarpro7/lyrics-template.gp` (lyrics template; carries no beat or track lyrics in the loaded model)
+- `beat-lyrics.gp`: `guitarpro7/beat-lyrics.gp` (beat lyrics)
+- `syncpoints.gp`: `audio/syncpoints-testfile.gp` (backing-track sync points)
+
 Upstream license: MPL-2.0 (see LICENSE.alphatab).
 These are notation test files, not invented ChordPro charts.
