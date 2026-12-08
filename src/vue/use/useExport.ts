@@ -9,6 +9,7 @@ import {
   EXPORT_MIME,
   exportCho,
   exportChoFile,
+  isAlphaTexScore,
   isScoreReference,
   layoutChartFull,
   parse,
@@ -75,7 +76,7 @@ export function useExport(opts: UseExportOpts) {
   }
 
   const exportHasNotation = computed(() =>
-    layoutChartFull(parse(opts.source())).blocks.some((b) => b.kind === 'score' && isScoreReference(b.text)),
+    layoutChartFull(parse(opts.source())).blocks.some((b) => b.kind === 'score' && (isScoreReference(b.text) || isAlphaTexScore(b.text))),
   )
 
   function doExportCho() {

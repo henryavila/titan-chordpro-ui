@@ -1,4 +1,49 @@
-import type { model } from '@coderline/alphatab'
+import type { importer as AlphaImporter, model } from '@coderline/alphatab'
+
+type AlphaTexDiag = AlphaImporter.alphaTex.AlphaTexDiagnostic
+
+function formatAlphaTexError(
+  error: unknown,
+  texImporter: AlphaImporter.AlphaTexImporter,
+): string {
+  const fromError =
+    error && typeof error === 'object' && 'iterateDiagnostics' in error && typeof error.iterateDiagnostics === 'function'
+      ? [...(error.iterateDiagnostics() as Iterable<AlphaTexDiag>)]
+      : []
+  const diagnostics: AlphaTexDiag[] = [
+    ...fromError,
+    ...texImporter.lexerDiagnostics,
+    ...texImporter.parserDiagnostics,
+    ...texImporter.semanticDiagnostics,
+  ]
+  // AlphaTexDiagnosticsSeverity.Error === 2 in alphaTab 1.8.4 (the enum is under importer.alphaTex).
+  const chosen = diagnostics.find((d) => Number(d.severity) === 2) ?? diagnostics[0]
+  const fallback = error instanceof Error && error.message ? error.message : 'erro de sintaxe'
+  const message = chosen?.message?.trim() || fallback
+  const line = chosen?.start?.line
+  const col = chosen?.start?.col
+  if (typeof line === 'number' && line >= 1 && typeof col === 'number' && col >= 1) {
+    return `Não foi possível ler a notação alphaTex: ${message} (linha ${line}, coluna ${col})`
+  }
+  if (typeof line === 'number' && line >= 1) {
+    return `Não foi possível ler a notação alphaTex: ${message} (linha ${line})`
+  }
+  return `Não foi possível ler a notação alphaTex: ${message}`
+}
+
+export async function loadAlphaTex(text: string): Promise<model.Score> {
+  if (!text.trim()) {
+    throw new Error('Não foi possível ler a notação alphaTex: trecho vazio.')
+  }
+  const { importer, Settings } = await import('@coderline/alphatab')
+  const texImporter = new importer.AlphaTexImporter()
+  texImporter.initFromString(text, new Settings())
+  try {
+    return texImporter.readScore()
+  } catch (error) {
+    throw new Error(formatAlphaTexError(error, texImporter))
+  }
+}
 
 export async function loadNotation(bytes: Uint8Array): Promise<model.Score> {
   const { importer, Settings } = await import('@coderline/alphatab')

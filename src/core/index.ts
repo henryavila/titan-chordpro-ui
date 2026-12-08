@@ -414,7 +414,7 @@ export type {
 export { applyStrumPreset, draftStrumPreset, listStrumPresets } from './strum-presets'
 export type { SaveStrumPresetPayload, StrumPreset } from './strum-presets'
 
-export { isInlineScore, isScoreReference, readScoreReference, writeScoreReference, scoreAutoScale, isTabRhythm, songScoreBlock } from './score-reference'
-export type { ScoreReference, TabRhythm } from './score-reference'
+export { inlineScoreFormat, isAlphaTexScore, isInlineScore, isScoreReference, readAlphaTexScore, readScoreReference, resolveScoreSource, writeScoreReference, scoreAutoScale, isTabRhythm, songScoreBlock } from './score-reference'
+export type { AlphaTexScore, InlineScoreFormat, ScoreReference, ScoreSource, TabRhythm } from './score-reference'
 export { SCORE_TICKS_PER_QUARTER, scoreClock } from './score-clock'
 export type { ScoreBarClock, ScoreMoment, ScoreTempoChange } from './score-clock'

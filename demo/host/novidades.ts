@@ -12,7 +12,7 @@ import repeatUrl from '../../fixtures/notation/repeat-alternate-endings.gp?url'
  * `criar-cifra` is the exception: an empty chart, so the musician starts
  * from the empty screen and builds the chart from a file.
  */
-export type NovidadeId = 'ritornelo' | 'trecho' | 'transpor' | 'compasso' | 'exibicao' | 'exibicao-layouts' | 'criar-cifra'
+export type NovidadeId = 'ritornelo' | 'trecho' | 'transpor' | 'compasso' | 'exibicao' | 'exibicao-layouts' | 'criar-cifra' | 'alphatex'
 
 /** Stable score refs used inside the novidade charts, served from bundled fixtures. */
 export const NOVIDADE_SCORES: Record<string, string> = {
@@ -74,6 +74,14 @@ export function novidadeChart(novidade: string | null): string | null {
   if (novidade === 'criar-cifra') {
     // An empty chart: the demo opens the empty screen, like `?criar=1`.
     return ''
+  }
+  if (novidade === 'alphatex') {
+    return withScore([
+      '{x_titan_start_of_score: format=alphatex name="Solo em alphaTex"}',
+      '\\tempo 92',
+      ':8 5.3 7.3 { b (0 4) } 7.3 5.3 :4 7.3 5.3 | 5.2 { sl } 7.2 :4 5.2 :2 3.2',
+      '{x_titan_end_of_score}',
+    ].join('\n'))
   }
   return null
 }

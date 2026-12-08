@@ -1,5 +1,5 @@
 import type { ChartBlock } from '@henryavila/titan-chordpro-ui'
-import { isScoreReference, readScoreReference } from '@henryavila/titan-chordpro-ui'
+import { isAlphaTexScore, isScoreReference, readAlphaTexScore, readScoreReference } from '@henryavila/titan-chordpro-ui'
 
 /** A rehearsal label is glued to the block under it — no + in that seam. */
 export function slotBefore(blocks: ChartBlock[], i: number): boolean {
@@ -16,11 +16,18 @@ export function notationTitle(block: ChartBlock): string {
   if (block.kind === 'score' && isScoreReference(block.text)) {
     try { return readScoreReference(block.text)?.name ?? 'Solo' } catch { return 'Solo' }
   }
+  if (block.kind === 'score' && isAlphaTexScore(block.text)) {
+    return readAlphaTexScore(block.text)?.name ?? 'Solo'
+  }
   return block.kind === 'tab' ? 'Tablatura' : 'Partitura'
 }
 
 export function isExternalScore(block: ChartBlock): boolean {
   return block.kind === 'score' && isScoreReference(block.text)
+}
+
+export function isAlphaTexBlock(block: ChartBlock): boolean {
+  return block.kind === 'score' && isAlphaTexScore(block.text)
 }
 
 export function isSongStaff(songScore: boolean, block: ChartBlock): boolean {
