@@ -1,6 +1,8 @@
 # alphaTab: o que usamos, o que sobra e o que vale a pena
 
-Análise de 2026-12-08 sobre `@coderline/alphatab` 1.9.0 (versão do lockfile), lida
+> **Estado atual (após a seção 6):** o projeto voltou ao alphaTab 1.8.4 (peer `>=1.8.4 <1.9`); as seções 2.2 e 2.3 e a menção a `spacingRatio` descrevem o estado anterior.
+
+Análise de 2026-12-08 sobre `@coderline/alphatab` 1.9.0 (versão do lockfile naquele dia), lida
 direto no `alphaTab.d.ts` e no `alphaTab.core.mjs` do pacote, cruzada com
 `src/vue/chart/*`, `src/vue/edit/ImportScoreDialog.vue`, `docs/VISAO.md` e
 `docs/CONSUMER.md`.
@@ -14,7 +16,7 @@ visualizador de documento").
 |---|---|---|
 | `importer.ScoreLoader.loadScoreFromBytes` | `notation-loader.ts` | Ler GP3–5/GPX/GP/MusicXML |
 | `rendering.ScoreRenderer` (baixo nível, sem `AlphaTabApi`) | `notation-renderer.ts` | Desenhar os sistemas do trecho em SVG (tela) e Canvas (PDF) |
-| `Settings.display` (`startBar`, `barCount`, `scale`, `spacingRatio`, `padding`) | idem | Recorte de compassos e escala |
+| `Settings.display` (`startBar`, `barCount`, `scale`, `spacingRatio` (só 1.9, removido), `padding`) | idem | Recorte de compassos e escala |
 | `Settings.notation` (`rhythmMode`, `elements`) | idem | Ritmo na TAB, esconder capa/afinação/acordes/letra/marcadores |
 | `RenderingResources` (cores) | idem | Tema claro/escuro e papel |
 | `boundsLookup` + `includeNoteBounds` | `namesInSystem` | Posição x das notas para os rótulos de nome |
