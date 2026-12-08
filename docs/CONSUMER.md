@@ -1148,8 +1148,10 @@ que mostra o som real; com **TAB e Partitura juntas** o desenho fica no tom do
 arquivo). A TAB mantém as casas do arquivo e, com a cifra fora do
 tom original, avisa **TAB no tom original** abaixo do título do trecho.
 
-Instale o peer opcional `@coderline/alphatab` (>=1.8.4 <1.9). Ele é carregado apenas
-quando se abre um solo externo. A linha 1.9 não é suportada. A fonte Bravura acompanha o pacote, sem CDN,
+Instale o peer opcional `@coderline/alphatab` (>=1.8.4 <1.9). Ele é carregado sob
+demanda apenas quando há um solo externo, um bloco `format=alphatex` (na cifra
+ou ao exportar PDF com TAB/Partitura) ou importação de arquivo Guitar
+Pro/MusicXML. A linha 1.9 não é suportada. A fonte Bravura acompanha o pacote, sem CDN,
 worker ou SoundFont. O core continua sem Vue e sem alphaTab em runtime.
 
 - `uploadScore(file): Promise<{ ref: string }>` habilita a opção de inserir
