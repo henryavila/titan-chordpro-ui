@@ -50,6 +50,13 @@ Query legado `?modes=` ainda funciona (`content`→`persisted`, `both`→`local`
 | `?lens=none` | Já na cifra, mesmo se este aparelho tinha ficado em Letra |
 | sem `lens` | última escolha deste aparelho |
 
+**Novidades do alphaTab (lab)**
+
+| URL | O que abre |
+|---|---|
+| `/standalone.html?novidade=ritornelo` | Ritornelo na Partitura: a cifra com a partitura inteira de `repeat-alternate-endings.gp`. Mude a chave para Partitura e procure o Toca 4× |
+| `/standalone.html?novidade=trecho` | Solo do refrão: trecho de 8 compassos da guitarra de `full-song.gp`. Nos três pontinhos, Baixar só o trecho (.gp) e Baixar MIDI do trecho |
+
 **Áudio de referência (lab)**
 
 | URL | O que mostra |
