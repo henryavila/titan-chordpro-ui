@@ -48,7 +48,7 @@ export type ScorePlayer = {
   destroy(): void
 }
 
-const AVAILABILITY_TIMEOUT_MS = 2500
+const AVAILABILITY_TIMEOUT_MS = 10000
 
 /**
  * Pure helper computing the MIDI tick playback range for a 1-based bar excerpt.
