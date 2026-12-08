@@ -16,6 +16,9 @@ defineProps<{
   theme: 'light' | 'dark'
   noteNameFormat?: NoteNameFormat
   preferredView?: 'tab' | 'score'
+  preferredExtraTracks?: number[]
+  preferredSingleLine?: boolean
+  preferredFileBreak?: boolean
   lockScore: boolean
   /** Chart transposition in semitones (view mode; 0 in edit). */
   transpose?: number
@@ -29,6 +32,7 @@ defineProps<{
 
 const emit = defineEmits<{
   viewChange: [view: 'tab' | 'score']
+  layoutChange: [patch: { extraTracks?: number[]; singleLine?: boolean; fileBreak?: boolean }]
   editScore: []
   timing: [payload: ScoreTiming]
   'update:zoom': [value: number]
@@ -53,12 +57,16 @@ const emit = defineEmits<{
     :theme="theme"
     :note-name-format="noteNameFormat"
     :preferred-view="lockScore ? 'score' : preferredView"
+    :preferred-extra-tracks="preferredExtraTracks"
+    :preferred-single-line="preferredSingleLine"
+    :preferred-file-break="preferredFileBreak"
     :lock-score="lockScore"
     :transpose="transpose"
     :flats="flats"
     :zoom="lockScore ? zoom : undefined"
     :playhead="lockScore ? playhead : undefined"
     @view-change="emit('viewChange', $event)"
+    @layout-change="emit('layoutChange', $event)"
     @edit-score="emit('editScore')"
     @timing="emit('timing', $event)"
     @update:zoom="emit('update:zoom', $event)"

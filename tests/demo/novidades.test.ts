@@ -13,8 +13,10 @@ describe('novidades do alphaTab', () => {
     expect(demosOf('alphatab').map((d) => d.id)).toEqual([
       'novidade-ritornelo',
       'novidade-trecho',
+      'novidade-transpor',
       'novidade-compasso',
       'novidade-exibicao',
+      'novidade-exibicao-layouts',
       'novidade-criar-cifra',
       'novidade-alphatex',
     ])
@@ -24,8 +26,10 @@ describe('novidades do alphaTab', () => {
     const hrefs = w.findAll('a').map((a) => a.attributes('href'))
     expect(hrefs).toContain('/standalone.html?novidade=ritornelo')
     expect(hrefs).toContain('/standalone.html?novidade=trecho')
+    expect(hrefs).toContain('/standalone.html?novidade=transpor')
     expect(hrefs).toContain('/standalone.html?novidade=compasso')
     expect(hrefs).toContain('/standalone.html?novidade=exibicao')
+    expect(hrefs).toContain('/standalone.html?novidade=exibicao-layouts')
     expect(hrefs).toContain('/standalone.html?novidade=criar-cifra')
     expect(hrefs).toContain('/standalone.html?novidade=alphatex')
     for (const demo of demosOf('alphatab')) {
@@ -38,8 +42,10 @@ describe('novidades do alphaTab', () => {
   it('reads the novidade flag from the query', () => {
     expect(labQuery('?novidade=ritornelo').novidade).toBe('ritornelo')
     expect(labQuery('?novidade=trecho').novidade).toBe('trecho')
+    expect(labQuery('?novidade=transpor').novidade).toBe('transpor')
     expect(labQuery('?novidade=compasso').novidade).toBe('compasso')
     expect(labQuery('?novidade=exibicao').novidade).toBe('exibicao')
+    expect(labQuery('?novidade=exibicao-layouts').novidade).toBe('exibicao-layouts')
     expect(labQuery('?novidade=criar-cifra').novidade).toBe('criar-cifra')
     expect(labQuery('?novidade=alphatex').novidade).toBe('alphatex')
     expect(labQuery('').novidade).toBeNull()
@@ -53,8 +59,10 @@ describe('novidades do alphaTab', () => {
   it.each([
     ['ritornelo', 'repeat-alternate-endings.gp'],
     ['trecho', 'full-song.gp'],
+    ['transpor', 'notes.gp'],
     ['compasso', 'full-song.gp'],
     ['exibicao', 'chords.gp'],
+    ['exibicao-layouts', 'full-song.gp'],
   ])('?novidade=%s resolves to a chart with the %s score', (novidade, file) => {
     const source = novidadeChart(novidade)
     expect(source).toContain('{x_titan_score:')
@@ -64,8 +72,10 @@ describe('novidades do alphaTab', () => {
   it.each([
     ['ritornelo', 'repeat-alternate-endings.gp'],
     ['trecho', 'full-song.gp'],
+    ['transpor', 'notes.gp'],
     ['compasso', 'full-song.gp'],
     ['exibicao', 'chords.gp'],
+    ['exibicao-layouts', 'full-song.gp'],
   ])('standalone opens ?novidade=%s on its chart', (novidade, file) => {
     const prev = window.location.search
     window.history.replaceState({}, '', `?novidade=${novidade}`)

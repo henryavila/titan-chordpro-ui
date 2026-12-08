@@ -56,8 +56,10 @@ Query legado `?modes=` ainda funciona (`content`→`persisted`, `both`→`local`
 |---|---|
 | `/standalone.html?novidade=ritornelo` | Ritornelo na Partitura: a cifra com a partitura inteira de `repeat-alternate-endings.gp`. Mude a chave para Partitura e procure o Toca 4× |
 | `/standalone.html?novidade=trecho` | Solo do refrão: trecho de 8 compassos da guitarra de `full-song.gp`. Nos três pontinhos, Baixar só o trecho (.gp) e Baixar MIDI do trecho |
+| `/standalone.html?novidade=transpor` | Transpor a partitura: um solo de guitarra com TAB de `notes.gp`. Toque no + do Tom para transpor: na Partitura as notas acompanham o tom, na TAB as casas ficam e o cartão avisa TAB no tom original |
 | `/standalone.html?novidade=compasso` | Compasso atual e marcadores: a partitura inteira de `full-song.gp`. Toque em Partitura, aperte Rolar e acompanhe a faixa sobre o compasso que toca; o nome Chorus aparece sobre o refrão |
 | `/standalone.html?novidade=exibicao` | Exibição no solo: um solo de `chords.gp`. Nos três pontinhos, abra Exibição e ligue cada chave para ver TAB com partitura, Cancioneiro, Barras de ritmo e Diagramas do arquivo |
+| `/standalone.html?novidade=exibicao-layouts` | Exibição no solo: um trecho de 8 compassos da guitarra de `full-song.gp`. Nos três pontinhos, abra Exibição e experimente Mais faixas, Uma linha só e Quebra do arquivo |
 | `/standalone.html?novidade=criar-cifra` | Criar cifra do arquivo: cifra nova; na tela vazia, Guitar Pro / MusicXML → Criar cifra deste arquivo monta o rascunho direto. O cartão também baixa `beat-lyrics.gp` para testar |
 | `/standalone.html?novidade=alphatex` | Notação alphaTex na cifra: cifra com um bloco `{x_titan_start_of_score: format=alphatex}` (bend e slide). Desenha em TAB/Partitura sem arquivo externo e acompanha transposição e PDF |
 

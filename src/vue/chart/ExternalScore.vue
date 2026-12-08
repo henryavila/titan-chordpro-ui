@@ -5,6 +5,7 @@ import type { model } from '@coderline/alphatab'
 import type { ScoreReference } from '@henryavila/titan-chordpro-ui'
 import { drawNotation, type NotationSystem } from './notation-renderer'
 import { excerptTrack, hasTab, loadAlphaTex, loadNotation, playOrder } from './notation-loader'
+import type { ScoreTrack } from './body/score-host'
 import { useTabRhythm } from '../use/useTabRhythm'
 import { useNoteNames } from '../use/useNoteNames'
 import { useScoreDisplay, type ScoreDisplay } from '../use/useScoreDisplay'
@@ -27,6 +28,10 @@ const props = defineProps<{
   resolveScore?: (src: string) => string
   /** Whole-song staff. The page is the partitura; TAB stays in the chart. */
   lockScore?: boolean
+  /** Excerpt layouts, remembered per song and excerpt. Screen only. */
+  preferredExtraTracks?: number[]
+  preferredSingleLine?: boolean
+  preferredFileBreak?: boolean
   /** Chart transposition in semitones (view mode; 0 in edit). The staff follows; TAB keeps the file's frets. */
   transpose?: number
   /** Spelling of the transposed key at the tritone (6 sharps or 6 flats). */
@@ -39,6 +44,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   editScore: []
   viewChange: [view: 'tab' | 'score']
+  layoutChange: [patch: { extraTracks?: number[]; singleLine?: boolean; fileBreak?: boolean }]
   'update:zoom': [value: number]
   timing: [payload: ScoreTiming]
 }>()
@@ -61,6 +67,36 @@ const view = computed<'tab' | 'score'>({
 const tabAvailable = ref(false)
 /** The stored preference only takes effect when the file has TAB. */
 const combinedEffective = computed(() => display.value.value.combined && tabAvailable.value)
+/** Excerpt layouts, remembered per song and excerpt. Screen only; the PDF keeps the TAB/Partitura choice. */
+const extraTracks = ref<number[]>([...(props.preferredExtraTracks ?? [])])
+const singleLine = ref(!!props.preferredSingleLine)
+const fileBreak = ref(!!props.preferredFileBreak)
+const trackList = ref<ScoreTrack[]>([])
+const referenceTrack = ref(1)
+function cleanExtras(list: readonly number[]): number[] {
+  const count = trackList.value.length || null
+  return [...new Set(list)]
+    .filter(n => Number.isSafeInteger(n) && n >= 1 && (count === null || n <= count) && n !== referenceTrack.value)
+    .sort((a, b) => a - b)
+}
+function setExtraTracks(next: readonly number[]) {
+  extraTracks.value = cleanExtras(next)
+  emit('layoutChange', { extraTracks: [...extraTracks.value] })
+}
+function toggleExtraTrack(index: number) {
+  if (index === referenceTrack.value) return
+  setExtraTracks(extraTracks.value.includes(index) ? extraTracks.value.filter(n => n !== index) : [...extraTracks.value, index])
+}
+function setSingleLine(next: boolean) {
+  singleLine.value = next
+  if (next) fileBreak.value = false
+  emit('layoutChange', { singleLine: singleLine.value, fileBreak: fileBreak.value })
+}
+function setFileBreak(next: boolean) {
+  fileBreak.value = next
+  if (next) singleLine.value = false
+  emit('layoutChange', { singleLine: singleLine.value, fileBreak: fileBreak.value })
+}
 const error = ref('')
 const downloadError = ref('')
 const downloading = ref(false)
@@ -89,6 +125,10 @@ const resolvedUrl = computed(() => {
   } catch { return '' }
 })
 const zoomLabel = computed(() => `${Math.round(scoreAutoScale(host.value?.clientWidth || 320) * 100)}%`)
+/** Layout actually drawn: single-line scrolling, the file's breaks, or automatic. */
+const layoutName = computed(() =>
+  !props.preview && !props.lockScore && singleLine.value ? 'single-line'
+    : !props.preview && fileBreak.value ? 'file-break' : undefined)
 const originalKeyNote = computed(() => !loading.value && !error.value && (props.transpose ?? 0) !== 0 && (view.value === 'tab' || combinedEffective.value))
 const noteLaneHeight = (system: NotationSystem) => `${(system.noteNames.reduce((max, name) => Math.max(max, name.row), 0) + 1) * 20}px`
 /** Master bar (1-based) holding the linear playhead, or -1 at/below the top. */
@@ -162,6 +202,9 @@ async function redraw() {
       songBook: !props.preview && display.value.value.songBook,
       slash: !props.preview && display.value.value.slash,
       chordDiagrams: !props.preview && display.value.value.chordDiagrams,
+      extraTracks: !props.preview ? extraTracks.value : [],
+      singleLine: !props.preview && !props.lockScore && singleLine.value,
+      fileBreak: !props.preview && fileBreak.value,
       palette: { ink: value('--text', '#13161d'), secondary: value('--text', '#13161d'),
         line: value('--muted', '#737b88'), accent: value('--chord', '#17713c') },
     })
@@ -228,6 +271,13 @@ async function load() {
     score = loaded
     const track = excerptTrack(score, reference.track, reference.start, reference.end)
     tabAvailable.value = hasTab(track)
+    referenceTrack.value = reference.track
+    trackList.value = (loaded.tracks ?? []).map((t, i) => ({ index: i + 1, name: t.name?.trim() || `Faixa ${i + 1}` }))
+    if (!props.preview) {
+      extraTracks.value = cleanExtras(props.preferredExtraTracks ?? extraTracks.value)
+      singleLine.value = !!props.preferredSingleLine
+      fileBreak.value = !!props.preferredFileBreak && !props.preferredSingleLine
+    }
     scale.value = zoom.value || scoreAutoScale(host.value.clientWidth)
     await redraw()
 
@@ -255,7 +305,12 @@ async function onDownload() {
   }
 }
 watch([() => props.text, resolvedUrl], () => { localView.value = 'tab'; load() })
-watch([view, zoom, preference.value, noteNames.value, display.value, tabAvailable, () => props.theme, () => props.noteNameFormat, () => props.transpose, () => props.flats], redraw, { flush: 'post' })
+watch([view, zoom, preference.value, noteNames.value, display.value, extraTracks, singleLine, fileBreak, tabAvailable, () => props.theme, () => props.noteNameFormat, () => props.transpose, () => props.flats, () => props.lockScore, () => props.preview], redraw, { flush: 'post' })
+watch([() => props.preferredExtraTracks, () => props.preferredSingleLine, () => props.preferredFileBreak], () => {
+  extraTracks.value = cleanExtras(props.preferredExtraTracks ?? [])
+  singleLine.value = !!props.preferredSingleLine
+  fileBreak.value = !!props.preferredFileBreak && !props.preferredSingleLine
+}, { flush: 'post' })
 onMounted(() => {
   load()
   observer = new ResizeObserver(() => {
@@ -287,6 +342,14 @@ defineExpose({
   setNoteNames: (value: boolean) => noteNames.set(value),
   display: computed(() => ({ ...display.value.value })),
   setDisplay: (patch: Partial<ScoreDisplay>) => display.set(patch),
+  tracks: computed(() => trackList.value),
+  referenceTrack,
+  extraTracks: computed(() => [...extraTracks.value]),
+  toggleExtraTrack,
+  singleLine: computed(() => singleLine.value),
+  setSingleLine,
+  fileBreak: computed(() => fileBreak.value),
+  setFileBreak,
 })
 </script>
 
@@ -302,6 +365,12 @@ defineExpose({
           :rhythm="rhythm"
           :note-names="!!noteNames.value.value"
           :display="display.value.value"
+          :tracks="trackList"
+          :reference-track="referenceTrack"
+          :extra-tracks="extraTracks"
+          :single-line="singleLine"
+          :file-break="fileBreak"
+          :lock-score="lockScore"
           :zoom="zoom"
           :zoom-label="zoomLabel"
           :downloading="downloading"
@@ -314,6 +383,9 @@ defineExpose({
           @rhythm="preference.set"
           @notes="noteNames.set"
           @display="display.set"
+          @toggle-extra="toggleExtraTrack"
+          @single-line="setSingleLine"
+          @file-break="setFileBreak"
           @zoom="zoom = $event"
           @adjust="emit('editScore')"
         />
@@ -331,7 +403,7 @@ defineExpose({
     <p v-if="downloadError" role="alert">{{ downloadError }}</p>
     <p v-else-if="!loading && !tabAvailable && !lockScore">{{ isAlphaTex ? 'Esta notação não traz posições nas cordas para exibir TAB.' : 'Este arquivo não traz posições nas cordas para exibir TAB.' }}</p>
     <p v-if="originalKeyNote">TAB no tom original</p>
-    <div class="titan-chordpro-notation-paper"><div ref="host" class="titan-chordpro-notation-systems">
+    <div class="titan-chordpro-notation-paper"><div ref="host" class="titan-chordpro-notation-systems" :data-layout="layoutName">
       <div v-for="(system, i) in systems" :key="i" class="titan-chordpro-notation-system"
         :data-first-bar="system.first" :data-last-bar="system.last"
         :data-score-system="lockScore ? '' : undefined"

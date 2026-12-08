@@ -117,6 +117,19 @@ export const DEMOS: readonly DemoEntry[] = [
 />`,
   },
   {
+    id: 'novidade-transpor',
+    href: '/standalone.html?novidade=transpor',
+    group: 'alphatab',
+    kicker: 'Solo',
+    title: 'Transpor a partitura',
+    blurb: 'Toque no + do Tom para transpor: na Partitura as notas acompanham o tom; na TAB as casas ficam e o cartão avisa "TAB no tom original".',
+    call: `<TitanChordpro
+  :source="novidade"
+  song-id="novidade-transpor"
+  edit-mode="local"
+/>`,
+  },
+  {
     id: 'novidade-compasso',
     href: '/standalone.html?novidade=compasso',
     group: 'alphatab',
@@ -139,6 +152,19 @@ export const DEMOS: readonly DemoEntry[] = [
     call: `<TitanChordpro
   :source="novidade"
   song-id="novidade-exibicao"
+  edit-mode="local"
+/>`,
+  },
+  {
+    id: 'novidade-exibicao-layouts',
+    href: '/standalone.html?novidade=exibicao-layouts',
+    group: 'alphatab',
+    kicker: 'Solo',
+    title: 'Exibição',
+    blurb: 'Abra o solo, toque nos três pontinhos e abra Exibição: marque outra faixa em Mais faixas, ligue Uma linha só e arraste a pauta para o lado, depois troque por Quebra do arquivo.',
+    call: `<TitanChordpro
+  :source="novidade"
+  song-id="novidade-exibicao-layouts"
   edit-mode="local"
 />`,
   },

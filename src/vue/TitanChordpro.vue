@@ -2935,6 +2935,7 @@ defineExpose({
           :notation-choices="notationChoices"
           @toggle-notation="toggleNotation"
           @score-view-change="(bi, view) => { const id = notationIds[bi]; if (id) saveNotationChoice(id, { view }) }"
+          @score-layout-change="(bi, patch) => { const id = notationIds[bi]; if (id) saveNotationChoice(id, patch) }"
           :resolve-image="resolveImage"
           :resolve-score="resolveScore"
           :note-name-format="noteNameFormat"
