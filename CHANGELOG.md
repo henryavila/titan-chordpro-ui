@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Transpor a cifra transpõe a partitura dos solos:** nos solos de Guitar Pro/MusicXML e na leitura Partitura da música inteira, a pauta acompanha o tom da cifra (o capotraste não muda a pauta). A TAB mantém as casas do arquivo e, com a cifra fora do tom original, avisa **TAB no tom original** abaixo do título do trecho. O PDF segue a mesma regra: partitura no tom da cifra, TAB no tom do arquivo.
 - **Baixar só o trecho:** no menu dos três pontos de um solo, dois botões novos abaixo de Baixar: **Baixar só o trecho (.gp)** e **Baixar MIDI do trecho**. Eles entregam um arquivo novo só com a faixa e os compassos do trecho, com o nome do trecho (`Solo de entrada.gp`, `Solo de entrada.mid`). O arquivo original e a cifra não mudam.
 
 ### Changed
