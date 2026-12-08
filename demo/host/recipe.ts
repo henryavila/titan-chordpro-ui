@@ -12,7 +12,7 @@ export function publicHref(href: string, base = import.meta.env.BASE_URL || '/')
 
 export type Surface = 'standalone' | 'site'
 export type ListaMode = 'off' | 'juntas' | 'demanda' | 'cache'
-export type DemoGroupId = 'incorporar' | 'editar' | 'criar' | 'acento' | 'host'
+export type DemoGroupId = 'alphatab' | 'incorporar' | 'editar' | 'criar' | 'acento' | 'host'
 
 export type DemoPage = {
   id: 'standalone' | 'standalone-lista' | 'site' | 'site-lista'
@@ -58,6 +58,11 @@ export const PAGES: readonly DemoPage[] = [
 
 export const GROUPS: readonly DemoGroup[] = [
   {
+    id: 'alphatab',
+    title: 'Novidades do alphaTab',
+    lead: 'Estes cartões abrem os recursos novos de Guitar Pro e MusicXML, um por vez.',
+  },
+  {
     id: 'incorporar',
     title: 'Incorporar',
     lead: 'Standalone = a cifra é a tela. No shell = o consumer envolve. A apresentação é a lista ao vivo (`songs`), não outro componente.',
@@ -85,6 +90,32 @@ export const GROUPS: readonly DemoGroup[] = [
 ]
 
 export const DEMOS: readonly DemoEntry[] = [
+  {
+    id: 'novidade-ritornelo',
+    href: '/standalone.html?novidade=ritornelo',
+    group: 'alphatab',
+    kicker: 'Partitura',
+    title: 'Ritornelo na leitura Partitura',
+    blurb: 'Toque em Partitura, procure o Toca 4× sobre o trecho repetido e aperte Rolar: a página espera cada volta.',
+    call: `<TitanChordpro
+  :source="novidade"
+  song-id="novidade-ritornelo"
+  edit-mode="local"
+/>`,
+  },
+  {
+    id: 'novidade-trecho',
+    href: '/standalone.html?novidade=trecho',
+    group: 'alphatab',
+    kicker: 'Solo',
+    title: 'Baixar só o trecho e MIDI',
+    blurb: 'Abra o solo, toque nos três pontinhos e baixe o Baixar só o trecho (.gp) ou o Baixar MIDI do trecho.',
+    call: `<TitanChordpro
+  :source="novidade"
+  song-id="novidade-trecho"
+  edit-mode="local"
+/>`,
+  },
   {
     id: 'standalone',
     href: '/standalone.html',
@@ -342,6 +373,7 @@ const INTENT = new Set([
   'lens',
   'comentarios',
   'cc',
+  'novidade',
 ])
 
 /** Old `/` + query bookmarks land on the matching named page. */
@@ -396,6 +428,8 @@ export type LabQuery = {
   cc: string | null
   /** Two-song rehearsal: one envelope, one plain file. */
   par: boolean
+  /** AlphaTab feature card: which bundled `{x_titan_score:}` chart to open. */
+  novidade: string | null
 }
 
 function parseEditMode(raw: string | null): EditMode | null {
@@ -437,6 +471,7 @@ export function labQuery(search: string): LabQuery {
     capa: p.get('capa') !== '0',
     cc: p.get('cc'),
     par: p.get('par') === '1',
+    novidade: p.get('novidade'),
   }
 }
 

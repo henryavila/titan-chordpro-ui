@@ -71,8 +71,8 @@ describe('the four HTML mounts', () => {
 })
 
 describe('the catalog', () => {
-  it('is the 2×2 of incorporating, plus edit roles, create, accent and a bad host', () => {
-    expect(GROUPS.map((g) => g.id)).toEqual(['incorporar', 'editar', 'criar', 'acento', 'host'])
+  it('is the alphatab novelties first, then the 2×2 of incorporating, plus edit roles, create, accent and a bad host', () => {
+    expect(GROUPS.map((g) => g.id)).toEqual(['alphatab', 'incorporar', 'editar', 'criar', 'acento', 'host'])
     expect(DEMOS.every((d) => GROUPS.some((g) => g.id === d.group))).toBe(true)
     expect(DEMOS.map((d) => d.id).length).toBe(new Set(DEMOS.map((d) => d.id)).size)
     expect(demosOf('incorporar').map((d) => d.id)).toEqual([
@@ -84,6 +84,7 @@ describe('the catalog', () => {
       'shell-apresentacao',
     ])
     expect(demosOf('editar').map((d) => d.id)).toEqual(['edit-local', 'edit-persisted', 'edit-none'])
+    expect(demosOf('alphatab').map((d) => d.id)).toEqual(['novidade-ritornelo', 'novidade-trecho'])
   })
 
   it('keeps the four states and the extras on those cells, not as sibling types', () => {
@@ -201,6 +202,7 @@ describe('labQuery', () => {
       capa: true,
       cc: null,
       par: false,
+      novidade: null,
     })
     expect(labQuery('?song=a&tema=escuro&quebrar=1&ensaio=demanda')).toEqual({
       song: 'a',
@@ -218,6 +220,7 @@ describe('labQuery', () => {
       capa: true,
       cc: null,
       par: false,
+      novidade: null,
     })
     expect(labQuery('?par=1')).toMatchObject({ par: true })
     expect(labQuery('?ensaio=cache')).toMatchObject({ carga: 'cache' })
