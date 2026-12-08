@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { importer, midi, Settings, type model } from '@coderline/alphatab'
+import { exporter, importer, midi, model, Settings } from '@coderline/alphatab'
 import type { ScoreReference } from '../../src/core'
 import { excerptGp, excerptMidi, excerptScore } from '../../src/vue/chart/export-excerpt'
 
@@ -64,6 +64,35 @@ describe('export-excerpt', () => {
     const binary = file.toBinary()
     expect(binary.length).toBeGreaterThan(0)
     expect(String.fromCharCode(binary[0]!, binary[1]!, binary[2]!, binary[3]!)).toBe('MThd')
+  })
+
+  it('carries the tempo change from before the excerpt into the first bar', async () => {
+    const bytes = bytesOf('full-song.gp')
+    expect(load(bytes).tempo).toBe(95)
+    const score = await excerptScore(bytes, { src: 'full-song.gp', track: 4, start: 17, end: 24 })
+    expect(score.tempo).toBe(95)
+    const late = await excerptScore(bytes, { src: 'full-song.gp', track: 4, start: 87, end: 88 })
+    expect(late.tempo).toBe(90)
+  })
+
+  it('keeps the alternate ending on the closing bar when the repeat starts inside the excerpt', async () => {
+    const bytes = bytesOf('repeat-alternate-endings.gp')
+    const copy = model.JsonConverter.jsObjectToScore(
+      model.JsonConverter.scoreToJsObject(load(bytes)),
+    )
+    copy.masterBars[3]!.alternateEndings = 4
+    copy.finish(new Settings())
+    const modified = new exporter.Gp7Exporter().export(copy, new Settings())
+    expect(load(modified).masterBars[3]!.alternateEndings).toBe(4)
+    const score = await excerptScore(modified, {
+      src: 'repeat-alternate-endings.gp',
+      track: 1,
+      start: 1,
+      end: 4,
+    })
+    expect(score.masterBars).toHaveLength(4)
+    expect(score.masterBars[3]!.isRepeatEnd).toBe(true)
+    expect(score.masterBars[3]!.alternateEndings).toBe(4)
   })
 
   it('exports the excerpt as MIDI starting with MThd', async () => {
