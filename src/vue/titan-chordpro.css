@@ -4509,6 +4509,11 @@ div.titan-chordpro-head-id {
 .titan-chordpro-note-names { position: relative; height: 20px; color: var(--chord); font: 600 11px/20px sans-serif; white-space: nowrap; }
 .titan-chordpro-note-name { position: absolute; transform: translateX(-50%); }
 .titan-chordpro-external-score .titan-chordpro-score-plays { margin: 0 0 4px; color: var(--muted); font-size: 11px; font-weight: 600; }
+.titan-chordpro-external-score .titan-chordpro-score-captions { position: relative; color: var(--muted); font-size: 11px; font-weight: 600; white-space: nowrap; }
+.titan-chordpro-external-score .titan-chordpro-score-captions .titan-chordpro-score-plays,
+.titan-chordpro-external-score .titan-chordpro-score-marker { position: absolute; margin: 0; color: var(--muted); font-size: 11px; font-weight: 600; line-height: 20px; white-space: nowrap; }
+.titan-chordpro-external-score .titan-chordpro-notation-staff { position: relative; }
+.titan-chordpro-external-score .titan-chordpro-score-band { position: absolute; top: 0; bottom: 0; pointer-events: none; background: color-mix(in srgb, var(--chord) 14%, transparent); }
 .titan-chordpro-external-score p { font-size: 13px; line-height: 1.5; }
 .titan-chordpro-score-zoom { position: relative; max-width: 100%; }
 .titan-chordpro-score-zoom-trigger, .titan-chordpro-score-zoom-option {

@@ -1847,6 +1847,13 @@ function scoreMomentNow(): ScoreMoment | null {
   return current
 }
 
+/** Linear page time the scroll already uses: `progress × total`, in seconds. */
+const scorePlayhead = computed(() => {
+  if (!scoreReading.value || !(progress.value > 0)) return 0
+  const total = scoreSeconds.value.reduce((sum, sec) => sum + sec, 0)
+  return total > 0 ? progress.value * total : 0
+})
+
 function toggleNashville() {
   if (!hasKey.value) return
   setLens(lens.value === 'nashville' ? 'none' : 'nashville')
@@ -2960,6 +2967,7 @@ defineExpose({
           :insert-items="isEdit ? insertItems : []"
           :song-score="scoreReading"
           :score-zoom="scoreZoom"
+          :score-playhead="scorePlayhead"
           :transpose="viewSemis"
           :flats="flats"
           @update:score-zoom="scoreZoom = $event"

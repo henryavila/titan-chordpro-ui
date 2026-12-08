@@ -22,6 +22,8 @@ defineProps<{
   /** Spelling of the transposed key at the tritone (6 sharps or 6 flats). */
   flats?: boolean
   zoom?: number
+  /** Linear page time in seconds, shown as a band only on the whole-song staff. */
+  playhead?: number
   bind?: (el: unknown) => void
 }>()
 
@@ -55,6 +57,7 @@ const emit = defineEmits<{
     :transpose="transpose"
     :flats="flats"
     :zoom="lockScore ? zoom : undefined"
+    :playhead="lockScore ? playhead : undefined"
     @view-change="emit('viewChange', $event)"
     @edit-score="emit('editScore')"
     @timing="emit('timing', $event)"
