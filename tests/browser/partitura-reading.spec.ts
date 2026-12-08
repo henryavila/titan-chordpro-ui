@@ -49,3 +49,63 @@ test('partitura reading without repeats shows no play caption', async ({ page })
   await expect(page.locator('.titan-chordpro-score-plays')).toHaveCount(0)
   await expect(page.locator('[data-score-plays]')).toHaveCount(0)
 })
+
+test('partitura highlights the bar being played while it rolls', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.addInitScript(() => localStorage.setItem('titan-chordpro:user-preferences', JSON.stringify({ metFollow: false })))
+  await page.goto('/?chart=song-full')
+  await page.getByRole('button', { name: 'Partitura da música' }).click()
+  await expect(page.locator('[data-titan-chordpro-reading]')).toHaveAttribute('data-titan-chordpro-reading', 'partitura')
+  const systems = page.locator('[data-score-system]')
+  await expect.poll(async () => systems.count()).toBeGreaterThan(2)
+  await expect
+    .poll(async () => Number(await systems.first().getAttribute('data-score-seconds')))
+    .toBeGreaterThan(0)
+  // Stopped at the top, there is no band.
+  await expect(page.locator('[data-score-band]')).toHaveCount(0)
+  await page.clock.install()
+  await page.getByRole('button', { name: 'Rolar', exact: true }).first().evaluate((el: HTMLButtonElement) => el.click())
+  await page.clock.runFor(2500)
+  await expect(page.getByRole('button', { name: 'Parar', exact: true }).first()).toBeVisible()
+  await expect(page.locator('[data-score-band]')).toHaveCount(1)
+  const position = () => page.locator('[data-score-band]').evaluate((el) => {
+    const nodes = [...document.querySelectorAll('[data-score-system]')]
+    const system = el.closest('[data-score-system]')
+    return { system: nodes.indexOf(system), left: parseFloat((el as HTMLElement).style.left) || 0 }
+  })
+  const before = await position()
+  await page.clock.runFor(5000)
+  await expect(page.locator('[data-score-band]')).toHaveCount(1)
+  const after = await position()
+  expect(after.system > before.system || (after.system === before.system && after.left > before.left)).toBe(true)
+})
+
+test('stopping at the top removes the band and solo cards never show one', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.addInitScript(() => localStorage.setItem('titan-chordpro:user-preferences', JSON.stringify({ metFollow: false })))
+  await page.goto('/?chart=song-full')
+  // Notation card in Cifra reading: systems may render, the band never does.
+  await expect(page.locator('[data-score-band]')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Partitura da música' }).click()
+  await expect(page.locator('[data-titan-chordpro-reading]')).toHaveAttribute('data-titan-chordpro-reading', 'partitura')
+  await expect(page.locator('[data-score-system]').first()).toBeVisible()
+  await expect(page.locator('[data-score-band]')).toHaveCount(0)
+  await page.clock.install()
+  await page.clock.pauseAt(new Date(Date.now() + 1000))
+  await page.getByRole('button', { name: 'Rolar', exact: true }).first().evaluate((el: HTMLButtonElement) => el.click())
+  await page.getByRole('button', { name: 'Parar', exact: true }).first().evaluate((el: HTMLButtonElement) => el.click())
+  await expect(page.locator('[data-score-band]')).toHaveCount(0)
+})
+
+test('partitura labels the file section markers above the staff', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto('/?chart=song-full')
+  await page.getByRole('button', { name: 'Partitura da música' }).click()
+  await expect(page.locator('[data-titan-chordpro-reading]')).toHaveAttribute('data-titan-chordpro-reading', 'partitura')
+  const chorus = page.locator('.titan-chordpro-score-marker', { hasText: 'Chorus' }).first()
+  await expect.poll(async () => chorus.count()).toBeGreaterThan(0)
+  await expect(chorus).toBeVisible()
+  await expect
+    .poll(async () => chorus.evaluate((el) => getComputedStyle(el).fontSize))
+    .toBe('11px')
+})

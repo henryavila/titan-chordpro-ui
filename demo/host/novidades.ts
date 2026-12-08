@@ -8,7 +8,7 @@ import repeatUrl from '../../fixtures/notation/repeat-alternate-endings.gp?url'
  * pointing at a bundled notation fixture. The next feature adds one entry
  * to {@link NOVIDADE_SCORES} and one branch to {@link novidadeChart}.
  */
-export type NovidadeId = 'ritornelo' | 'trecho'
+export type NovidadeId = 'ritornelo' | 'trecho' | 'compasso'
 
 /** Stable score refs used inside the novidade charts, served from bundled fixtures. */
 export const NOVIDADE_SCORES: Record<string, string> = {
@@ -35,6 +35,13 @@ export function novidadeChart(novidade: string | null): string | null {
     // Distortion guitar (track 5 has TAB); bars 46–53 are the 8-bar chorus.
     return withScore(
       '{x_titan_score: src="novidade/full-song.gp" track=5 start=46 end=53 name="Solo do refrão"}',
+    )
+  }
+  if (novidade === 'compasso') {
+    // Whole-song staff on the distortion guitar: rolling highlights the bar
+    // being played and the file's section names (Chorus) sit above the staff.
+    return withScore(
+      '{x_titan_score: src="novidade/full-song.gp" track=5 start=1 name="Partitura da música"}',
     )
   }
   return null

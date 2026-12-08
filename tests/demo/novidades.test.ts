@@ -13,6 +13,7 @@ describe('novidades do alphaTab', () => {
     expect(demosOf('alphatab').map((d) => d.id)).toEqual([
       'novidade-ritornelo',
       'novidade-trecho',
+      'novidade-compasso',
     ])
     const w = mount(Hub)
     const groups = w.findAll('[data-group]').map((g) => g.attributes('data-group'))
@@ -20,6 +21,7 @@ describe('novidades do alphaTab', () => {
     const hrefs = w.findAll('a').map((a) => a.attributes('href'))
     expect(hrefs).toContain('/standalone.html?novidade=ritornelo')
     expect(hrefs).toContain('/standalone.html?novidade=trecho')
+    expect(hrefs).toContain('/standalone.html?novidade=compasso')
     for (const demo of demosOf('alphatab')) {
       expect(DEMOS).toContainEqual(expect.objectContaining({ id: demo.id }))
       expect(w.get(`[data-demo="${demo.id}"]`).text()).toBeTruthy()
@@ -30,12 +32,14 @@ describe('novidades do alphaTab', () => {
   it('reads the novidade flag from the query', () => {
     expect(labQuery('?novidade=ritornelo').novidade).toBe('ritornelo')
     expect(labQuery('?novidade=trecho').novidade).toBe('trecho')
+    expect(labQuery('?novidade=compasso').novidade).toBe('compasso')
     expect(labQuery('').novidade).toBeNull()
   })
 
   it.each([
     ['ritornelo', 'repeat-alternate-endings.gp'],
     ['trecho', 'full-song.gp'],
+    ['compasso', 'full-song.gp'],
   ])('?novidade=%s resolves to a chart with the %s score', (novidade, file) => {
     const source = novidadeChart(novidade)
     expect(source).toContain('{x_titan_score:')
@@ -45,6 +49,7 @@ describe('novidades do alphaTab', () => {
   it.each([
     ['ritornelo', 'repeat-alternate-endings.gp'],
     ['trecho', 'full-song.gp'],
+    ['compasso', 'full-song.gp'],
   ])('standalone opens ?novidade=%s on its chart', (novidade, file) => {
     const prev = window.location.search
     window.history.replaceState({}, '', `?novidade=${novidade}`)
