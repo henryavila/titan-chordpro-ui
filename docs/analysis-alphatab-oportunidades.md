@@ -191,3 +191,12 @@ mas o VISAO.md exclui sync de áudio. Registrar como possibilidade, não impleme
 
 Cada feature segue o AGENTS.md: MINOR no semver, linha em `## [Unreleased]` no
 CHANGELOG escrita para o músico, fixtures reais em `fixtures/`.
+
+## 6. Decisões do dono do produto (2026-12-08)
+
+- **Versão:** fica no alphaTab 1.8.x (`>=1.8.4 <1.9`). O 1.9 exige a marca visível "♪ alphaTab.net" em toda partitura, e removê-la exige permissão dos mantenedores (https://alphatab.net/docs/attribution). Subir de versão só com essa permissão ou aceitando a marca.
+- **Ritornelo no modo Partitura:** a página desce uma vez só (linear). Cada compasso fica na tela pelo tempo somado de todas as vezes que é tocado, e o ritornelo ganha um aviso visual. A tela não pula de volta.
+- **Transposição:** a Partitura transpõe com a cifra. A TAB mantém as casas do arquivo e mostra o aviso "TAB no tom original".
+- **Escopo:** todas as features (F1–F6) serão feitas. F5 e F6 começam por um documento de desenho aprovado antes do código. A F6 muda o VISAO.md (sync de áudio deixa de ser fora de escopo para a partitura).
+- **Regra para todas:** nada muda no que já aparece por padrão. Opções novas ficam no menu de três pontos ou no cartão do solo.
+- **Fixtures novas** (alphaTab `9dc087c`): `repeat-alternate-endings.gp`, `directions.gp`, `lyrics.gp`, `beat-lyrics.gp`, `syncpoints.gp`.
