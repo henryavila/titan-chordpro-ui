@@ -27,6 +27,10 @@ export type UseExportOpts = {
   source: () => string
   semitones: () => number
   capo: () => number
+  /** Transposition the notation staff follows (view mode; 0 in edit). */
+  transpose: () => number
+  /** Spelling of the transposed key at the tritone (6 sharps or 6 flats). */
+  flats: () => boolean
   /** Raw `{title:}` — callers apply `??` or `||` the way each export already did. */
   title: () => string | undefined
   key: () => string | null
@@ -171,7 +175,7 @@ export function useExport(opts: UseExportOpts) {
           notation,
           renderNotation: async (text, mode) => {
             const { renderPdfNotation } = await import('../chart/pdf-notation')
-            return renderPdfNotation(text, mode, opts.resolveScore(), opts.tabRhythm())
+            return renderPdfNotation(text, mode, opts.resolveScore(), opts.tabRhythm(), opts.transpose(), opts.flats())
           },
           personal: opts.personal(),
           accent: opts.accent(),

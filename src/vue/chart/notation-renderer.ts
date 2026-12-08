@@ -19,6 +19,10 @@ function loadFont(): Promise<void> {
 
 export async function drawNotation(score: model.Score, reference: ScoreReference, options: {
   mode: 'tab' | 'score'; rhythm?: TabRhythm; width: number; scale: number; palette: NotationPalette; engine?: 'svg' | 'html5'; noteNames?: boolean; noteNameFormat?: NoteNameFormat
+  /** Chart transposition in semitones. The staff follows; TAB ignores it. */
+  transpose?: number
+  /** Spelling of the transposed key at the tritone (6 sharps or 6 flats). */
+  flats?: boolean
 }): Promise<NotationSystem[]> {
   await loadFont()
   const alpha = await import('@coderline/alphatab')
@@ -29,13 +33,16 @@ export async function drawNotation(score: model.Score, reference: ScoreReference
   score.stylesheet.barNumberDisplay = alpha.model.BarNumberDisplay.AllBars
   const track = excerptTrack(score, reference.track, reference.start, reference.end)
   if (options.mode === 'tab' && !hasTab(track)) throw new Error('Um dos solos não contém posições nas cordas. Escolha Partitura ou Nenhum.')
+  // TAB keeps the frets of the file: only the staff moves, never the TAB.
+  const settings = new alpha.Settings()
+  const semis = options.mode === 'score' ? (options.transpose ?? 0) : 0
+  if (semis !== 0) applyChartTransposition(settings, score, reference.track - 1, semis, options.flats === true)
   for (const staff of track.staves) {
     staff.showStandardNotation = options.mode === 'score'
     staff.showTablature = options.mode === 'tab' && staff.isStringed
     staff.showSlash = false
     staff.showNumbered = false
   }
-  const settings = new alpha.Settings()
   const engine = options.engine ?? 'svg'
   settings.core.engine = engine
   settings.core.useWorkers = false
@@ -87,7 +94,7 @@ export async function drawNotation(score: model.Score, reference: ScoreReference
     renderer.renderScore(score, [reference.track - 1])
     if (failure) throw failure
     if (!systems.length) throw new Error('O trecho não contém notas para desenhar.')
-    if (options.noteNames) for (const system of systems) system.noteNames = namesInSystem(renderer, system, reference.start, options.mode, options.noteNameFormat ?? 'letter')
+    if (options.noteNames) for (const system of systems) system.noteNames = namesInSystem(renderer, system, reference.start, options.mode, options.noteNameFormat ?? 'letter', semis)
     return systems
   } finally { renderer.destroy() }
 }
@@ -97,13 +104,48 @@ const FLAT_NAMES = ['Dó', 'Ré♭', 'Ré', 'Mi♭', 'Mi', 'Fá', 'Sol♭', 'Sol
 const SHARP_LETTERS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
 const FLAT_LETTERS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B']
 
+/**
+ * Move a key signature by semitones along the circle of fifths (a fifth is
+ * +7 semitones). Enharmonics collapse to the spelling with fewer accidentals;
+ * a tritone lands on 6 sharps unless `flats` asks for 6 flats.
+ */
+export function transposeKeySignature(key: number, semis: number, flats: boolean): number {
+  if (semis === 0) return key
+  const fifth = (((key + 7 * semis) % 12) + 12) % 12
+  if (fifth < 6) return fifth
+  if (fifth > 6) return fifth - 12
+  return flats ? -6 : 6
+}
+
+/**
+ * Transpose the rendered track of a private rendering copy by semitones.
+ * The public per-track setting documents the shift, but ScoreRenderer never
+ * runs applyPitchOffsets itself, so mirror its assignment (`transpositionPitch`)
+ * on the copy: the staff (and `realValue`, hence the note names) moves while
+ * the TAB fret numbers stay untouched. alphaTab does not move the key
+ * signature with the pitch, so shift every master bar of the copy along the
+ * circle of fifths; the key signature type (major/minor) is preserved.
+ */
+function applyChartTransposition(
+  settings: import('@coderline/alphatab').Settings,
+  score: model.Score, trackIndex: number, semis: number, flats: boolean,
+): void {
+  const pitches = new Array(score.tracks.length).fill(0)
+  pitches[trackIndex] = semis
+  settings.notation.transpositionPitches = pitches
+  const track = score.tracks[trackIndex]
+  if (track) for (const staff of track.staves) staff.transpositionPitch = -semis
+  for (const each of score.tracks) for (const staff of each.staves) for (const bar of staff.bars)
+    bar.keySignature = transposeKeySignature(Number(bar.keySignature), semis, flats) as model.KeySignature
+}
+
 function pitchName(value: number, flats: boolean, format: NoteNameFormat): string {
   const pitch = ((Math.round(value) % 12) + 12) % 12
   return (format === 'solfege' ? (flats ? FLAT_NAMES : SHARP_NAMES) : (flats ? FLAT_LETTERS : SHARP_LETTERS))[pitch]!
 }
 
 /** The lookup uses document coordinates; each partial render is one staff system. */
-function namesInSystem(renderer: import('@coderline/alphatab').rendering.ScoreRenderer, system: NotationSystem, start: number, mode: 'tab' | 'score', format: NoteNameFormat): NoteName[] {
+function namesInSystem(renderer: import('@coderline/alphatab').rendering.ScoreRenderer, system: NotationSystem, start: number, mode: 'tab' | 'score', format: NoteNameFormat, transpose: number): NoteName[] {
   const lookup = renderer.boundsLookup
   if (!lookup) return []
   const staffSystem = lookup.staffSystems.find(bounds => bounds.bars.some(bar => bar.index === system.first - 1))
@@ -115,8 +157,10 @@ function namesInSystem(renderer: import('@coderline/alphatab').rendering.ScoreRe
     for (const bar of master.bars) for (const beat of bar.beats) {
       const notes = beat.beat.notes.filter(note => !note.isPercussion && Number.isFinite(note.realValue))
       if (!notes.length) continue
+      // The transposed key signature lives on the rendering copy; the pitch
+      // shift arrives here because score note names read concert pitch.
       const flats = Number(bar.bar.keySignature) < 0
-      const names = notes.map(note => pitchName(note.calculateRealValue(mode === 'tab', true), flats, format))
+      const names = notes.map(note => pitchName(note.calculateRealValue(mode === 'tab', true) + (mode === 'score' ? transpose : 0), flats, format))
       const x = beat.onNotesX - staffSystem.realBounds.x
       const key = `${Math.round(x)}:${names.join('/')}`
       if (seen.has(key)) continue

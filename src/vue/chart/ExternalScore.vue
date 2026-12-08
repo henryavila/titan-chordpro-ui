@@ -26,6 +26,10 @@ const props = defineProps<{
   resolveScore?: (src: string) => string
   /** Whole-song staff. The page is the partitura; TAB stays in the chart. */
   lockScore?: boolean
+  /** Chart transposition in semitones (view mode; 0 in edit). The staff follows; TAB keeps the file's frets. */
+  transpose?: number
+  /** Spelling of the transposed key at the tritone (6 sharps or 6 flats). */
+  flats?: boolean
   /** Controlled zoom. Omit it and the card keeps its own. 0 is automatic. */
   zoom?: number
 }>()
@@ -76,6 +80,7 @@ const resolvedUrl = computed(() => {
   } catch { return '' }
 })
 const zoomLabel = computed(() => `${Math.round(scoreAutoScale(host.value?.clientWidth || 320) * 100)}%`)
+const originalKeyNote = computed(() => !loading.value && !error.value && view.value === 'tab' && (props.transpose ?? 0) !== 0)
 const noteLaneHeight = (system: NotationSystem) => `${(system.noteNames.reduce((max, name) => Math.max(max, name.row), 0) + 1) * 20}px`
 let score: model.Score | null = null
 let reference: ScoreReference | null = null
@@ -104,6 +109,7 @@ async function redraw() {
     const rendered = await drawNotation(score, reference, {
       mode: view.value, rhythm: props.preview ? reference.rhythm : preference.value.value ?? reference.rhythm, width: host.value.clientWidth || 320, scale: scale.value,
       noteNames: !props.preview && noteNames.value.value, noteNameFormat: props.noteNameFormat,
+      transpose: props.transpose ?? 0, flats: props.flats === true,
       palette: { ink: value('--text', '#13161d'), secondary: value('--text', '#13161d'),
         line: value('--muted', '#737b88'), accent: value('--chord', '#17713c') },
     })
@@ -191,7 +197,7 @@ async function onDownload() {
   }
 }
 watch([() => props.text, resolvedUrl], () => { localView.value = 'tab'; load() })
-watch([view, zoom, preference.value, noteNames.value, () => props.theme, () => props.noteNameFormat], redraw, { flush: 'post' })
+watch([view, zoom, preference.value, noteNames.value, () => props.theme, () => props.noteNameFormat, () => props.transpose, () => props.flats], redraw, { flush: 'post' })
 onMounted(() => {
   load()
   observer = new ResizeObserver(() => {
@@ -262,6 +268,7 @@ defineExpose({
     <p v-if="error" role="alert">{{ error }} <button type="button" @click="load">Tentar novamente</button></p>
     <p v-if="downloadError" role="alert">{{ downloadError }}</p>
     <p v-else-if="!loading && !tabAvailable && !lockScore">Este arquivo não traz posições nas cordas para exibir TAB.</p>
+    <p v-if="originalKeyNote">TAB no tom original</p>
     <div class="titan-chordpro-notation-paper"><div ref="host" class="titan-chordpro-notation-systems">
       <div v-for="(system, i) in systems" :key="i" class="titan-chordpro-notation-system"
         :data-first-bar="system.first" :data-last-bar="system.last"

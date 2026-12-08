@@ -1118,7 +1118,10 @@ antes de atualizar o pacote.
 A prévia do editor sempre mostra o padrão que está sendo editado.
 O desenho SVG reorganiza os compassos conforme a largura e mantém escala mínima
 de 110%; um compasso muito denso pode rolar horizontalmente sem diminuir as notas.
-O zoom manual vai até 200%. A notação conserva o tom do arquivo original.
+O zoom manual vai até 200%. A partitura acompanha o tom da cifra: transpor a cifra
+transpõe a pauta dos solos e da leitura Partitura (o capotraste não muda a pauta,
+que mostra o som real). A TAB mantém as casas do arquivo e, com a cifra fora do
+tom original, avisa **TAB no tom original** abaixo do título do trecho.
 
 Instale o peer opcional `@coderline/alphatab` (>=1.8.4 <1.9). Ele é carregado apenas
 quando se abre um solo externo. A linha 1.9 não é suportada. A fonte Bravura acompanha o pacote, sem CDN,
@@ -1151,15 +1154,17 @@ O source usa uma diretiva única para cada referência externa:
 
 O atributo opcional `name="Solo de entrada"` (`ScoreReference.name`) identifica
 o trecho na cifra e no PDF. Referências antigas, sem nome, mostram **Solo**.
-Na leitura, o cabeçalho mostra somente esse nome, sem faixa, intervalo ou aviso
-de tom original. Nos três pontos, **Baixar** entrega o arquivo original no aparelho, com esse
+Na leitura, o cabeçalho mostra somente esse nome, sem faixa ou intervalo. Com a
+cifra transposta, a TAB avisa **TAB no tom original** abaixo do título; a
+partitura acompanha o tom da cifra sem aviso. Nos três pontos, **Baixar**
+entrega o arquivo original no aparelho, com esse
 mesmo nome e a extensão do Guitar Pro/MusicXML (`Solo de entrada.gp`). Sem
 nome, o arquivo baixa como `Solo` mais a extensão original. Logo abaixo,
 **Baixar só o trecho (.gp)** entrega um arquivo novo só com a faixa e os
 compassos do trecho (`Solo de entrada.gp`), para levar o recorte a outro
 programa sem o resto da música, e **Baixar MIDI do trecho** entrega o mesmo
 recorte em MIDI (`Solo de entrada.mid`). O arquivo original e a cifra não
-mudam. A notação continua no tom do arquivo. A seta no canto do card
+mudam. A seta no canto do card
 oculta ou mostra o conteúdo, mantendo o título visível; não flutua sobre a cifra.
 O card aproveita uma área mais larga que a coluna da letra no desktop e respeita
 a largura disponível no celular e no componente incorporado.
@@ -1178,7 +1183,7 @@ O arquivo Guitar Pro/MusicXML e suas durações não são modificados. Os helper
 para a notação simplificada do editor; bends, vozes e durações permanecem no
 arquivo. Alterar ou cancelar o trecho não modifica os bytes originais.
 
-Limites desta entrega: a transposição da cifra não transpõe o arquivo externo;
+Limites desta entrega:
 o HTML estático identifica o trecho, sem desenhar a pauta externa.
 A seleção de compassos não fornece sincronização de áudio nem tempo exato para
 a auto-rolagem da cifra. Na lente Só letra, o trecho é ocultado como as outras partituras.
@@ -1192,9 +1197,10 @@ velocidade da rolagem. Se o arquivo tem repetição (reprise, casinhas de 1./2.
 ou D.S./Coda), a pauta desce uma vez só, sem voltar para trás: o compasso
 repetido segura a tela pelo tempo de todas as vezes que toca, e a linha que
 repete avisa acima da pauta quantas vezes ela toca (`Toca 2×`). A− e A+ mudam
-o zoom da pauta. Transposição, capo,
-graus, comentários e ajuste ao espaço ficam na leitura Cifra, porque não
-alteram o arquivo. Um solo que não cobre o arquivo inteiro não abre esse modo.
+o zoom da pauta. Transpor a cifra transpõe a pauta desta leitura (o capo não
+muda a pauta, que mostra o som real); os controles de tom, os graus, os
+comentários e o ajuste ao espaço ficam na leitura Cifra, porque não alteram
+o arquivo. Um solo que não cobre o arquivo inteiro não abre esse modo.
 
 Referência do motor: https://alphatab.net/docs/introduction
 
@@ -1203,8 +1209,10 @@ Referência do motor: https://alphatab.net/docs/introduction
 
 Ao tocar **Exportar → Documento PDF**, uma cifra com solos Guitar Pro/MusicXML
 pede **TAB**, **Partitura** ou **Nenhum**, e só baixa após **Gerar PDF**. O desenho
-é preparado para papel, em preto no branco, no tom original do arquivo, com os
-compassos selecionados e quebra de página entre sistemas completos. Não depende
+é preparado para papel, em preto no branco, com os
+compassos selecionados e quebra de página entre sistemas completos. A Partitura
+sai no tom em que a cifra está (transpor a cifra transpõe a pauta); a TAB sai
+com as casas do arquivo. Não depende
 do zoom, tema ou da parte visível na tela. Em TAB, respeita a preferência pessoal de ritmo ou, sem ela, o padrão de cada trecho. Se um arquivo não tiver TAB, a escolha
 continua aberta com uma mensagem para escolher Partitura ou Nenhum. Falhas de
 leitura/desenho interrompem o download; não se gera um PDF com o solo faltando.

@@ -66,6 +66,10 @@ const props = withDefaults(
     insertItems?: Array<{ icon: TitanChordproIconName; label: string; go: () => void }>
     /** The page is this staff. No excerpt card, and the view stays on the partitura. */
     songScore?: boolean
+    /** Chart transposition in semitones (view mode; 0 in edit). The staff follows; TAB keeps the file's frets. */
+    transpose?: number
+    /** Spelling of the transposed key at the tritone (6 sharps or 6 flats). */
+    flats?: boolean
     /** Zoom of that staff. 0 is automatic. */
     scoreZoom?: number
   }>(),
@@ -81,6 +85,8 @@ const props = withDefaults(
     diagrams: true,
     insertItems: () => [],
     songScore: false,
+    transpose: 0,
+    flats: false,
   },
 )
 
@@ -222,6 +228,8 @@ useChartBodyEffects(props, bodyEl)
             :note-name-format="noteNameFormat"
             :preferred-view="preferredView(i)"
             :lock-score="isSongStaff(songScore, block)"
+            :transpose="transpose"
+            :flats="flats"
             :zoom="scoreZoom"
             :bind="(el) => bindScore(i, el)"
             @view-change="emit('scoreViewChange', i, $event)"
