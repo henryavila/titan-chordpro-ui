@@ -96,7 +96,7 @@ for (const engine of ['svg', 'html5'] as const) {
   })
 }
 
-test('svg: the combined staff follows chart transposition in TAB view', async ({ page }) => {
+test('svg: the combined view keeps the file key and the card warns about the original key', async ({ page }) => {
   await page.goto('/notation.html')
   const drawn = await page.evaluate(async ({ root }) => {
     const { loadNotation } = await import(`${root}/src/vue/chart/notation-loader.ts`)
@@ -110,24 +110,29 @@ test('svg: the combined staff follows chart transposition in TAB view', async ({
     }
     return { combined0: await draw(0), combined2: await draw(2) }
   }, { root: `/@fs${process.cwd()}` })
-  // The combined staff is engraved in the file's key unless it follows the
-  // transposition: +2 must redraw it, one staff step higher (F reads G).
-  expect(drawn.combined2).not.toBe(drawn.combined0)
-  const heads0 = noteHeads(drawn.combined0)
-  const heads2 = noteHeads(drawn.combined2)
-  expect(heads0.length).toBeGreaterThan(0)
-  expect(heads2).toHaveLength(heads0.length)
-  // Staff lines stack the TAB below, so they no longer start at x=8: read the
-  // step from the first two lines sharing the same origin instead.
-  const linePair = [...drawn.combined0.matchAll(/<rect x="([0-9.\-eE+]+)" y="([0-9.]+)" width="([0-9.]+)" height="1\.287"/g)]
-    .map(m => ({ x: m[1], y: Number(m[2]), w: m[3] }))
-  const first = linePair[0]!
-  const second = linePair.find(line => line.x === first.x && line.w === first.w && line.y > first.y)!
-  const step = (second.y - first.y) / 2
-  expect(step).toBeGreaterThan(0)
-  for (let i = 0; i < heads0.length; i++) {
-    expect(heads2[i]!.y - heads0[i]!.y).toBeCloseTo(-step, 1)
-  }
+  // Neither the staff nor the TAB moves: the combined drawing stays in the
+  // file's key, so +2 renders exactly like 0.
+  expect(drawn.combined2).toBe(drawn.combined0)
+  // The TAB keeps the frets of the file.
+  const tabFrets = (svg: string) => [...svg.matchAll(/<text[^>]*>(\d)<\/text>/g)].map(m => m[1])
+  const frets0 = tabFrets(drawn.combined0)
+  const frets2 = tabFrets(drawn.combined2)
+  expect(frets0.length).toBeGreaterThan(0)
+  expect(frets2).toEqual(frets0)
+  expect([...new Set(frets0)].sort()).toEqual(['1', '2', '3', '4'])
+  // The card says the TAB stays in the original key while the chart is transposed.
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto('/?chart=song-score')
+  const card = page.locator('.titan-chordpro-notation-card', { hasText: 'Pauta da música' })
+  await expect(card.locator('.titan-chordpro-notation-paper svg').first()).toBeVisible()
+  await card.getByRole('button', { name: 'Opções de Pauta da música' }).click()
+  await page.getByRole('button', { name: 'Exibição' }).click()
+  await page.getByRole('button', { name: 'TAB e Partitura juntas' }).click()
+  await page.keyboard.press('Escape')
+  await expect(card.getByText('TAB no tom original')).toHaveCount(0)
+  await page.locator('[data-transpose-up]').click()
+  await page.locator('[data-transpose-up]').click()
+  await expect(card.getByText('TAB no tom original')).toBeVisible()
 })
 
 test('svg: the tritone spells sharps unless flats asks for flats', async ({ page }) => {

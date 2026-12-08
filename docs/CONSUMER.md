@@ -1119,8 +1119,10 @@ A escolha de exibir fica no mesmo `STORE_KEYS.prefs` (campo `noteNames`, padrão
 desligado), vale para os solos do leitor e não muda o arquivo nem o PDF.
 Abaixo de **Notas**, o grupo **Exibição** guarda quatro formas de ver o solo,
 todas desligadas no começo: **TAB e Partitura juntas** desenha a pauta e a TAB
-do mesmo trecho juntas (enquanto ligada, o interruptor
-TAB/Partitura fica travado e só aparece quando o arquivo tem TAB),
+do mesmo trecho juntas (só aparece quando o arquivo tem TAB; enquanto ligada,
+o interruptor TAB/Partitura fica travado). Com ela ligada, transpor a cifra
+não muda o desenho: pauta e TAB ficam no tom do arquivo e, com a cifra fora
+do tom original, o trecho avisa **TAB no tom original** como na TAB sozinha.
 **Cancioneiro** mostra bends, let ring e whammy de forma simplificada, como nos
 songbooks, **Barras de ritmo** soma os riscos de ritmo da guitarra base à
 pauta atual e **Diagramas do arquivo** mostra as formas de acorde guardadas no
@@ -1142,7 +1144,8 @@ O desenho SVG reorganiza os compassos conforme a largura e mantém escala mínim
 de 110%; um compasso muito denso pode rolar horizontalmente sem diminuir as notas.
 O zoom manual vai até 200%. A partitura acompanha o tom da cifra: transpor a cifra
 transpõe a pauta dos solos e da leitura Partitura (o capotraste não muda a pauta,
-que mostra o som real). A TAB mantém as casas do arquivo e, com a cifra fora do
+que mostra o som real; com **TAB e Partitura juntas** o desenho fica no tom do
+arquivo). A TAB mantém as casas do arquivo e, com a cifra fora do
 tom original, avisa **TAB no tom original** abaixo do título do trecho.
 
 Instale o peer opcional `@coderline/alphatab` (>=1.8.4 <1.9). Ele é carregado apenas

@@ -84,7 +84,7 @@ const resolvedUrl = computed(() => {
   } catch { return '' }
 })
 const zoomLabel = computed(() => `${Math.round(scoreAutoScale(host.value?.clientWidth || 320) * 100)}%`)
-const originalKeyNote = computed(() => !loading.value && !error.value && view.value === 'tab' && (props.transpose ?? 0) !== 0)
+const originalKeyNote = computed(() => !loading.value && !error.value && (props.transpose ?? 0) !== 0 && (view.value === 'tab' || display.value.value.combined))
 const noteLaneHeight = (system: NotationSystem) => `${(system.noteNames.reduce((max, name) => Math.max(max, name.row), 0) + 1) * 20}px`
 /** Master bar (1-based) holding the linear playhead, or -1 at/below the top. */
 const currentMasterBar = computed(() => {
