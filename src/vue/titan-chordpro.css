@@ -4508,7 +4508,7 @@ div.titan-chordpro-head-id {
 .titan-chordpro-notation-paper { background: transparent; color: var(--text); overflow-x: auto; border-radius: 6px; }
 .titan-chordpro-note-names { position: relative; height: 20px; color: var(--chord); font: 600 11px/20px sans-serif; white-space: nowrap; }
 .titan-chordpro-note-name { position: absolute; transform: translateX(-50%); }
-.titan-chordpro-score-plays { margin: 0 0 4px; color: var(--muted); font-size: 11px; font-weight: 600; }
+.titan-chordpro-external-score .titan-chordpro-score-plays { margin: 0 0 4px; color: var(--muted); font-size: 11px; font-weight: 600; }
 .titan-chordpro-external-score p { font-size: 13px; line-height: 1.5; }
 .titan-chordpro-score-zoom { position: relative; max-width: 100%; }
 .titan-chordpro-score-zoom-trigger, .titan-chordpro-score-zoom-option {
