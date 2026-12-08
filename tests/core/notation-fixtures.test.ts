@@ -42,7 +42,9 @@ describe('notation fixtures (alphaTab 9dc087c)', () => {
 
   it('syncpoints.gp loads with a backing track and bar sync points', () => {
     const score = loadScore('syncpoints.gp')
-    expect(score.backingTrack).not.toBeNull()
+    expect(score.backingTrack).toBeDefined()
+    expect(score.backingTrack?.rawAudioFile).toBeInstanceOf(Uint8Array)
+    expect(score.backingTrack?.rawAudioFile?.length).toBeGreaterThan(0)
     const bars = score.masterBars.filter((bar) => bar.syncPoints && bar.syncPoints.length > 0)
     expect(bars.length).toBe(7)
     expect(bars.reduce((sum, bar) => sum + (bar.syncPoints?.length ?? 0), 0)).toBe(9)
