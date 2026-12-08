@@ -100,3 +100,16 @@ verifica o que a 1.8.4 realmente entrega antes de prometer "linha certa".
    consumidor precisa servir arquivos extras)?
 3. **F6:** aceitar o escopo "só arquivo GP8 com gravação embutida" e atualizar o VISAO.md?
 4. **F5:** aceitar a etapa 1 (formato opcional, nada antigo muda) e deixar a etapa 2 para depois?
+
+## Decisões tomadas (2026-12-08)
+
+1. **Ouvir:** no menu ⋯, abrindo uma barra no cartão do solo.
+2. **Motor:** o player completo do alphaTab (`AlphaTabApi`) com worker e worklet, em vez de saída própria.
+   Consequência: o app consumidor precisa servir os arquivos de worker/worklet do alphaTab e
+   configurar o plugin de bundler (`@coderline/alphatab-vite` 1.8.x, ou equivalente), e isso vai
+   para o CONSUMER.md e o changelog como ajuste obrigatório para quem quiser o Ouvir. Sem essa
+   configuração o Ouvir não aparece; o resto do app não muda. O player desenha num contêiner
+   escondido; o Titan continua mostrando os próprios sistemas e desenha o cursor a partir dos
+   eventos e do `tickCache` do player.
+3. **F6:** escopo aceito (arquivo GP8 com gravação embutida e pontos de sincronia). VISAO.md atualizado no cartão da F6.
+4. **F5:** só a etapa 1 (formato `format=alphatex` opcional). A etapa 2 fica para depois.
