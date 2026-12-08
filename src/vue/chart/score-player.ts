@@ -104,7 +104,7 @@ export function computePlaybackRange(
 function createHiddenHost(): HTMLDivElement {
   const container = document.createElement('div')
   container.setAttribute('aria-hidden', 'true')
-  container.dataset.titanScorePlayer = ''
+  container.dataset.titanChordproScorePlayer = ''
   Object.assign(container.style, {
     position: 'fixed',
     left: '-9999px',
@@ -206,8 +206,9 @@ function guardWorkletPauseRace(player: unknown): void {
 
 /**
  * Checks whether alphaTab's worker-based synthesizer can start in this host.
- * The probe renders one note with the bundled SoundFont and starts playback,
- * so it only reports available when the worker comes up, the SoundFont loads
+ * The probe renders one note with the bundled SoundFont and starts playback
+ * with the master volume at 0, so it only reports available when the worker
+ * comes up, the SoundFont loads
  * and the audio worklet actually produces samples. A broken worklet reports
  * playing with no audio, hence waiting for `player.ready` alone is not enough.
  * Returns false without throwing when the environment or bundler plugin is missing.
@@ -246,8 +247,10 @@ export async function scorePlayerAvailable(): Promise<boolean> {
     api.tex(AVAILABILITY_TEX)
     if (!(await waitForPlaybackReady(player, remaining(), worker, api))) return false
 
-    // Start the audio worklet and require audible progress: without it the
-    // player reports playing with no audio.
+    // Start the audio worklet silently and require audible progress: without it
+    // the player reports playing with no audio. Master volume 0 keeps the
+    // one-note probe inaudible while the worklet still has to advance.
+    api.masterVolume = 0
     api.play()
     const audible = await waitForAudibleProgress(api, remaining())
     try {

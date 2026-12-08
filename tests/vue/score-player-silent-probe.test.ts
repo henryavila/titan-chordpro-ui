@@ -1,0 +1,110 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { scorePlayerAvailable } from '../../src/vue/chart/score-player'
+
+const probe = vi.hoisted(() => ({
+  /** masterVolume observed on the probe api every time play() runs. */
+  volumesAtPlay: [] as number[],
+  /** When false the fake worklet never advances: the probe must report false. */
+  progress: true,
+}))
+
+vi.mock('@coderline/alphatab', () => {
+  class Emitter<T> {
+    private handlers = new Set<(arg: T) => void>()
+    on(cb: (arg: T) => void): () => void {
+      this.handlers.add(cb)
+      return () => {
+        this.handlers.delete(cb)
+      }
+    }
+    fire(arg: T): void {
+      for (const handler of [...this.handlers]) handler(arg)
+    }
+  }
+
+  class Settings {
+    core: Record<string, unknown> = {}
+    player: Record<string, unknown> = {}
+    display: Record<string, unknown> = {}
+    notation: Record<string, unknown> = {}
+  }
+
+  const PlayerMode = { EnabledSynthesizer: 'enabled-synthesizer' }
+  const ScrollMode = { Off: 'off' }
+  const FontFileFormat = { Woff2: 'woff2' }
+
+  class FakePlayer {
+    isReady = false
+    isReadyForPlayback = false
+    readonly ready = new Emitter<void>()
+    readonly readyForPlayback = new Emitter<void>()
+    readonly soundFontLoadFailed = new Emitter<unknown>()
+    readonly midiLoadFailed = new Emitter<unknown>()
+  }
+
+  class AlphaTabApi {
+    readonly player = new FakePlayer()
+    readonly error = new Emitter<unknown>()
+    readonly playerPositionChanged = new Emitter<{ currentTime: number; currentTick: number }>()
+    masterVolume = 1
+    constructor(
+      readonly container: HTMLElement,
+      readonly settings: Settings,
+    ) {
+      queueMicrotask(() => {
+        this.player.isReady = true
+        this.player.ready.fire(undefined)
+      })
+    }
+    tex(_tex: string): void {
+      queueMicrotask(() => {
+        this.player.isReadyForPlayback = true
+        this.player.readyForPlayback.fire(undefined)
+      })
+    }
+    play(): boolean {
+      probe.volumesAtPlay.push(this.masterVolume)
+      if (probe.progress) {
+        queueMicrotask(() => {
+          this.playerPositionChanged.fire({ currentTime: 120, currentTick: 480 })
+        })
+      }
+      return true
+    }
+    pause(): void {}
+    stop(): void {}
+    destroy(): void {}
+  }
+
+  return { AlphaTabApi, Settings, PlayerMode, ScrollMode, FontFileFormat }
+})
+
+type MutableWindow = Record<string, unknown>
+
+function armBrowserAudio(): void {
+  vi.stubGlobal('Worker', class {})
+  const win = window as unknown as MutableWindow
+  win.AudioContext = class {}
+  win.AudioWorkletNode = class {}
+  Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true })
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  const win = window as unknown as MutableWindow
+  delete win.AudioContext
+  delete win.AudioWorkletNode
+})
+
+describe('scorePlayerAvailable silent probe', () => {
+  it('starts the one-note probe with master volume 0', async () => {
+    armBrowserAudio()
+    probe.progress = true
+    probe.volumesAtPlay.length = 0
+
+    await expect(scorePlayerAvailable()).resolves.toBe(true)
+
+    expect(probe.volumesAtPlay.length).toBeGreaterThan(0)
+    for (const volume of probe.volumesAtPlay) expect(volume).toBe(0)
+  })
+})

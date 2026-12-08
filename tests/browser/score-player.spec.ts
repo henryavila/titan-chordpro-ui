@@ -59,9 +59,9 @@ test('loads player only on demand, plays excerpt after user click, pauses, and c
   })
 
   // Hidden container exists while active, and destroy removes it.
-  await expect(page.locator('[data-titan-score-player]')).toHaveCount(1)
+  await expect(page.locator('[data-titan-chordpro-score-player]')).toHaveCount(1)
   await page.locator('#player-destroy').click()
-  await expect(page.locator('[data-titan-score-player]')).toHaveCount(0)
+  await expect(page.locator('[data-titan-chordpro-score-player]')).toHaveCount(0)
 
   expect(errors).toEqual([])
 })
@@ -137,7 +137,7 @@ test('limits playback to excerpt range, fires beats, supports speed/loop/stop, a
     timeout: 5000,
   })
   await page.locator('#player-destroy').click()
-  await expect(page.locator('[data-titan-score-player]')).toHaveCount(0)
+  await expect(page.locator('[data-titan-chordpro-score-player]')).toHaveCount(0)
 
   expect(errors).toEqual([])
 })
