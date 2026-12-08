@@ -17,6 +17,10 @@ defineProps<{
   noteNameFormat?: NoteNameFormat
   preferredView?: 'tab' | 'score'
   lockScore: boolean
+  /** Chart transposition in semitones (view mode; 0 in edit). */
+  transpose?: number
+  /** Spelling of the transposed key at the tritone (6 sharps or 6 flats). */
+  flats?: boolean
   zoom?: number
   bind?: (el: unknown) => void
 }>()
@@ -48,6 +52,8 @@ const emit = defineEmits<{
     :note-name-format="noteNameFormat"
     :preferred-view="lockScore ? 'score' : preferredView"
     :lock-score="lockScore"
+    :transpose="transpose"
+    :flats="flats"
     :zoom="lockScore ? zoom : undefined"
     @view-change="emit('viewChange', $event)"
     @edit-score="emit('editScore')"

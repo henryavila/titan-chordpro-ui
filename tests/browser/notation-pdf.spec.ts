@@ -65,3 +65,25 @@ for (const rhythm of ['base', 'none']) {
     expect((await readFile(path)).includes(Buffer.from('/Subtype /Image'))).toBe(true)
   })
 }
+
+test('PDF notation follows transposition in Partitura and keeps TAB frets', async ({ page }) => {
+  await page.goto('/notation.html')
+  const drawn = await page.evaluate(async ({ root }) => {
+    const { renderPdfNotation } = await import(`${root}/src/vue/chart/pdf-notation.ts`)
+    const { writeScoreReference } = await import(`${root}/src/core/index.ts`)
+    const url = (await import(`${root}/fixtures/notation/notes.gp?url`)).default
+    const text = writeScoreReference({ src: url, track: 1, start: 1 })
+    const images = async (mode: 'tab' | 'score', transpose: number) =>
+      (await renderPdfNotation(text, mode, undefined, undefined, transpose, false)).map((image: { data: unknown }) => image.data)
+    return {
+      tab0: await images('tab', 0),
+      tab2: await images('tab', 2),
+      score0: await images('score', 0),
+      score2: await images('score', 2),
+    }
+  }, { root: `/@fs${process.cwd()}` })
+  expect(drawn.score0.length).toBeGreaterThan(0)
+  expect(drawn.score2).toHaveLength(drawn.score0.length)
+  expect(drawn.score2).not.toEqual(drawn.score0)
+  expect(drawn.tab2).toEqual(drawn.tab0)
+})

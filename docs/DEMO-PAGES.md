@@ -30,12 +30,6 @@ para isso, o consumer implementa a API descrita no [guia](./CONSUMER.md#10-ediç
 | `?editMode=none` | Só leitura |
 | `?criar=1` | Cifra nova (`persisted`) |
 
-**Novidades do alphaTab (hub)**
-
-| Cartão | O que abre |
-|---|---|
-| Criar cifra do arquivo | `/standalone.html?criar=1`: cifra nova; no + entre blocos, Guitar Pro / MusicXML → Criar cifra deste arquivo monta o rascunho. O cartão também baixa `beat-lyrics.gp` para testar |
-
 Teste do solo: em `/standalone.html?editMode=local`, importe um arquivo pelo
 **+ entre blocos → Guitar Pro / MusicXML**, volte à leitura e envie em
 **Minha versão → Sugerir**. Em outra aba, abra
@@ -55,6 +49,14 @@ Query legado `?modes=` ainda funciona (`content`→`persisted`, `both`→`local`
 | `?lens=letra` | Já na letra — link de cantor |
 | `?lens=none` | Já na cifra, mesmo se este aparelho tinha ficado em Letra |
 | sem `lens` | última escolha deste aparelho |
+
+**Novidades do alphaTab (lab)**
+
+| URL | O que abre |
+|---|---|
+| `/standalone.html?novidade=ritornelo` | Ritornelo na Partitura: a cifra com a partitura inteira de `repeat-alternate-endings.gp`. Mude a chave para Partitura e procure o Toca 4× |
+| `/standalone.html?novidade=trecho` | Solo do refrão: trecho de 8 compassos da guitarra de `full-song.gp`. Nos três pontinhos, Baixar só o trecho (.gp) e Baixar MIDI do trecho |
+| `/standalone.html?novidade=criar-cifra` | Criar cifra do arquivo: cifra nova; na tela vazia, Guitar Pro / MusicXML → Criar cifra deste arquivo monta o rascunho direto. O cartão também baixa `beat-lyrics.gp` para testar |
 
 **Áudio de referência (lab)**
 

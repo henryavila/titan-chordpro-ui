@@ -9,6 +9,8 @@ export async function renderPdfNotation(
   mode: 'tab' | 'score',
   resolveScore?: (src: string) => string,
   rhythm?: TabRhythm,
+  transpose = 0,
+  flats = false,
 ): Promise<PdfNotationImage[]> {
   const reference = readScoreReference(text)
   if (!reference) throw new Error('Este trecho não contém um arquivo Guitar Pro ou MusicXML.')
@@ -24,7 +26,7 @@ export async function renderPdfNotation(
   } finally { clearTimeout(fetchTimer) }
   const score = await loadNotation(bytes)
   const systems = await drawNotation(score, reference, {
-    mode, rhythm, width: 2012, scale: 3, palette: PAPER_PALETTE, engine: 'html5',
+    mode, rhythm, width: 2012, scale: 3, palette: PAPER_PALETTE, engine: 'html5', transpose, flats,
   })
   return systems.map(system => ({
     data: (system.content as HTMLCanvasElement).toDataURL('image/png'),

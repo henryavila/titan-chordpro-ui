@@ -30,6 +30,8 @@ function optsFor(source: string) {
     loadBundleAsset: () => async (ref: string, kind: string) => ({
       bytes: kind === 'image' ? png : new TextEncoder().encode(`audio-for:${ref}`),
     }),
+    transpose: () => 0,
+    flats: () => false,
     defaultAudioArt: () => ({ url: 'https://cdn.example/cover.jpg', width: 512, height: 512 }),
     coverImage: () => undefined,
     slidesImage: () => undefined,

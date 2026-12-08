@@ -1,0 +1,47 @@
+import baseCho from '../../fixtures/sda/001-tudo-que-ha-de-bom-em-mim.cho?raw'
+import fullSongUrl from '../../fixtures/notation/full-song.gp?url'
+import repeatUrl from '../../fixtures/notation/repeat-alternate-endings.gp?url'
+
+/**
+ * Novidades do alphaTab: one card per new Guitar Pro / MusicXML feature.
+ * Most charts are a real fixture chart plus one `{x_titan_score:}` directive
+ * pointing at a bundled notation fixture. The next feature adds one entry
+ * to {@link NOVIDADE_SCORES} and one branch to {@link novidadeChart}.
+ * `criar-cifra` is the exception: an empty chart, so the musician starts
+ * from the empty screen and builds the chart from a file.
+ */
+export type NovidadeId = 'ritornelo' | 'trecho' | 'criar-cifra'
+
+/** Stable score refs used inside the novidade charts, served from bundled fixtures. */
+export const NOVIDADE_SCORES: Record<string, string> = {
+  'novidade/repeat-alternate-endings.gp': repeatUrl,
+  'novidade/full-song.gp': fullSongUrl,
+}
+
+export function resolveNovidadeScore(src: string): string | undefined {
+  return NOVIDADE_SCORES[src]
+}
+
+function withScore(directive: string): string {
+  return `${baseCho.trimEnd()}\n\n${directive}\n`
+}
+
+/** Standalone chart for a `?novidade=` query, or null for unknown ids. */
+export function novidadeChart(novidade: string | null): string | null {
+  if (novidade === 'ritornelo') {
+    return withScore(
+      '{x_titan_score: src="novidade/repeat-alternate-endings.gp" track=1 start=1 name="Partitura da música"}',
+    )
+  }
+  if (novidade === 'trecho') {
+    // Distortion guitar (track 5 has TAB); bars 46–53 are the 8-bar chorus.
+    return withScore(
+      '{x_titan_score: src="novidade/full-song.gp" track=5 start=46 end=53 name="Solo do refrão"}',
+    )
+  }
+  if (novidade === 'criar-cifra') {
+    // An empty chart: the demo opens the empty screen, like `?criar=1`.
+    return ''
+  }
+  return null
+}

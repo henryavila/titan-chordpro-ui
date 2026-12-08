@@ -12,7 +12,7 @@ export function publicHref(href: string, base = import.meta.env.BASE_URL || '/')
 
 export type Surface = 'standalone' | 'site'
 export type ListaMode = 'off' | 'juntas' | 'demanda' | 'cache'
-export type DemoGroupId = 'incorporar' | 'editar' | 'criar' | 'novidades' | 'acento' | 'host'
+export type DemoGroupId = 'alphatab' | 'incorporar' | 'editar' | 'criar' | 'acento' | 'host'
 
 export type DemoPage = {
   id: 'standalone' | 'standalone-lista' | 'site' | 'site-lista'
@@ -58,6 +58,11 @@ export const PAGES: readonly DemoPage[] = [
 
 export const GROUPS: readonly DemoGroup[] = [
   {
+    id: 'alphatab',
+    title: 'Novidades do alphaTab',
+    lead: 'Estes cartões abrem os recursos novos de Guitar Pro e MusicXML, um por vez.',
+  },
+  {
     id: 'incorporar',
     title: 'Incorporar',
     lead: 'Standalone = a cifra é a tela. No shell = o consumer envolve. A apresentação é a lista ao vivo (`songs`), não outro componente.',
@@ -73,11 +78,6 @@ export const GROUPS: readonly DemoGroup[] = [
     lead: 'Importar ou começar em branco. Vira a cifra do sistema (`editMode=persisted`).',
   },
   {
-    id: 'novidades',
-    title: 'Novidades do alphaTab',
-    lead: 'Recursos novos vindos do motor de partitura (alphaTab).',
-  },
-  {
     id: 'acento',
     title: 'Acento',
     lead: 'O host escolhe uma cor. Soft, borda, glow e o anel de foco saem dela.',
@@ -90,6 +90,49 @@ export const GROUPS: readonly DemoGroup[] = [
 ]
 
 export const DEMOS: readonly DemoEntry[] = [
+  {
+    id: 'novidade-ritornelo',
+    href: '/standalone.html?novidade=ritornelo',
+    group: 'alphatab',
+    kicker: 'Partitura',
+    title: 'Ritornelo na leitura Partitura',
+    blurb: 'Toque em Partitura, procure o Toca 4× sobre o trecho repetido e aperte Rolar: a página espera cada volta.',
+    call: `<TitanChordpro
+  :source="novidade"
+  song-id="novidade-ritornelo"
+  edit-mode="local"
+/>`,
+  },
+  {
+    id: 'novidade-trecho',
+    href: '/standalone.html?novidade=trecho',
+    group: 'alphatab',
+    kicker: 'Solo',
+    title: 'Baixar só o trecho e MIDI',
+    blurb: 'Abra o solo, toque nos três pontinhos e baixe o Baixar só o trecho (.gp) ou o Baixar MIDI do trecho.',
+    call: `<TitanChordpro
+  :source="novidade"
+  song-id="novidade-trecho"
+  edit-mode="local"
+/>`,
+  },
+  {
+    id: 'novidade-criar-cifra',
+    href: '/standalone.html?novidade=criar-cifra',
+    group: 'alphatab',
+    kicker: 'Guitar Pro · MusicXML',
+    title: 'Criar cifra do arquivo',
+    blurb: 'Cifra nova a partir de um arquivo: na tela vazia, toque em Guitar Pro / MusicXML, escolha o arquivo e toque em Criar cifra deste arquivo — a letra e os acordes entram direto, sem pergunta.',
+    call: `<TitanChordpro
+  :source="novidade"
+  song-id="novidade-criar-cifra"
+  edit-mode="persisted"
+  :upload-score="uploadScore"
+/>`,
+    extra: [
+      { href: '/notation/beat-lyrics.gp', label: 'Baixar beat-lyrics.gp para testar' },
+    ],
+  },
   {
     id: 'standalone',
     href: '/standalone.html',
@@ -257,24 +300,6 @@ export const DEMOS: readonly DemoEntry[] = [
 />`,
   },
   {
-    id: 'criar-cifra-arquivo',
-    href: '/standalone.html?criar=1',
-    group: 'novidades',
-    kicker: 'Guitar Pro · MusicXML',
-    title: 'Criar cifra do arquivo',
-    blurb:
-      'No + entre blocos, abra um Guitar Pro ou MusicXML, escolha o arquivo e toque em Criar cifra deste arquivo: letra e acordes viram rascunho na cifra. Com cifra vazia preenche direto; com conteúdo, pergunta antes de substituir.',
-    call: `<TitanChordpro
-  source=""
-  song-id="vazio"
-  edit-mode="persisted"
-  :upload-score="uploadScore"
-/>`,
-    extra: [
-      { href: '/notation/beat-lyrics.gp', label: 'Baixar beat-lyrics.gp para testar' },
-    ],
-  },
-  {
     id: 'accent-verde',
     href: '/standalone.html?accent=verde',
     group: 'acento',
@@ -365,6 +390,7 @@ const INTENT = new Set([
   'lens',
   'comentarios',
   'cc',
+  'novidade',
 ])
 
 /** Old `/` + query bookmarks land on the matching named page. */
@@ -419,6 +445,8 @@ export type LabQuery = {
   cc: string | null
   /** Two-song rehearsal: one envelope, one plain file. */
   par: boolean
+  /** AlphaTab feature card: which bundled `{x_titan_score:}` chart to open. */
+  novidade: string | null
 }
 
 function parseEditMode(raw: string | null): EditMode | null {
@@ -460,6 +488,7 @@ export function labQuery(search: string): LabQuery {
     capa: p.get('capa') !== '0',
     cc: p.get('cc'),
     par: p.get('par') === '1',
+    novidade: p.get('novidade'),
   }
 }
 
