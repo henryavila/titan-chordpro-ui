@@ -30,6 +30,30 @@ test('diagram instrument buttons are reachable by touch above the phone edge', a
   }
 })
 
+test('segments outside the diagram keep the height measured before the diagram fix', async ({ page }) => {
+  await page.goto('/')
+  // Cifra | Letra switch on the phone dock: 36px before and after the fix.
+  const reading = page.locator('[data-reading-switch] > button')
+  await expect(reading.first()).toBeVisible()
+  for (const btn of await reading.all()) {
+    const height = await btn.evaluate((el) => el.getBoundingClientRect().height)
+    expect(Math.abs(height - 36)).toBeLessThanOrEqual(1)
+  }
+  // A real TitanChordproSeg outside the modal (metronome source): 34px.
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.locator('[data-met-btn]').click()
+  const sources = page.locator('[data-met-source]')
+  await expect(sources.first()).toBeVisible()
+  for (const btn of await sources.all()) {
+    const geometry = await btn.evaluate((el) => ({
+      height: el.getBoundingClientRect().height,
+      minHeight: getComputedStyle(el).minHeight,
+    }))
+    expect(geometry.minHeight).toBe('34px')
+    expect(Math.abs(geometry.height - 34)).toBeLessThanOrEqual(1)
+  }
+})
+
 test('piano degrees remain circled when the consumer chooses a dark chord colour', async ({ page }) => {
   await page.goto('/')
   await page.locator('[data-titan-chordpro-root]').evaluate((el) => {

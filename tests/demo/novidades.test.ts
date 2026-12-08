@@ -8,12 +8,13 @@ import CifraDemo from '../../demo/CifraDemo.vue'
 const stub = { TitanChordpro: true }
 
 describe('novidades do alphaTab', () => {
-  it('opens the alphatab group first with its two cards and links', () => {
+  it('opens the alphatab group first with its four cards and links', () => {
     expect(GROUPS[0]?.id).toBe('alphatab')
     expect(demosOf('alphatab').map((d) => d.id)).toEqual([
       'novidade-ritornelo',
       'novidade-trecho',
       'novidade-compasso',
+      'novidade-criar-cifra',
     ])
     const w = mount(Hub)
     const groups = w.findAll('[data-group]').map((g) => g.attributes('data-group'))
@@ -22,6 +23,7 @@ describe('novidades do alphaTab', () => {
     expect(hrefs).toContain('/standalone.html?novidade=ritornelo')
     expect(hrefs).toContain('/standalone.html?novidade=trecho')
     expect(hrefs).toContain('/standalone.html?novidade=compasso')
+    expect(hrefs).toContain('/standalone.html?novidade=criar-cifra')
     for (const demo of demosOf('alphatab')) {
       expect(DEMOS).toContainEqual(expect.objectContaining({ id: demo.id }))
       expect(w.get(`[data-demo="${demo.id}"]`).text()).toBeTruthy()
@@ -33,7 +35,13 @@ describe('novidades do alphaTab', () => {
     expect(labQuery('?novidade=ritornelo').novidade).toBe('ritornelo')
     expect(labQuery('?novidade=trecho').novidade).toBe('trecho')
     expect(labQuery('?novidade=compasso').novidade).toBe('compasso')
+    expect(labQuery('?novidade=criar-cifra').novidade).toBe('criar-cifra')
     expect(labQuery('').novidade).toBeNull()
+  })
+
+  it('?novidade=criar-cifra resolves to an empty chart', () => {
+    expect(novidadeChart('criar-cifra')).toBe('')
+    expect(novidadeChart('desconhecida')).toBeNull()
   })
 
   it.each([
@@ -61,6 +69,25 @@ describe('novidades do alphaTab', () => {
       const source = String(w.getComponent({ name: 'TitanChordpro' }).props('source'))
       expect(source).toContain('{x_titan_score:')
       expect(source).toContain(file)
+      w.unmount()
+    } finally {
+      window.history.replaceState({}, '', prev || '/')
+    }
+  })
+
+  it('standalone opens ?novidade=criar-cifra on an empty chart in persisted mode', () => {
+    const prev = window.location.search
+    window.history.replaceState({}, '', '?novidade=criar-cifra')
+    try {
+      const w = mount(CifraDemo, {
+        props: { surface: 'standalone', lista: false },
+        global: { stubs: stub },
+      })
+      const viewer = w.getComponent({ name: 'TitanChordpro' })
+      expect(String(viewer.props('source'))).toBe('')
+      expect(viewer.props('editMode')).toBe('persisted')
+      expect(viewer.props('songs')).toBeUndefined()
+      expect(viewer.props('songId')).toBe('novidade-criar-cifra')
       w.unmount()
     } finally {
       window.history.replaceState({}, '', prev || '/')

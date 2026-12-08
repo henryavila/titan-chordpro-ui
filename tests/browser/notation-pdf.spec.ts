@@ -74,7 +74,7 @@ test('PDF notation follows transposition in Partitura and keeps TAB frets', asyn
     const url = (await import(`${root}/fixtures/notation/notes.gp?url`)).default
     const text = writeScoreReference({ src: url, track: 1, start: 1 })
     const images = async (mode: 'tab' | 'score', transpose: number) =>
-      (await renderPdfNotation(text, mode, undefined, undefined, transpose, false)).map(image => image.data)
+      (await renderPdfNotation(text, mode, undefined, undefined, transpose, false)).map((image: { data: unknown }) => image.data)
     return {
       tab0: await images('tab', 0),
       tab2: await images('tab', 2),

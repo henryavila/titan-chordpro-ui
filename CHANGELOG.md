@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **Compasso atual e marcadores na Partitura:** na leitura da música inteira em partitura, uma faixa clara acompanha o compasso que está tocando enquanto o Rolar anda — e continua marcando se você pausar no meio da música. No topo, antes de rolar, não há marca. Quando o arquivo nomeia trechos, o nome aparece sobre a pauta (como Chorus), na mesma linha do Toca 2× sem empilhar. Cartões de solo, Cifra, Letra e PDF não mudam.
 - **Transpor a cifra transpõe a partitura dos solos:** nos solos de Guitar Pro/MusicXML e na leitura Partitura da música inteira, a pauta acompanha o tom da cifra (o capotraste não muda a pauta). A TAB mantém as casas do arquivo e, com a cifra fora do tom original, avisa **TAB no tom original** abaixo do título do trecho. O PDF segue a mesma regra: partitura no tom da cifra, TAB no tom do arquivo.
+- **Criar a cifra a partir do arquivo:** na tela vazia, toque em **Guitar Pro / MusicXML** e, com o arquivo aberto, em **Criar cifra deste arquivo** para montar um rascunho da cifra com a letra e os acordes do arquivo — o rascunho entra direto, sem pergunta. No + entre blocos, o mesmo botão monta o rascunho: se a cifra está vazia, entra direto; se ela já tem conteúdo, o app pergunta antes de substituir — e o Desfazer traz a cifra anterior de volta.
 - **Baixar só o trecho:** no menu dos três pontos de um solo, dois botões novos abaixo de Baixar: **Baixar só o trecho (.gp)** e **Baixar MIDI do trecho**. Eles entregam um arquivo novo só com a faixa e os compassos do trecho, com o nome do trecho (`Solo de entrada.gp`, `Solo de entrada.mid`). O arquivo original e a cifra não mudam.
 
 ### Changed
@@ -19,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Tela cheia no meio da música mantém a linha:** ao entrar e sair da tela cheia com a cifra rolada, a linha que estava sob os olhos continua no mesmo lugar, mesmo com a barra mais justa da tela cheia.
 - **Salvar após arrastar o solo no computador:** ao arrastar um trecho de Guitar Pro para depois da introdução em tela larga, o botão Salvar volta a responder: o menu do trecho não cobre mais a barra de edição.
 - **Partitura com repetição espera cada volta:** numa música inteira em partitura com reprise, casinhas de 1./2. ou D.S./Coda, o Rolar agora segura a tela pelo tempo de todas as vezes que o trecho toca, e a linha que repete avisa acima da pauta quantas vezes ela toca (`Toca 2×`). Sem repetição, nada muda.
+- **Botões do desenho do acorde fáceis de tocar no celular:** ao abrir o desenho de um acorde, os botões Violão, Ukulele e Piano voltam a ter altura de dedo no telefone. Os outros interruptores do app não mudam.
 
 ## [1.0.0] - 2026-12-05
 
