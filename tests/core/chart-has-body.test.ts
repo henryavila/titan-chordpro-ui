@@ -29,6 +29,16 @@ describe('chartHasBody exempts only metadata directives', () => {
       'time',
       'duration',
       'capo',
+      'x_titan_source',
+      'x_titan_youtube',
+      'x_chart_default',
+      'x_titan_audio_sung',
+      'x_titan_audio_playback',
+      'x_titan_audio_art',
+      'x_titan_audio_art_w',
+      'x_titan_audio_art_h',
+      'x_titan_strum',
+      'x_titan_strum_set',
     ]
     for (const key of keys) expect(chartHasBody(`{${key}:x}\n`), key).toBe(false)
   })
