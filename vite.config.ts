@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import { alphaTab } from '@coderline/alphatab-vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { fileURLToPath } from 'node:url'
 import { demoBootHtmlPlugin } from './demo/boot-html'
@@ -13,6 +14,7 @@ export default defineConfig({
   plugins: [
     demoBootHtmlPlugin(),
     vue(),
+    alphaTab({ assetOutputDir: false }),
     previewDirPlugin(),
     ...(pages
       ? [

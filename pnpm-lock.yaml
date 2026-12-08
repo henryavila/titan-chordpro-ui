@@ -24,6 +24,9 @@ importers:
       '@coderline/alphatab':
         specifier: 1.8.4
         version: 1.8.4
+      '@coderline/alphatab-vite':
+        specifier: 1.8.4
+        version: 1.8.4(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(terser@5.51.2)(tsx@4.23.15))
       '@fontsource/figtree':
         specifier: ^5.3.0
         version: 5.3.0
@@ -641,6 +644,12 @@ packages:
     peerDependenciesMeta:
       vitest:
         optional: true
+
+  '@coderline/alphatab-vite@1.8.4':
+    resolution: {integrity: sha512-kUABf0FNMXZrr7TvHLUBTqpQQLrHXs9bIrsQMHHZXE0uIlH70yNSgbiuvm0SK0L5D07On5RD5InteJZIX9dacg==}
+    engines: {node: '>=20.19.0'}
+    peerDependencies:
+      vite: ^7 || ^8
 
   '@coderline/alphatab@1.8.4':
     resolution: {integrity: sha512-VN5rfTZZWgA63Ny1aDKCp02k3Qm9CHhg4Q9AnK0kHm7G+fNDNZo36TeToPDFoJ6VpB9+AHcCrHwHFUP1tKqdsw==}
@@ -4074,6 +4083,11 @@ snapshots:
       undici: 7.30.2
     optionalDependencies:
       vitest: 5.1.2(@types/node@24.19.4)(jsdom@31.0.1)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(terser@5.51.2)(tsx@4.23.15))
+
+  '@coderline/alphatab-vite@1.8.4(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(terser@5.51.2)(tsx@4.23.15))':
+    dependencies:
+      magic-string: 0.30.21
+      vite: 8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(terser@5.51.2)(tsx@4.23.15)
 
   '@coderline/alphatab@1.8.4': {}
 

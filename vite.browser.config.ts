@@ -1,9 +1,10 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import { alphaTab } from '@coderline/alphatab-vite'
 import { fileURLToPath } from 'node:url'
 const root = fileURLToPath(new URL('.', import.meta.url))
 export default defineConfig({
-  root: 'tests/browser', plugins: [vue()], publicDir: false,
+  root: 'tests/browser', plugins: [vue(), alphaTab({ assetOutputDir: false })], publicDir: false,
   resolve: { alias: {
     '@henryavila/titan-chordpro-ui/vue': `${root}src/vue/index.ts`,
     '@henryavila/titan-chordpro-ui/pdf': `${root}src/pdf/index.ts`,
