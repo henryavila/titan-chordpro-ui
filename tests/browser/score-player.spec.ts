@@ -96,6 +96,14 @@ test('limits playback to excerpt range, fires beats, supports speed/loop/stop, a
   expect(rangeStart).toBeGreaterThan(0)
   expect(rangeEnd).toBeGreaterThan(rangeStart)
 
+  // The excerpt limiter itself carries the excerpt bounds (not just the harness math).
+  expect(await page.locator('#player-status').getAttribute('data-playback-start')).toBe(String(rangeStart))
+  expect(await page.locator('#player-status').getAttribute('data-playback-end')).toBe(String(rangeEnd))
+
+  // The query params reached the player: slower speed and looping on.
+  expect(await page.locator('#player-status').getAttribute('data-speed')).toBe('0.75')
+  expect(await page.locator('#player-status').getAttribute('data-loop')).toBe('true')
+
   await expect(page.locator('#player-status')).toHaveAttribute('data-state', 'playing', {
     timeout: 10000,
   })
@@ -112,8 +120,17 @@ test('limits playback to excerpt range, fires beats, supports speed/loop/stop, a
     )
     .toBeGreaterThan(0)
 
-  const currentTick = Number(await page.locator('#player-status').getAttribute('data-tick'))
-  expect(currentTick).toBeLessThanOrEqual(rangeEnd)
+  // Playback stays inside the excerpt while it runs (looping wraps, never runs past the end).
+  const seenTicks: number[] = []
+  for (let i = 0; i < 8; i++) {
+    await page.waitForTimeout(250)
+    seenTicks.push(Number(await page.locator('#player-status').getAttribute('data-tick')))
+  }
+  expect(seenTicks.length).toBe(8)
+  for (const tick of seenTicks) {
+    expect(tick).toBeGreaterThanOrEqual(rangeStart)
+    expect(tick).toBeLessThanOrEqual(rangeEnd)
+  }
 
   await page.locator('#player-stop').click()
   await expect(page.locator('#player-status')).toHaveAttribute('data-state', 'paused', {
@@ -123,4 +140,34 @@ test('limits playback to excerpt range, fires beats, supports speed/loop/stop, a
   await expect(page.locator('[data-titan-score-player]')).toHaveCount(0)
 
   expect(errors).toEqual([])
+})
+
+test('reports unavailable when the audio worklet cannot start', async ({ page }) => {
+  // Simulate a host without the alphaTab bundler plugin: the worklet module
+  // cannot load, so addModule rejects. The worker still comes up, so a probe
+  // that never starts the worklet would wrongly report the player as available.
+  // (AudioWorklet module fetches bypass page.route interception, hence the init script.)
+  await page.addInitScript(() => {
+    const proto = window.AudioWorklet?.prototype
+    if (proto) {
+      const orig = proto.addModule
+      proto.addModule = function (this: AudioWorklet, url: string, options?: object) {
+        if (String(url).includes('alphaTab')) {
+          return Promise.reject(new Error('worklet unavailable in test'))
+        }
+        return orig.call(this, url, options)
+      } as typeof proto.addModule
+    }
+  })
+
+  await page.goto('/notation.html?file=notes.gp&player=1')
+  await expect(page.locator('.titan-chordpro-notation-paper svg').first()).toBeVisible({
+    timeout: 30000,
+  })
+  await expect(page.locator('#player-start')).toBeVisible()
+
+  await page.locator('#player-start').click()
+  await expect(page.locator('#player-status')).toHaveAttribute('data-available', 'false', {
+    timeout: 20000,
+  })
 })

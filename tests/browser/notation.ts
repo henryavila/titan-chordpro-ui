@@ -24,7 +24,7 @@ const uploadScore = async (file: File) => {
   return { ref: 'stored/solo.gp' }
 }
 const hasPlayerHarness = params.has('player')
-const playerStatus = ref({ available: '', ready: 'false', tickCache: 'false', state: 'paused', ms: '0', tick: '0', beats: '0', rangeStart: '0', rangeEnd: '0', mutated: 'false' })
+const playerStatus = ref({ available: '', ready: 'false', tickCache: 'false', state: 'paused', ms: '0', tick: '0', beats: '0', rangeStart: '0', rangeEnd: '0', mutated: 'false', playbackStart: 'null', playbackEnd: 'null', speed: '', loop: '' })
 let activePlayer: {
   play(): boolean
   pause(): void
@@ -32,6 +32,9 @@ let activePlayer: {
   setSpeed(ratio: number): void
   setLoop(on: boolean): void
   setCountIn(on: boolean): void
+  readonly playbackRange: { startTick: number; endTick: number } | null
+  readonly playbackSpeed: number
+  readonly isLooping: boolean
   destroy(): void
 } | null = null
 async function startPlayerHarness() {
@@ -82,6 +85,11 @@ async function startPlayerHarness() {
     }
   }
   player.play()
+  const applied = player.playbackRange
+  playerStatus.value.playbackStart = String(applied?.startTick ?? 'null')
+  playerStatus.value.playbackEnd = String(applied?.endTick ?? 'null')
+  playerStatus.value.speed = String(player.playbackSpeed)
+  playerStatus.value.loop = String(player.isLooping)
 }
 createApp({ render: () => new URLSearchParams(location.search).has('pdf') ? h(NotationPdfHarness) : new URLSearchParams(location.search).has('edit')
   ? h('div', { class: 'titan-chordpro-root', 'data-theme': dark.value ? 'dark' : 'light', style: { height: '100dvh' } }, [h(ImportScoreDialog, { text: params.has('new') ? undefined : text, theme: dark.value ? 'dark' : 'light', uploadScore, resolveScore: (src: string) => stored.get(src) ?? src, onSave: (value: string) => { document.body.dataset.saved = value } })])
@@ -109,6 +117,10 @@ createApp({ render: () => new URLSearchParams(location.search).has('pdf') ? h(No
           'data-range-start': playerStatus.value.rangeStart,
           'data-range-end': playerStatus.value.rangeEnd,
           'data-mutated': playerStatus.value.mutated,
+          'data-playback-start': playerStatus.value.playbackStart,
+          'data-playback-end': playerStatus.value.playbackEnd,
+          'data-speed': playerStatus.value.speed,
+          'data-loop': playerStatus.value.loop,
         }, playerStatus.value.state),
       ]),
     ] : []),
