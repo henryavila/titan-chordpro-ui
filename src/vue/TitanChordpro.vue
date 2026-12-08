@@ -1,7 +1,5 @@
 <script setup lang="ts">
-import { provide } from 'vue'
-import { createTabRhythmPreference, tabRhythmKey } from './use/useTabRhythm'
-import { createNoteNamesPreference, noteNamesKey } from './use/useNoteNames'
+import { provideReadingPreferences } from './use/useReadingPreferences'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   blockSpan,
@@ -260,9 +258,7 @@ const store: ChartStore = {
   remove: (k) => (props.storage ?? deviceStore).remove(k),
 }
 
-const tabRhythmPreference = createTabRhythmPreference(store)
-provide(tabRhythmKey, tabRhythmPreference)
-provide(noteNamesKey, createNoteNamesPreference(store))
+const tabRhythmPreference = provideReadingPreferences(store)
 
 const root = ref<HTMLElement | null>(null)
 const scroller = ref<HTMLElement | null>(null)

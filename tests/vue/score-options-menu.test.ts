@@ -55,7 +55,7 @@ describe('score options menu actions', () => {
     expect(sheet, 'menu must leave the viewer').toBeTruthy()
     expect(root.contains(sheet)).toBe(false)
     const buttons = [...document.body.querySelectorAll<HTMLButtonElement>('.titan-chordpro-score-sheet button.titan-chordpro-surface-btn')]
-    expect(buttons).toHaveLength(7)
+    expect(buttons).toHaveLength(8)
     expect(sheet!.querySelector('[data-read-song]')).toBeTruthy()
     expect(sheet!.querySelector('[data-download-score]')).toBeTruthy()
     expect(sheet!.querySelector('[data-download-excerpt-gp]')).toBeTruthy()

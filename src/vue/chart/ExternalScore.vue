@@ -7,6 +7,7 @@ import { drawNotation, type NotationSystem } from './notation-renderer'
 import { excerptTrack, hasTab, loadNotation, playOrder } from './notation-loader'
 import { useTabRhythm } from '../use/useTabRhythm'
 import { useNoteNames } from '../use/useNoteNames'
+import { useScoreDisplay, type ScoreDisplay } from '../use/useScoreDisplay'
 import ScoreZoom from './ScoreZoom.vue'
 import ScoreOptionsMenu from './ScoreOptionsMenu.vue'
 import { downloadScoreFile } from './download-score'
@@ -44,6 +45,7 @@ const emit = defineEmits<{
 const host = ref<HTMLElement | null>(null)
 const preference = useTabRhythm()
 const noteNames = useNoteNames()
+const display = useScoreDisplay()
 const localView = ref<'tab' | 'score'>('tab')
 const view = computed<'tab' | 'score'>({
   get: () => {
@@ -151,6 +153,10 @@ async function redraw() {
       mode: view.value, rhythm: props.preview ? reference.rhythm : preference.value.value ?? reference.rhythm, width: host.value.clientWidth || 320, scale: scale.value,
       noteNames: !props.preview && noteNames.value.value, noteNameFormat: props.noteNameFormat,
       transpose: props.transpose ?? 0, flats: props.flats === true,
+      combined: !props.preview && display.value.value.combined,
+      songBook: !props.preview && display.value.value.songBook,
+      slash: !props.preview && display.value.value.slash,
+      chordDiagrams: !props.preview && display.value.value.chordDiagrams,
       palette: { ink: value('--text', '#13161d'), secondary: value('--text', '#13161d'),
         line: value('--muted', '#737b88'), accent: value('--chord', '#17713c') },
     })
@@ -238,7 +244,7 @@ async function onDownload() {
   }
 }
 watch([() => props.text, resolvedUrl], () => { localView.value = 'tab'; load() })
-watch([view, zoom, preference.value, noteNames.value, () => props.theme, () => props.noteNameFormat, () => props.transpose, () => props.flats], redraw, { flush: 'post' })
+watch([view, zoom, preference.value, noteNames.value, display.value, () => props.theme, () => props.noteNameFormat, () => props.transpose, () => props.flats], redraw, { flush: 'post' })
 onMounted(() => {
   load()
   observer = new ResizeObserver(() => {
@@ -268,6 +274,8 @@ defineExpose({
   setRhythm: preference.set,
   noteNamesOn: computed(() => !!noteNames.value.value),
   setNoteNames: (value: boolean) => noteNames.set(value),
+  display: computed(() => ({ ...display.value.value })),
+  setDisplay: (patch: Partial<ScoreDisplay>) => display.set(patch),
 })
 </script>
 
@@ -282,6 +290,7 @@ defineExpose({
           :tab-available="tabAvailable"
           :rhythm="rhythm"
           :note-names="!!noteNames.value.value"
+          :display="display.value.value"
           :zoom="zoom"
           :zoom-label="zoomLabel"
           :downloading="downloading"
@@ -293,6 +302,7 @@ defineExpose({
           @view="view = $event"
           @rhythm="preference.set"
           @notes="noteNames.set"
+          @display="display.set"
           @zoom="zoom = $event"
           @adjust="emit('editScore')"
         />

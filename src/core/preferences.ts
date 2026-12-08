@@ -17,6 +17,11 @@ export type UserPreferences = {
   diagramInstrument?: 'guitar' | 'ukulele' | 'piano'
   tabRhythm?: TabRhythm
   noteNames?: boolean
+  /** Screen-only score display switches, never the exported PDF. */
+  scoreCombined?: boolean
+  scoreSongBook?: boolean
+  scoreSlash?: boolean
+  scoreChordDiagrams?: boolean
   /** Last reading was the whole-song staff, when that song has one. */
   partitura?: boolean
 }
@@ -24,7 +29,7 @@ export type UserPreferences = {
 const themes = new Set(['light', 'dark', 'auto', 'print', 'default', 'stage'])
 const lenses = new Set(['none', 'nashville', 'letra'])
 const instruments = new Set(['guitar', 'ukulele', 'piano'])
-const booleanFields = ['fit', 'metSound', 'metStrumSound', 'metPulseHead', 'metFollow', 'metCountIn', 'hideComments', 'noteNames', 'partitura'] as const
+const booleanFields = ['fit', 'metSound', 'metStrumSound', 'metPulseHead', 'metFollow', 'metCountIn', 'hideComments', 'noteNames', 'partitura', 'scoreCombined', 'scoreSongBook', 'scoreSlash', 'scoreChordDiagrams'] as const
 
 export function readUserPreferences(store: ChartStore): UserPreferences {
   let raw: unknown
