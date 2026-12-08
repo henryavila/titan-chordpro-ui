@@ -125,7 +125,7 @@ const zoomLabel = computed(() => `${Math.round(scoreAutoScale(host.value?.client
 /** Layout actually drawn: single-line scrolling, the file's breaks, or automatic. */
 const layoutName = computed(() =>
   !props.preview && !props.lockScore && singleLine.value ? 'single-line'
-    : !props.preview && fileBreak.value ? 'file-break' : 'auto')
+    : !props.preview && fileBreak.value ? 'file-break' : undefined)
 const originalKeyNote = computed(() => !loading.value && !error.value && (props.transpose ?? 0) !== 0 && (view.value === 'tab' || combinedEffective.value))
 const noteLaneHeight = (system: NotationSystem) => `${(system.noteNames.reduce((max, name) => Math.max(max, name.row), 0) + 1) * 20}px`
 /** Master bar (1-based) holding the linear playhead, or -1 at/below the top. */
