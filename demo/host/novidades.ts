@@ -1,6 +1,7 @@
 import baseCho from '../../fixtures/sda/001-tudo-que-ha-de-bom-em-mim.cho?raw'
 import chordsUrl from '../../fixtures/notation/chords.gp?url'
 import fullSongUrl from '../../fixtures/notation/full-song.gp?url'
+import notesUrl from '../../fixtures/notation/notes.gp?url'
 import repeatUrl from '../../fixtures/notation/repeat-alternate-endings.gp?url'
 
 /**
@@ -11,12 +12,13 @@ import repeatUrl from '../../fixtures/notation/repeat-alternate-endings.gp?url'
  * `criar-cifra` is the exception: an empty chart, so the musician starts
  * from the empty screen and builds the chart from a file.
  */
-export type NovidadeId = 'ritornelo' | 'trecho' | 'compasso' | 'exibicao' | 'exibicao-layouts' | 'criar-cifra'
+export type NovidadeId = 'ritornelo' | 'trecho' | 'transpor' | 'compasso' | 'exibicao' | 'exibicao-layouts' | 'criar-cifra'
 
 /** Stable score refs used inside the novidade charts, served from bundled fixtures. */
 export const NOVIDADE_SCORES: Record<string, string> = {
   'novidade/repeat-alternate-endings.gp': repeatUrl,
   'novidade/full-song.gp': fullSongUrl,
+  'novidade/notes.gp': notesUrl,
   'novidade/chords.gp': chordsUrl,
 }
 
@@ -39,6 +41,13 @@ export function novidadeChart(novidade: string | null): string | null {
     // Distortion guitar (track 5 has TAB); bars 46–53 are the 8-bar chorus.
     return withScore(
       '{x_titan_score: src="novidade/full-song.gp" track=5 start=46 end=53 name="Solo do refrão"}',
+    )
+  }
+  if (novidade === 'transpor') {
+    // Guitar solo with TAB (track 1); transpose the chart to see the staff
+    // move while the frets stay and the card warns about the original key.
+    return withScore(
+      '{x_titan_score: src="novidade/notes.gp" track=1 start=1 name="Solo para transpor"}',
     )
   }
   if (novidade === 'compasso') {
