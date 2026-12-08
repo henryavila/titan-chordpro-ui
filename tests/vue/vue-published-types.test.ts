@@ -64,8 +64,32 @@ function declaredNames(dts: string): Set<string> {
 /** All names `index.d.ts` publishes, following one level of `./x` re-exports. */
 function publishedNames(): Set<string> {
   const index = readDist('index.d.ts')
-  const names = declaredNames(index)
-  for (const match of index.matchAll(/from\s+['"](\.\/[^'"]+)['"]/g)) {
+  const localOnly = index
+    .replace(/export\s+(?:type\s+)?\{[^}]*\}\s*from\s*['"][^'"]+['"]/g, '')
+    .replace(/export\s+(?:type\s+)?\*\s*(?:as\s+[\w$]+\s+)?from\s*['"][^'"]+['"]/g, '')
+  const names = declaredNames(localOnly)
+  for (const match of index.matchAll(
+    /export\s+(?:type\s+)?\{([^}]*)\}\s*from\s*['"]([^'"]+)['"]/g,
+  )) {
+    const ref = match[2]
+    if (!ref || !ref.startsWith('./')) continue
+    const file = join(distVue, `${ref}.d.ts`)
+    if (!existsSync(file)) continue
+    const target = declaredNames(readFileSync(file, 'utf8'))
+    for (const part of (match[1] ?? '').split(',')) {
+      const cleaned = part.trim().replace(/^type\s+/, '')
+      if (!cleaned) continue
+      const pieces = cleaned.split(' as ').map((s) => s.trim()).filter(Boolean)
+      const original = pieces[0]
+      const exposed = pieces[pieces.length - 1]
+      if (!original || !exposed) continue
+      // Only count the re-export when the target file actually declares it,
+      // so a missing (or stale) generated declaration fails instead of
+      // staying green on the `export … from` names alone.
+      if (target.has(original) || target.has(exposed)) names.add(exposed)
+    }
+  }
+  for (const match of index.matchAll(/export\s+(?:type\s+)?\*\s*from\s*['"](\.\/[^'"]+)['"]/g)) {
     const ref = match[1]
     if (!ref) continue
     const file = join(distVue, `${ref}.d.ts`)
