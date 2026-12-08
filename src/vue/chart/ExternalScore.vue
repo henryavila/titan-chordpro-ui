@@ -329,7 +329,7 @@ defineExpose({
         </div>
         <div v-if="lockScore && bandFor(system)" class="titan-chordpro-notation-staff">
           <div class="titan-chordpro-score-band" data-score-band :style="{ left: `${bandFor(system)!.left}px`, width: `${bandFor(system)!.width}px` }" />
-          <div v-html="system.content" />
+          <div class="titan-chordpro-notation-drawing" v-html="system.content" />
         </div>
         <div v-else v-html="system.content" />
       </div>
