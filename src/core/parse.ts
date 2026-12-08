@@ -335,9 +335,31 @@ export function normalizeSource(source: string): string {
 const META_DIRECTIVE = /^\s*\{\s*([a-zA-Z_][a-zA-Z0-9_-]*)\s*:?[^}]*\}\s*$/
 
 /**
+ * Standard ChordPro header fields and the chart label the reader keeps out
+ * of the chart, beyond what `canonicalMetaKey` knows: the file converter
+ * writes `{album:}` (plus `{words:}`/`{music:}` from the score voices), and
+ * `{year:}`/`{copyright:}` ride along in shared files.
+ */
+const EXTRA_HEADER_KEY = new Set([
+  'album',
+  'copyright',
+  'lyricist',
+  'music',
+  'words',
+  'year',
+  'x_chart_label',
+])
+
+function isHeaderDirective(name: string): boolean {
+  if (canonicalMetaKey(name) !== null) return true
+  return EXTRA_HEADER_KEY.has(name.toLowerCase())
+}
+
+/**
  * Whether the chart carries anything besides metadata directives and blank
- * lines. A Guitar Pro / MusicXML draft fills a header-only chart directly;
- * a chart that already has lyrics or chords asks first.
+ * lines. A header-only chart (`{title:}`, `{album:}`, `{year:}`...) fills
+ * from a Guitar Pro / MusicXML draft directly; a chart that already has
+ * lyrics, chords, a comment, a section or a saved solo asks first.
  */
 export function chartHasBody(source: string): boolean {
   return String(source ?? '')
@@ -346,7 +368,7 @@ export function chartHasBody(source: string): boolean {
       const text = line.trim()
       if (!text) return false
       const m = text.match(META_DIRECTIVE)
-      if (m && canonicalMetaKey(m[1] ?? '') !== null) return false
+      if (m && isHeaderDirective(m[1] ?? '')) return false
       return true
     })
 }

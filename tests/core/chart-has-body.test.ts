@@ -9,9 +9,35 @@ describe('chartHasBody exempts only metadata directives', () => {
     expect(chartHasBody('   \n  \n')).toBe(false)
   })
 
+  it('converter and shared-file headers are header, not body', () => {
+    expect(chartHasBody('{title:T}\n{album:Disco}\n')).toBe(false)
+    expect(chartHasBody('{title:T}\n{year:1998}\n')).toBe(false)
+    expect(chartHasBody('{title:T}\n{copyright:Quem tem}\n')).toBe(false)
+    expect(chartHasBody('{title:T}\n{x_chart_label:Original}\n')).toBe(false)
+    expect(chartHasBody('{title:T}\n{words:Quem escreveu}\n{music:Quem musicou}\n')).toBe(false)
+    expect(chartHasBody('{title:T}\n{Album:Disco}\n')).toBe(false)
+  })
+
+  it('every parser metadata key alone is header', () => {
+    const keys = [
+      'title',
+      'subtitle',
+      'artist',
+      'key',
+      'transpose',
+      'tempo',
+      'time',
+      'duration',
+      'capo',
+    ]
+    for (const key of keys) expect(chartHasBody(`{${key}:x}\n`), key).toBe(false)
+  })
+
   it('a comment/section alone is body and asks before replacing', () => {
     expect(chartHasBody('{title:T}\n{c:Intro}\n')).toBe(true)
     expect(chartHasBody('{comment:Escolha um arquivo para criar a cifra}\n')).toBe(true)
+    expect(chartHasBody('{title:T}\n{start_of_chorus}\n')).toBe(true)
+    expect(chartHasBody('{title:T}\n{start_of_verse:Verso}\n')).toBe(true)
   })
 
   it('a saved solo alone is body and asks before replacing', () => {
