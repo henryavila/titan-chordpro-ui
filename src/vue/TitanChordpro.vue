@@ -1169,6 +1169,8 @@ const {
 } = useExport({
   source: () => (ov.exportOrig.value ? ov.official.value : liveSource.value),
   semitones: () => offset.value,
+  transpose: () => viewSemis.value,
+  flats: () => flats.value,
   capo: () => capo.value,
   title: () => meta.value.title,
   key: () => shownKey.value || null,
@@ -2958,6 +2960,8 @@ defineExpose({
           :insert-items="isEdit ? insertItems : []"
           :song-score="scoreReading"
           :score-zoom="scoreZoom"
+          :transpose="viewSemis"
+          :flats="flats"
           @update:score-zoom="scoreZoom = $event"
           @score-timing="onScoreTiming"
           @read-song-score="readSongScore"
