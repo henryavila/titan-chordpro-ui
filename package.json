@@ -95,7 +95,7 @@
     "jspdf": "^4.2.1"
   },
   "peerDependencies": {
-    "@coderline/alphatab": "^1.8.4",
+    "@coderline/alphatab": ">=1.8.4 <1.9",
     "pdfjs-dist": "^4.0.0",
     "vexflow": "^4.2.3 || ^5.1.0",
     "vue": "^3.5.0"
@@ -116,7 +116,7 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261202.1",
-    "@coderline/alphatab": "^1.9.0",
+    "@coderline/alphatab": "1.8.4",
     "@fontsource/figtree": "^5.3.0",
     "@fontsource/sora": "^5.3.0",
     "@fontsource/space-mono": "^5.3.0",
