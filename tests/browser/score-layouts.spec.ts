@@ -110,31 +110,56 @@ test('Quebra do arquivo follows the file bars per system and trades with Uma lin
   await page.getByRole('button', { name: 'Quebra do arquivo' }).click()
   await expect(page.getByRole('button', { name: 'Uma linha só' })).toHaveAttribute('aria-pressed', 'false')
   await page.keyboard.press('Escape')
-  // Bars per system come from the file model, not from an assumption.
+  // With Mais faixas the file break still follows the reference track, not
+  // the score-level default (4): track 5 defaults to 3 per line.
+  await openScoreOptions(page)
+  await openDisplay(page)
+  await page.getByRole('group', { name: 'Mais faixas' }).getByRole('button', { name: 'Tuomas' }).click()
+  await page.keyboard.press('Escape')
+  await expect.poll(async () => page.locator('.titan-chordpro-notation-system').count(), { timeout: 15000 }).toBe(3)
+  expect(await page.locator('.titan-chordpro-notation-system').evaluateAll((els) =>
+    els.map((el) => [el.getAttribute('data-first-bar'), el.getAttribute('data-last-bar')])))
+    .toEqual([['46', '48'], ['49', '51'], ['52', '53']])
+})
+
+test('Quebra do arquivo keeps the file position of the stored breaks', async ({ page }) => {
+  // Track 1 stores breaks in the file (7 5 5 …); bars 42-46 close a system,
+  // so the 46-53 excerpt must open with a single-bar tail, not restart at 7.
+  await page.goto('/?chart=song-excerpt-t1')
+  const card = page.locator('.titan-chordpro-notation-card', { hasText: CARD })
+  await expect(card.locator('.titan-chordpro-notation-paper svg').first()).toBeVisible({ timeout: 30000 })
   const model = await page.evaluate(async ({ root }: { root: string }) => {
     const { loadNotation } = await import(`${root}/src/vue/chart/notation-loader.ts`)
     const url = (await import(`${root}/fixtures/notation/full-song.gp?url`)).default
     const score = await loadNotation(new Uint8Array(await (await fetch(url)).arrayBuffer()))
     return {
-      trackLayout: [...score.tracks[4].systemsLayout] as number[],
-      trackDefault: score.tracks[4].defaultSystemsLayout as number,
+      trackLayout: [...score.tracks[0].systemsLayout] as number[],
+      trackDefault: score.tracks[0].defaultSystemsLayout as number,
     }
   }, { root: `/@fs${process.cwd()}` })
-  const sizes = model.trackLayout.length ? model.trackLayout : [model.trackDefault]
-  const expected: Array<[string, string]> = []
-  let bar = 46
-  let i = 0
-  while (bar <= 53) {
-    const size = sizes[i % sizes.length]!
-    const last = Math.min(bar + size - 1, 53)
-    expected.push([String(bar), String(last)])
-    bar = last + 1
-    i += 1
-  }
+  // The test is void unless the file really stores bar counts for this track.
+  expect(model.trackLayout.length).toBeGreaterThan(0)
+  expect(model.trackLayout.slice(0, 3)).toEqual([7, 5, 5])
+  // Systems from the file start at bar 1: [1-7],[8-12],…,[42-46],[47-51],[52-58].
+  const expected: Array<[string, string]> = [['46', '46'], ['47', '51'], ['52', '53']]
+  // A restart at the excerpt would draw [46-52],[53-53] instead.
+  expect(expected).not.toEqual([['46', '52'], ['53', '53']])
+  await openScoreOptions(page)
+  await openDisplay(page)
+  await page.getByRole('button', { name: 'Quebra do arquivo' }).click()
+  await page.keyboard.press('Escape')
   await expect.poll(async () => page.locator('.titan-chordpro-notation-system').count(), { timeout: 15000 }).toBe(expected.length)
   const bars = await page.locator('.titan-chordpro-notation-system').evaluateAll((els) =>
     els.map((el) => [el.getAttribute('data-first-bar'), el.getAttribute('data-last-bar')]))
   expect(bars).toEqual(expected)
+})
+
+test('default drawing leaves the systems element without a layout flag', async ({ page }) => {
+  await page.goto('/?chart=song-excerpt')
+  const card = page.locator('.titan-chordpro-notation-card', { hasText: CARD })
+  await expect(card.locator('.titan-chordpro-notation-paper svg').first()).toBeVisible({ timeout: 30000 })
+  const hasLayout = await page.locator('.titan-chordpro-notation-systems').evaluate((el) => el.hasAttribute('data-layout'))
+  expect(hasLayout).toBe(false)
 })
 
 test('excerpt layouts survive a reload', async ({ page }) => {
