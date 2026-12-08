@@ -120,7 +120,17 @@ export function useScorePlayback(source: ScorePlaybackSource) {
       player.setCountIn(countIn.value)
       await player.ready
       if (my !== ticket || destroyed || !barOpen.value) {
-        dropPlayer()
+        // A newer generation (close, transpose, unmount) owns the player slot
+        // now — drop only this attempt without touching its replacement.
+        if (player === next) dropPlayer()
+        else {
+          try {
+            next.stop()
+          } catch {
+            // Ignore teardown errors after a blocked start.
+          }
+          next.destroy()
+        }
         return
       }
       loading.value = false

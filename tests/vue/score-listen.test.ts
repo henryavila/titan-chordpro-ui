@@ -29,6 +29,8 @@ const session = vi.hoisted(() => ({
   created: [] as unknown[],
   availableCalls: 0,
   available: true,
+  manualReady: false,
+  readyResolvers: [] as Array<() => void>,
 }))
 
 vi.mock('../../src/vue/chart/score-player', () => ({
@@ -40,7 +42,11 @@ vi.mock('../../src/vue/chart/score-player', () => ({
     session.created.push(options)
     const stateCbs: StateCb[] = []
     const player: FakePlayer = {
-      ready: Promise.resolve(),
+      ready: session.manualReady
+        ? new Promise<void>((resolve) => {
+            session.readyResolvers.push(resolve)
+          })
+        : Promise.resolve(),
       play: vi.fn(() => true),
       pause: vi.fn(),
       stop: vi.fn(),
@@ -148,6 +154,8 @@ describe('Ouvir bar on the solo card', () => {
     session.created.length = 0
     session.availableCalls = 0
     session.available = true
+    session.manualReady = false
+    session.readyResolvers.length = 0
   })
 
   afterEach(() => {
@@ -318,6 +326,39 @@ describe('Ouvir bar on the solo card', () => {
     expect(session.created[1]).toMatchObject({ transpose: 2 })
     expect(session.players[1]!.play).not.toHaveBeenCalled()
     expect(toolbar()).not.toBeNull()
+  })
+
+  it('survives a transpose while the first player is still loading', async () => {
+    session.manualReady = true
+    const wrapper = mountCard()
+    await openMenu(wrapper)
+    tap(sheetListenItem()!)
+    await flushPromises()
+    tap(toolbar()!.querySelector<HTMLElement>('button[aria-label="Tocar"]')!)
+    await flushPromises()
+    expect(session.players).toHaveLength(1)
+
+    await wrapper.setProps({ transpose: 2 })
+    await flushPromises()
+    expect(session.players).toHaveLength(2)
+    expect(session.created[1]).toMatchObject({ transpose: 2 })
+
+    // The stale first attempt resolves after its replacement exists.
+    session.readyResolvers[0]!()
+    await flushPromises()
+    await nextTick()
+    expect(session.players[1]!.destroy).not.toHaveBeenCalled()
+    expect(scorePlaybackUnsupported.value).toBe(false)
+    expect(toolbar()).not.toBeNull()
+
+    session.readyResolvers[1]!()
+    await flushPromises()
+    await nextTick()
+    // Recreated stopped: the next ▶ plays the new key on the live player.
+    expect(session.players[1]!.play).not.toHaveBeenCalled()
+    tap(toolbar()!.querySelector<HTMLElement>('button[aria-label="Tocar"]')!)
+    await flushPromises()
+    expect(session.players[1]!.play).toHaveBeenCalledTimes(1)
   })
 
   it('forwards Ouvir from the folded card menu through the host', async () => {
