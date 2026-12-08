@@ -9,6 +9,7 @@ defineProps<{
   folded: boolean
   controlsId: string
   external: boolean
+  alphaTex?: boolean
   host?: ScoreHost
   text: string
   resolveScore?: (src: string) => string
@@ -21,7 +22,7 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <div class="titan-chordpro-notation-fold" :class="{ 'has-more': external }" @click.stop="emit('toggle')">
+  <div class="titan-chordpro-notation-fold" :class="{ 'has-more': external || alphaTex }" @click.stop="emit('toggle')">
     <button
       type="button"
       class="titan-chordpro-notation-fold-toggle"
@@ -43,7 +44,7 @@ const emit = defineEmits<{
       @click.stop="emit('readSong')"
     >Só partitura</button>
     <ChartScoreMenu
-      v-if="external && !folded"
+      v-if="(external || alphaTex) && !folded"
       :label="title"
       :host="host"
       :text="text"

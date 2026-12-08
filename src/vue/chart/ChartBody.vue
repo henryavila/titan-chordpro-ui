@@ -8,6 +8,7 @@ import type { ScoreTiming } from './score-timing'
 import type { NoteNameFormat } from '../public'
 import {
   canFold,
+  isAlphaTexBlock,
   isExternalScore,
   isSongStaff,
   notationTitle,
@@ -186,6 +187,7 @@ useChartBodyEffects(props, bodyEl)
             :folded="isFolded(i)"
             :controls-id="domId(block)"
             :external="isExternalScore(block)"
+            :alpha-tex="isAlphaTexBlock(block)"
             :host="scoreHosts[i]"
             :text="scoreText(block)"
             :resolve-score="resolveScore"

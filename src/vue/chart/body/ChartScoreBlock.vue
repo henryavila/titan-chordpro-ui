@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { isInlineScore, isScoreReference } from '@henryavila/titan-chordpro-ui'
+import { isAlphaTexScore, isInlineScore, isScoreReference } from '@henryavila/titan-chordpro-ui'
 import ExternalScore from '../ExternalScore.vue'
 import ScoreFigure from '../ScoreFigure.vue'
 import type { BlockEditApi } from '../../use/useBlockEdit'
@@ -41,7 +41,7 @@ const emit = defineEmits<{
     <button type="button" class="titan-chordpro-figure-btn" data-remove-score @click="emit('remove')">Excluir trecho</button>
   </div>
   <ExternalScore
-    v-if="isScoreReference(text)"
+    v-if="isScoreReference(text) || isAlphaTexScore(text)"
     v-show="shown"
     :id="domId"
     :ref="(el) => bind?.(el)"

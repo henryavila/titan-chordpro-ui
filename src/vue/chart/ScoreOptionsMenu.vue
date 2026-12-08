@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { readScoreReference, scoreFilenameStem } from '@henryavila/titan-chordpro-ui'
+import { isScoreReference, readScoreReference, scoreFilenameStem } from '@henryavila/titan-chordpro-ui'
 import TitanChordproIcon from '../icon/TitanChordproIcon.vue'
 import { TAB_RHYTHM_OPTIONS } from '../use/useTabRhythm'
 import type { ScoreDisplay } from '../use/useScoreDisplay'
@@ -58,6 +58,7 @@ const zoomOptions = computed(() => [
   ...[1.1, 1.3, 1.5, 2].map(value => ({ value, label: `${Math.round(value * 100)}%` })),
 ])
 const optionsLabel = computed(() => `Opções de ${props.label}`)
+const showFileActions = computed(() => !props.text || isScoreReference(props.text))
 const showRhythm = computed(() => props.view === 'tab' && props.tabAvailable)
 /** The stored preference only takes effect when the file has TAB. */
 const combinedEffective = computed(() => props.display.combined && props.tabAvailable)
@@ -243,6 +244,7 @@ onUnmounted(() => {
             <button type="button" :disabled="combinedEffective" :aria-pressed="view === 'score'" :class="{ 'is-on': view === 'score' }" @click="pickView('score')">Partitura</button>
           </div>
           <button
+            v-if="showFileActions"
             type="button"
             class="titan-chordpro-surface-btn titan-chordpro-more-item"
             data-read-song
@@ -358,47 +360,49 @@ onUnmounted(() => {
               <TitanChordproIcon v-if="zoom === option.value" name="check" :size="16" />
             </button>
           </div>
+          <template v-if="showFileActions">
+            <button
+              type="button"
+              class="titan-chordpro-surface-btn titan-chordpro-more-item"
+              data-download-score
+              :aria-busy="downloading || undefined"
+              :aria-label="`Baixar ${label}`"
+              @click="onDownload"
+            >
+              <TitanChordproIcon name="download" :size="18" />
+              <span class="titan-chordpro-more-copy">Baixar {{ label }}</span>
+              <span>arquivo original</span>
+            </button>
+            <button
+              type="button"
+              class="titan-chordpro-surface-btn titan-chordpro-more-item"
+              data-download-excerpt-gp
+              :disabled="excerptBusy"
+              :aria-busy="excerptBusy || undefined"
+              aria-label="Baixar só o trecho (.gp)"
+              @click="onDownloadExcerpt($event, 'gp')"
+            >
+              <TitanChordproIcon name="download" :size="18" />
+              <span class="titan-chordpro-more-copy">Baixar só o trecho (.gp)</span>
+              <span>só este trecho</span>
+            </button>
+            <button
+              type="button"
+              class="titan-chordpro-surface-btn titan-chordpro-more-item"
+              data-download-excerpt-midi
+              :disabled="excerptBusy"
+              :aria-busy="excerptBusy || undefined"
+              aria-label="Baixar MIDI do trecho"
+              @click="onDownloadExcerpt($event, 'midi')"
+            >
+              <TitanChordproIcon name="download" :size="18" />
+              <span class="titan-chordpro-more-copy">Baixar MIDI do trecho</span>
+              <span>só este trecho</span>
+            </button>
+            <p v-if="excerptError" role="alert">{{ excerptError }}</p>
+          </template>
           <button
-            type="button"
-            class="titan-chordpro-surface-btn titan-chordpro-more-item"
-            data-download-score
-            :aria-busy="downloading || undefined"
-            :aria-label="`Baixar ${label}`"
-            @click="onDownload"
-          >
-            <TitanChordproIcon name="download" :size="18" />
-            <span class="titan-chordpro-more-copy">Baixar {{ label }}</span>
-            <span>arquivo original</span>
-          </button>
-          <button
-            type="button"
-            class="titan-chordpro-surface-btn titan-chordpro-more-item"
-            data-download-excerpt-gp
-            :disabled="excerptBusy"
-            :aria-busy="excerptBusy || undefined"
-            aria-label="Baixar só o trecho (.gp)"
-            @click="onDownloadExcerpt($event, 'gp')"
-          >
-            <TitanChordproIcon name="download" :size="18" />
-            <span class="titan-chordpro-more-copy">Baixar só o trecho (.gp)</span>
-            <span>só este trecho</span>
-          </button>
-          <button
-            type="button"
-            class="titan-chordpro-surface-btn titan-chordpro-more-item"
-            data-download-excerpt-midi
-            :disabled="excerptBusy"
-            :aria-busy="excerptBusy || undefined"
-            aria-label="Baixar MIDI do trecho"
-            @click="onDownloadExcerpt($event, 'midi')"
-          >
-            <TitanChordproIcon name="download" :size="18" />
-            <span class="titan-chordpro-more-copy">Baixar MIDI do trecho</span>
-            <span>só este trecho</span>
-          </button>
-          <p v-if="excerptError" role="alert">{{ excerptError }}</p>
-          <button
-            v-if="canEdit"
+            v-if="canEdit && showFileActions"
             type="button"
             class="titan-chordpro-surface-btn titan-chordpro-more-item"
             data-adjust-score

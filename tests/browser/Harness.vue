@@ -44,6 +44,12 @@ function pickSource(): string {
   if (name === 'song-full') {
     return `{title: Música com refrão}\n{duration: 03:00}\n{tempo: 120}\n{time: 4/4}\n{key: C}\n\n{c:Verso}\n[C]Linha da cifra com acordes\n\n{x_titan_score: src=${JSON.stringify(fullSongUrl)} track=5 start=1 name="Pauta da música"}\n`
   }
+  if (name === 'alphatex') {
+    return `${raw}\n\n{x_titan_start_of_score: format=alphatex name="Riff alphaTex"}\n\\tempo 92\n:8 5.3 7.3 { b (0 4) } 7.3 5.3 :4 7.3 5.3 | 5.2 { sl } 7.2 :4 5.2 :2 3.2\n{x_titan_end_of_score}\n`
+  }
+  if (name === 'alphatex-erro') {
+    return `${raw}\n\n{x_titan_start_of_score: format=alphatex name="Riff quebrado"}\n0.6\n0.99\n{x_titan_end_of_score}\n`
+  }
   if (name && name !== '084') {
     const hit = Object.entries(catalog).find(([k]) => k.endsWith(`/${name}`) || k.endsWith(`/${name}.cho`))
     if (hit) return String(hit[1])

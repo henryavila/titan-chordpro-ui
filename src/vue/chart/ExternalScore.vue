@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { readScoreReference, scoreAutoScale } from '@henryavila/titan-chordpro-ui'
+import { isAlphaTexScore, isScoreReference, readAlphaTexScore, readScoreReference, resolveScoreSource, scoreAutoScale } from '@henryavila/titan-chordpro-ui'
 import type { model } from '@coderline/alphatab'
 import type { ScoreReference } from '@henryavila/titan-chordpro-ui'
 import { drawNotation, type NotationSystem } from './notation-renderer'
-import { excerptTrack, hasTab, loadNotation, playOrder } from './notation-loader'
+import { excerptTrack, hasTab, loadAlphaTex, loadNotation, playOrder } from './notation-loader'
 import { useTabRhythm } from '../use/useTabRhythm'
 import { useNoteNames } from '../use/useNoteNames'
 import { useScoreDisplay, type ScoreDisplay } from '../use/useScoreDisplay'
@@ -67,7 +67,9 @@ const downloading = ref(false)
 const loading = ref(true)
 const fileBytes = ref<Uint8Array | null>(null)
 const fileType = ref('')
+const isAlphaTex = computed(() => isAlphaTexScore(props.text))
 const label = computed(() => {
+  if (isAlphaTex.value) return readAlphaTexScore(props.text)?.name ?? 'Solo'
   try { return readScoreReference(props.text)?.name ?? 'Solo' } catch { return 'Solo' }
 })
 const localZoom = ref(0) // 0 = automatic
@@ -80,6 +82,7 @@ const zoom = computed({
 })
 const scale = ref(1.1)
 const resolvedUrl = computed(() => {
+  if (!isScoreReference(props.text)) return ''
   try {
     const reference = readScoreReference(props.text)
     return reference ? (props.resolveScore?.(reference.src) ?? reference.src) : ''
@@ -198,25 +201,31 @@ async function load() {
   const controller = new AbortController()
   abort = controller
   try {
-    reference = readScoreReference(props.text)
-    if (!reference) throw new Error('Referência do solo inválida.')
-    const url = resolvedUrl.value
-    const parsedUrl = new URL(url, document.baseURI)
-    if (!['http:', 'https:', 'blob:'].includes(parsedUrl.protocol)) throw new Error('Use um endereço HTTP ou HTTPS para o arquivo.')
-    const response = await fetch(parsedUrl.href, { signal: controller.signal })
-    if (!response.ok) throw new Error('Não foi possível abrir o arquivo do solo.')
-    const buffer = new Uint8Array(await response.arrayBuffer())
-    if (disposed || ticket !== generation) return
-    fileBytes.value = buffer
-    fileType.value = response.headers.get('content-type') ?? ''
-    const loaded = await loadNotation(buffer)
-    if (disposed || ticket !== generation || !host.value) return
+    const source = resolveScoreSource(props.text)
+    reference = source.reference
+    let loaded: model.Score
+    if (source.kind === 'alphatex') {
+      loaded = await loadAlphaTex(source.body)
+      if (disposed || ticket !== generation || !host.value) return
+    } else {
+      const url = resolvedUrl.value
+      const parsedUrl = new URL(url, document.baseURI)
+      if (!['http:', 'https:', 'blob:'].includes(parsedUrl.protocol)) throw new Error('Use um endereço HTTP ou HTTPS para o arquivo.')
+      const response = await fetch(parsedUrl.href, { signal: controller.signal })
+      if (!response.ok) throw new Error('Não foi possível abrir o arquivo do solo.')
+      const buffer = new Uint8Array(await response.arrayBuffer())
+      if (disposed || ticket !== generation) return
+      fileBytes.value = buffer
+      fileType.value = response.headers.get('content-type') ?? ''
+      loaded = await loadNotation(buffer)
+      if (disposed || ticket !== generation || !host.value) return
+      const timing = timingFromScore(loaded, props.text, reference.start, reference.end, await playOrder(loaded))
+      if (disposed || ticket !== generation || !host.value) return
+      barSeconds = timing.seconds
+      barPlays = timing.plays
+      published = timing
+    }
     score = loaded
-    const timing = timingFromScore(loaded, props.text, reference.start, reference.end, await playOrder(loaded))
-    if (disposed || ticket !== generation || !host.value) return
-    barSeconds = timing.seconds
-    barPlays = timing.plays
-    published = timing
     const track = excerptTrack(score, reference.track, reference.start, reference.end)
     tabAvailable.value = hasTab(track)
     scale.value = zoom.value || scoreAutoScale(host.value.clientWidth)
@@ -318,9 +327,9 @@ defineExpose({
       </div>
     </figcaption>
     <p v-if="loading && !error" role="status">{{ lockScore ? 'Abrindo partitura…' : 'Abrindo solo…' }}</p>
-    <p v-if="error" role="alert">{{ error }} <button type="button" @click="load">Tentar novamente</button></p>
+    <p v-if="error" role="alert">{{ error }}<template v-if="!isAlphaTex"> <button type="button" @click="load">Tentar novamente</button></template></p>
     <p v-if="downloadError" role="alert">{{ downloadError }}</p>
-    <p v-else-if="!loading && !tabAvailable && !lockScore">Este arquivo não traz posições nas cordas para exibir TAB.</p>
+    <p v-else-if="!loading && !tabAvailable && !lockScore">{{ isAlphaTex ? 'Esta notação não traz posições nas cordas para exibir TAB.' : 'Este arquivo não traz posições nas cordas para exibir TAB.' }}</p>
     <p v-if="originalKeyNote">TAB no tom original</p>
     <div class="titan-chordpro-notation-paper"><div ref="host" class="titan-chordpro-notation-systems">
       <div v-for="(system, i) in systems" :key="i" class="titan-chordpro-notation-system"
