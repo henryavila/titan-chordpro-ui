@@ -11,7 +11,7 @@ import repeatUrl from '../../fixtures/notation/repeat-alternate-endings.gp?url'
  * `criar-cifra` is the exception: an empty chart, so the musician starts
  * from the empty screen and builds the chart from a file.
  */
-export type NovidadeId = 'ritornelo' | 'trecho' | 'compasso' | 'exibicao' | 'criar-cifra'
+export type NovidadeId = 'ritornelo' | 'trecho' | 'compasso' | 'exibicao' | 'exibicao-layouts' | 'criar-cifra'
 
 /** Stable score refs used inside the novidade charts, served from bundled fixtures. */
 export const NOVIDADE_SCORES: Record<string, string> = {
@@ -53,6 +53,13 @@ export function novidadeChart(novidade: string | null): string | null {
     // Exibição, and try each switch.
     return withScore(
       '{x_titan_score: src="novidade/chords.gp" track=1 start=1 name="Solo para ver"}',
+    )
+  }
+  if (novidade === 'exibicao-layouts') {
+    // Layouts of a solo: an 8-bar excerpt of full-song.gp. Open the three
+    // dots, Exibição, and try Mais faixas, Uma linha só and Quebra do arquivo.
+    return withScore(
+      '{x_titan_score: src="novidade/full-song.gp" track=5 start=46 end=53 name="Solo do refrão"}',
     )
   }
   if (novidade === 'criar-cifra') {

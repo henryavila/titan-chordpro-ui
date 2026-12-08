@@ -1126,11 +1126,25 @@ do tom original, o trecho avisa **TAB no tom original** como na TAB sozinha.
 **Cancioneiro** mostra bends, let ring e whammy de forma simplificada, como nos
 songbooks, **Barras de ritmo** soma os riscos de ritmo da guitarra base à
 pauta atual e **Diagramas do arquivo** mostra as formas de acorde guardadas no
-arquivo, sem trazer de volta capa, afinação ou créditos. Cada chave vale só
+arquivo, sem trazer de volta capa, afinação ou créditos. Abaixo delas, mais três
+formas de ver o trecho, também desligadas no começo. **Mais faixas** lista as
+faixas do arquivo: a faixa do trecho fica marcada e travada em primeiro, e cada
+faixa marcada entra no desenho junto da faixa do trecho, na ordem do arquivo.
+Com os nomes ligados, eles continuam marcando só a faixa do trecho. **Uma linha
+só** desenha o trecho numa linha única que corre para o lado dentro do cartão —
+o cartão mantém a largura e a pauta rola com o dedo ou o trackpad. **Quebra do
+arquivo** mantém os compassos por linha como vieram guardados no arquivo. Uma
+desliga a outra; na leitura Partitura da música inteira, Uma linha só não
+aparece, porque aquela rolagem é vertical. Cada chave vale só
 para a tela e o aparelho lembra a escolha para os próximos solos; o PDF
 continua saindo com a escolha TAB/Partitura/Nenhum de sempre. As escolhas ficam
 no mesmo `STORE_KEYS.prefs` (campos `scoreCombined`, `scoreSongBook`,
-`scoreSlash` e `scoreChordDiagrams`) e não mudam o arquivo.
+`scoreSlash` e `scoreChordDiagrams`) e não mudam o arquivo. As três formas novas
+ficam guardadas por música e por trecho, junto da escolha TAB/Partitura, em
+`notationKey(songId)` (`titan-chordpro:notation:{songId}`) — nunca na cifra.
+Com **TAB e Partitura juntas** ligada, nada transpõe: pauta e TAB ficam no tom
+do arquivo, e as faixas extras com TAB também; as faixas extras só de partitura
+acompanham o tom da cifra como a pauta do trecho.
 A escolha TAB/Partitura e o estado aberto/recolhido de cada referência ficam em
 `notationKey(songId)` (`titan-chordpro:notation:{songId}`), separados por música e por
 trecho. Passe um `songId` estável; sem ele, o título é usado. Essas escolhas

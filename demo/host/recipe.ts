@@ -143,6 +143,19 @@ export const DEMOS: readonly DemoEntry[] = [
 />`,
   },
   {
+    id: 'novidade-exibicao-layouts',
+    href: '/standalone.html?novidade=exibicao-layouts',
+    group: 'alphatab',
+    kicker: 'Solo',
+    title: 'Exibição',
+    blurb: 'Abra o solo, toque nos três pontinhos e abra Exibição: marque outra faixa em Mais faixas, ligue Uma linha só e arraste a pauta para o lado, depois troque por Quebra do arquivo.',
+    call: `<TitanChordpro
+  :source="novidade"
+  song-id="novidade-exibicao-layouts"
+  edit-mode="local"
+/>`,
+  },
+  {
     id: 'novidade-criar-cifra',
     href: '/standalone.html?novidade=criar-cifra',
     group: 'alphatab',
