@@ -96,6 +96,45 @@ for (const engine of ['svg', 'html5'] as const) {
   })
 }
 
+test('svg: the combined view keeps the file key and the card warns about the original key', async ({ page }) => {
+  await page.goto('/notation.html')
+  const drawn = await page.evaluate(async ({ root }) => {
+    const { loadNotation } = await import(`${root}/src/vue/chart/notation-loader.ts`)
+    const { drawNotation, PAPER_PALETTE } = await import(`${root}/src/vue/chart/notation-renderer.ts`)
+    const url = (await import(`${root}/fixtures/notation/notes.gp?url`)).default
+    const draw = async (transpose: number) => {
+      const score = await loadNotation(new Uint8Array(await (await fetch(url)).arrayBuffer()))
+      const systems = await drawNotation(score, { src: url, track: 1, start: 1 },
+        { engine: 'svg', mode: 'tab', combined: true, width: 900, scale: 1.1, palette: PAPER_PALETTE, transpose })
+      return systems.map((s: { content: unknown }) => (typeof s.content === 'string' ? s.content : 'canvas')).join('\n')
+    }
+    return { combined0: await draw(0), combined2: await draw(2) }
+  }, { root: `/@fs${process.cwd()}` })
+  // Neither the staff nor the TAB moves: the combined drawing stays in the
+  // file's key, so +2 renders exactly like 0.
+  expect(drawn.combined2).toBe(drawn.combined0)
+  // The TAB keeps the frets of the file.
+  const tabFrets = (svg: string) => [...svg.matchAll(/<text[^>]*>(\d)<\/text>/g)].map(m => m[1])
+  const frets0 = tabFrets(drawn.combined0)
+  const frets2 = tabFrets(drawn.combined2)
+  expect(frets0.length).toBeGreaterThan(0)
+  expect(frets2).toEqual(frets0)
+  expect([...new Set(frets0)].sort()).toEqual(['1', '2', '3', '4'])
+  // The card says the TAB stays in the original key while the chart is transposed.
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto('/?chart=song-score')
+  const card = page.locator('.titan-chordpro-notation-card', { hasText: 'Pauta da música' })
+  await expect(card.locator('.titan-chordpro-notation-paper svg').first()).toBeVisible()
+  await card.getByRole('button', { name: 'Opções de Pauta da música' }).click()
+  await page.getByRole('button', { name: 'Exibição' }).click()
+  await page.getByRole('button', { name: 'TAB e Partitura juntas' }).click()
+  await page.keyboard.press('Escape')
+  await expect(card.getByText('TAB no tom original')).toHaveCount(0)
+  await page.locator('[data-transpose-up]').click()
+  await page.locator('[data-transpose-up]').click()
+  await expect(card.getByText('TAB no tom original')).toBeVisible()
+})
+
 test('svg: the tritone spells sharps unless flats asks for flats', async ({ page }) => {
   await page.goto('/notation.html')
   const drawn = await page.evaluate(async ({ root }) => {

@@ -25,6 +25,11 @@ export async function drawNotation(score: model.Score, reference: ScoreReference
   transpose?: number
   /** Spelling of the transposed key at the tritone (6 sharps or 6 flats). */
   flats?: boolean
+  /** Screen-only display switches. The PDF keeps the TAB/Partitura choice. */
+  combined?: boolean
+  songBook?: boolean
+  slash?: boolean
+  chordDiagrams?: boolean
 }): Promise<NotationSystem[]> {
   await loadFont()
   const alpha = await import('@coderline/alphatab')
@@ -36,13 +41,14 @@ export async function drawNotation(score: model.Score, reference: ScoreReference
   const track = excerptTrack(score, reference.track, reference.start, reference.end)
   if (options.mode === 'tab' && !hasTab(track)) throw new Error('Um dos solos não contém posições nas cordas. Escolha Partitura ou Nenhum.')
   // TAB keeps the frets of the file: only the staff moves, never the TAB.
+  // With "TAB e Partitura juntas" nothing moves: staff and TAB stay in the file's key.
   const settings = new alpha.Settings()
-  const semis = options.mode === 'score' ? (options.transpose ?? 0) : 0
+  const semis = options.combined === true ? 0 : options.mode === 'score' ? (options.transpose ?? 0) : 0
   if (semis !== 0) applyChartTransposition(settings, score, reference.track - 1, semis, options.flats === true)
   for (const staff of track.staves) {
-    staff.showStandardNotation = options.mode === 'score'
-    staff.showTablature = options.mode === 'tab' && staff.isStringed
-    staff.showSlash = false
+    staff.showStandardNotation = options.mode === 'score' || options.combined === true
+    staff.showTablature = (options.mode === 'tab' || options.combined === true) && staff.isStringed
+    staff.showSlash = options.slash === true
     staff.showNumbered = false
   }
   const engine = options.engine ?? 'svg'
@@ -59,6 +65,14 @@ export async function drawNotation(score: model.Score, reference: ScoreReference
   settings.display.staveProfile = alpha.StaveProfile.Default
   const rhythm = options.rhythm ?? reference.rhythm ?? 'extended'
   settings.notation.rhythmMode = rhythm === 'none' ? alpha.TabRhythmMode.Hidden : alpha.TabRhythmMode.ShowWithBars
+  settings.notation.notationMode = options.songBook === true ? alpha.NotationMode.SongBook : alpha.NotationMode.GuitarPro
+  if (options.songBook === true) {
+    // Bends, let ring and whammy reshape while the model finishes. The
+    // importer finished this copy in GuitarPro, so finish the private
+    // rendering copy again. This mirrors AlphaTabApi's own SongBook path.
+    settings.setSongBookModeSettings()
+    score.finish(settings)
+  }
   const resources = settings.display.resources
   // The low-level canvas uses the same font-family field as alphaTab's browser facade.
   Object.assign(resources, { smuflFontFamilyName: 'TitanNotation' })
@@ -76,8 +90,16 @@ export async function drawNotation(score: model.Score, reference: ScoreReference
     alpha.NotationElement.GuitarTuning, alpha.NotationElement.TrackNames, alpha.NotationElement.ChordDiagrams,
     alpha.NotationElement.EffectChordNames, alpha.NotationElement.EffectLyrics, alpha.NotationElement.EffectText,
     alpha.NotationElement.EffectMarker]) settings.notation.elements.set(element, false)
+  if (options.chordDiagrams === true) settings.notation.elements.set(alpha.NotationElement.ChordDiagrams, true)
+  // Chord shapes stored in the file draw above the staff, one per system, on
+  // the chord-names band. Only files carrying diagrams open that band, so a
+  // chord name without a shape never becomes a missing drawing.
+  const fileDiagrams = options.chordDiagrams === true && track.staves.some(staff =>
+    [...(staff.chords?.values() ?? [])].some(chord => chord.showDiagram))
+  score.stylesheet.globalDisplayChordDiagramsInScore = fileDiagrams
+  if (fileDiagrams) settings.notation.elements.set(alpha.NotationElement.EffectChordNames, true)
   const renderer = new alpha.rendering.ScoreRenderer(settings)
-  if (options.mode === 'tab' && rhythm !== 'none') useTabRhythm(renderer, track, rhythm, alpha.model.Duration.Half)
+  if ((options.mode === 'tab' || options.combined === true) && rhythm !== 'none') useTabRhythm(renderer, track, rhythm, alpha.model.Duration.Half)
   renderer.width = Math.max(240, options.width)
   const systems: NotationSystem[] = []
   let failure: Error | undefined

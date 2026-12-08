@@ -1,3 +1,5 @@
+import type { ScoreDisplay } from '../../use/useScoreDisplay'
+
 export type ScoreHost = {
   view: 'tab' | 'score'
   tabAvailable: boolean
@@ -11,4 +13,6 @@ export type ScoreHost = {
   setRhythm: (value: string | number) => void
   noteNamesOn: boolean
   setNoteNames: (value: boolean) => void
+  display: ScoreDisplay
+  setDisplay: (patch: Partial<ScoreDisplay>) => void
 }

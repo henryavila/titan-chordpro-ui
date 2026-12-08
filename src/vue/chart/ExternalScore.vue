@@ -7,6 +7,7 @@ import { drawNotation, type NotationSystem } from './notation-renderer'
 import { excerptTrack, hasTab, loadNotation, playOrder } from './notation-loader'
 import { useTabRhythm } from '../use/useTabRhythm'
 import { useNoteNames } from '../use/useNoteNames'
+import { useScoreDisplay, type ScoreDisplay } from '../use/useScoreDisplay'
 import ScoreZoom from './ScoreZoom.vue'
 import ScoreOptionsMenu from './ScoreOptionsMenu.vue'
 import { downloadScoreFile } from './download-score'
@@ -44,6 +45,7 @@ const emit = defineEmits<{
 const host = ref<HTMLElement | null>(null)
 const preference = useTabRhythm()
 const noteNames = useNoteNames()
+const display = useScoreDisplay()
 const localView = ref<'tab' | 'score'>('tab')
 const view = computed<'tab' | 'score'>({
   get: () => {
@@ -57,6 +59,8 @@ const view = computed<'tab' | 'score'>({
   },
 })
 const tabAvailable = ref(false)
+/** The stored preference only takes effect when the file has TAB. */
+const combinedEffective = computed(() => display.value.value.combined && tabAvailable.value)
 const error = ref('')
 const downloadError = ref('')
 const downloading = ref(false)
@@ -82,7 +86,7 @@ const resolvedUrl = computed(() => {
   } catch { return '' }
 })
 const zoomLabel = computed(() => `${Math.round(scoreAutoScale(host.value?.clientWidth || 320) * 100)}%`)
-const originalKeyNote = computed(() => !loading.value && !error.value && view.value === 'tab' && (props.transpose ?? 0) !== 0)
+const originalKeyNote = computed(() => !loading.value && !error.value && (props.transpose ?? 0) !== 0 && (view.value === 'tab' || combinedEffective.value))
 const noteLaneHeight = (system: NotationSystem) => `${(system.noteNames.reduce((max, name) => Math.max(max, name.row), 0) + 1) * 20}px`
 /** Master bar (1-based) holding the linear playhead, or -1 at/below the top. */
 const currentMasterBar = computed(() => {
@@ -151,6 +155,10 @@ async function redraw() {
       mode: view.value, rhythm: props.preview ? reference.rhythm : preference.value.value ?? reference.rhythm, width: host.value.clientWidth || 320, scale: scale.value,
       noteNames: !props.preview && noteNames.value.value, noteNameFormat: props.noteNameFormat,
       transpose: props.transpose ?? 0, flats: props.flats === true,
+      combined: !props.preview && combinedEffective.value,
+      songBook: !props.preview && display.value.value.songBook,
+      slash: !props.preview && display.value.value.slash,
+      chordDiagrams: !props.preview && display.value.value.chordDiagrams,
       palette: { ink: value('--text', '#13161d'), secondary: value('--text', '#13161d'),
         line: value('--muted', '#737b88'), accent: value('--chord', '#17713c') },
     })
@@ -238,7 +246,7 @@ async function onDownload() {
   }
 }
 watch([() => props.text, resolvedUrl], () => { localView.value = 'tab'; load() })
-watch([view, zoom, preference.value, noteNames.value, () => props.theme, () => props.noteNameFormat, () => props.transpose, () => props.flats], redraw, { flush: 'post' })
+watch([view, zoom, preference.value, noteNames.value, display.value, tabAvailable, () => props.theme, () => props.noteNameFormat, () => props.transpose, () => props.flats], redraw, { flush: 'post' })
 onMounted(() => {
   load()
   observer = new ResizeObserver(() => {
@@ -268,6 +276,8 @@ defineExpose({
   setRhythm: preference.set,
   noteNamesOn: computed(() => !!noteNames.value.value),
   setNoteNames: (value: boolean) => noteNames.set(value),
+  display: computed(() => ({ ...display.value.value })),
+  setDisplay: (patch: Partial<ScoreDisplay>) => display.set(patch),
 })
 </script>
 
@@ -282,6 +292,7 @@ defineExpose({
           :tab-available="tabAvailable"
           :rhythm="rhythm"
           :note-names="!!noteNames.value.value"
+          :display="display.value.value"
           :zoom="zoom"
           :zoom-label="zoomLabel"
           :downloading="downloading"
@@ -293,6 +304,7 @@ defineExpose({
           @view="view = $event"
           @rhythm="preference.set"
           @notes="noteNames.set"
+          @display="display.set"
           @zoom="zoom = $event"
           @adjust="emit('editScore')"
         />

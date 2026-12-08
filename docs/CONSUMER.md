@@ -1104,7 +1104,7 @@ Novos solos começam com **Ritmo na base** selecionado. Na criação ou em
 **Ajustar trecho**, escolha o **Ritmo padrão da TAB**:
 **Ritmo estendido** (hastes até as notas), **Ritmo na base** (hastes somente
 abaixo das cordas) ou **Sem ritmo** (sem hastes e barras de duração).
-Na leitura, a linha do trecho traz o nome, os três pontos e a seta. Um toque no nome ou na seta abre ou recolhe o trecho. Os três pontos abrem **TAB**, **Partitura**, **Ritmo da TAB**, **Notas**, **Zoom** e **Baixar**.
+Na leitura, a linha do trecho traz o nome, os três pontos e a seta. Um toque no nome ou na seta abre ou recolhe o trecho. Os três pontos abrem **TAB**, **Partitura**, **Ritmo da TAB**, **Notas**, **Exibição**, **Zoom** e **Baixar**.
 A escolha de ritmo na leitura vale para os solos neste navegador, persiste entre
 visitas e não altera o source, o estado de edição nem o padrão definido pelo autor.
 **Padrão do trecho** remove a preferência e volta a respeitar cada trecho.
@@ -1117,6 +1117,20 @@ padrão, aparecem como cifras (`C`, `D`, `E`); o consumer pode passar
 O formato é definido pelo consumer; o leitor só liga ou desliga a exibição.
 A escolha de exibir fica no mesmo `STORE_KEYS.prefs` (campo `noteNames`, padrão
 desligado), vale para os solos do leitor e não muda o arquivo nem o PDF.
+Abaixo de **Notas**, o grupo **Exibição** guarda quatro formas de ver o solo,
+todas desligadas no começo: **TAB e Partitura juntas** desenha a pauta e a TAB
+do mesmo trecho juntas (só aparece quando o arquivo tem TAB; enquanto ligada,
+o interruptor TAB/Partitura fica travado). Com ela ligada, transpor a cifra
+não muda o desenho: pauta e TAB ficam no tom do arquivo e, com a cifra fora
+do tom original, o trecho avisa **TAB no tom original** como na TAB sozinha.
+**Cancioneiro** mostra bends, let ring e whammy de forma simplificada, como nos
+songbooks, **Barras de ritmo** soma os riscos de ritmo da guitarra base à
+pauta atual e **Diagramas do arquivo** mostra as formas de acorde guardadas no
+arquivo, sem trazer de volta capa, afinação ou créditos. Cada chave vale só
+para a tela e o aparelho lembra a escolha para os próximos solos; o PDF
+continua saindo com a escolha TAB/Partitura/Nenhum de sempre. As escolhas ficam
+no mesmo `STORE_KEYS.prefs` (campos `scoreCombined`, `scoreSongBook`,
+`scoreSlash` e `scoreChordDiagrams`) e não mudam o arquivo.
 A escolha TAB/Partitura e o estado aberto/recolhido de cada referência ficam em
 `notationKey(songId)` (`titan-chordpro:notation:{songId}`), separados por música e por
 trecho. Passe um `songId` estável; sem ele, o título é usado. Essas escolhas
@@ -1130,7 +1144,8 @@ O desenho SVG reorganiza os compassos conforme a largura e mantém escala mínim
 de 110%; um compasso muito denso pode rolar horizontalmente sem diminuir as notas.
 O zoom manual vai até 200%. A partitura acompanha o tom da cifra: transpor a cifra
 transpõe a pauta dos solos e da leitura Partitura (o capotraste não muda a pauta,
-que mostra o som real). A TAB mantém as casas do arquivo e, com a cifra fora do
+que mostra o som real; com **TAB e Partitura juntas** o desenho fica no tom do
+arquivo). A TAB mantém as casas do arquivo e, com a cifra fora do
 tom original, avisa **TAB no tom original** abaixo do título do trecho.
 
 Instale o peer opcional `@coderline/alphatab` (>=1.8.4 <1.9). Ele é carregado apenas

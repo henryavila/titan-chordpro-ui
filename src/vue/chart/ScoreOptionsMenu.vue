@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { readScoreReference, scoreFilenameStem } from '@henryavila/titan-chordpro-ui'
 import TitanChordproIcon from '../icon/TitanChordproIcon.vue'
 import { TAB_RHYTHM_OPTIONS } from '../use/useTabRhythm'
+import type { ScoreDisplay } from '../use/useScoreDisplay'
 import { downloadScoreFile, resolveScoreBytes, saveBlob } from './download-score'
 import { excerptGp, excerptMidi } from './export-excerpt'
 
@@ -13,6 +14,7 @@ const props = withDefaults(
     tabAvailable: boolean
     rhythm: string
     noteNames: boolean
+    display?: ScoreDisplay
     zoom: number
     zoomLabel: string
     downloading?: boolean
@@ -24,12 +26,14 @@ const props = withDefaults(
     getBytes?: () => Uint8Array | null | undefined
     fileType?: string
   }>(),
-  { downloading: false, canEdit: false, canDelete: false },
+  { downloading: false, canEdit: false, canDelete: false,
+    display: () => ({ combined: false, songBook: false, slash: false, chordDiagrams: false }) },
 )
 const emit = defineEmits<{
   view: [view: 'tab' | 'score']
   rhythm: [value: string]
   notes: [value: boolean]
+  display: [patch: Partial<ScoreDisplay>]
   zoom: [value: number]
   adjust: []
   remove: []
@@ -37,6 +41,7 @@ const emit = defineEmits<{
 }>()
 
 const open = ref(false)
+const displayOpen = ref(false)
 const compact = ref(false)
 const excerptBusy = ref(false)
 const excerptError = ref('')
@@ -54,6 +59,8 @@ const zoomOptions = computed(() => [
 ])
 const optionsLabel = computed(() => `Opções de ${props.label}`)
 const showRhythm = computed(() => props.view === 'tab' && props.tabAvailable)
+/** The stored preference only takes effect when the file has TAB. */
+const combinedEffective = computed(() => props.display.combined && props.tabAvailable)
 
 function captureTheme() {
   const el = trigger.value
@@ -232,8 +239,8 @@ onUnmounted(() => {
             </button>
           </div>
           <div class="titan-chordpro-reading is-dock" role="group" aria-label="Apresentação">
-            <button type="button" :disabled="!tabAvailable" :aria-pressed="view === 'tab'" :class="{ 'is-on': view === 'tab' }" @click="pickView('tab')">TAB</button>
-            <button type="button" :aria-pressed="view === 'score'" :class="{ 'is-on': view === 'score' }" @click="pickView('score')">Partitura</button>
+            <button type="button" :disabled="!tabAvailable || combinedEffective" :aria-pressed="view === 'tab'" :class="{ 'is-on': view === 'tab' }" @click="pickView('tab')">TAB</button>
+            <button type="button" :disabled="combinedEffective" :aria-pressed="view === 'score'" :class="{ 'is-on': view === 'score' }" @click="pickView('score')">Partitura</button>
           </div>
           <button
             type="button"
@@ -275,6 +282,68 @@ onUnmounted(() => {
             <span class="titan-chordpro-more-copy">Notas</span>
             <span>{{ noteNames ? 'visíveis' : 'ocultas' }}</span>
           </button>
+          <button
+            type="button"
+            class="titan-chordpro-surface-btn titan-chordpro-more-item"
+            aria-label="Exibição"
+            :aria-expanded="displayOpen ? 'true' : 'false'"
+            @click="displayOpen = !displayOpen"
+          >
+            <TitanChordproIcon name="eye" :size="18" />
+            <span class="titan-chordpro-more-copy">Exibição</span>
+            <span>{{ displayOpen ? '⌄' : '›' }}</span>
+          </button>
+          <template v-if="displayOpen">
+            <button
+              v-if="tabAvailable"
+              type="button"
+              class="titan-chordpro-surface-btn titan-chordpro-more-item"
+              aria-label="TAB e Partitura juntas"
+              :aria-pressed="display.combined ? 'true' : 'false'"
+              :style="display.combined ? { borderColor: 'var(--chord-edge)', background: 'var(--chord-soft)' } : undefined"
+              @click="emit('display', { combined: !display.combined })"
+            >
+              <TitanChordproIcon name="layers" :size="18" />
+              <span class="titan-chordpro-more-copy">TAB e Partitura juntas</span>
+              <span>{{ display.combined ? 'ligadas' : 'desligadas' }}</span>
+            </button>
+            <button
+              type="button"
+              class="titan-chordpro-surface-btn titan-chordpro-more-item"
+              aria-label="Cancioneiro"
+              :aria-pressed="display.songBook ? 'true' : 'false'"
+              :style="display.songBook ? { borderColor: 'var(--chord-edge)', background: 'var(--chord-soft)' } : undefined"
+              @click="emit('display', { songBook: !display.songBook })"
+            >
+              <TitanChordproIcon name="listMusic" :size="18" />
+              <span class="titan-chordpro-more-copy">Cancioneiro</span>
+              <span>{{ display.songBook ? 'ligado' : 'desligado' }}</span>
+            </button>
+            <button
+              type="button"
+              class="titan-chordpro-surface-btn titan-chordpro-more-item"
+              aria-label="Barras de ritmo"
+              :aria-pressed="display.slash ? 'true' : 'false'"
+              :style="display.slash ? { borderColor: 'var(--chord-edge)', background: 'var(--chord-soft)' } : undefined"
+              @click="emit('display', { slash: !display.slash })"
+            >
+              <TitanChordproIcon name="repeatBar" :size="18" />
+              <span class="titan-chordpro-more-copy">Barras de ritmo</span>
+              <span>{{ display.slash ? 'visíveis' : 'ocultas' }}</span>
+            </button>
+            <button
+              type="button"
+              class="titan-chordpro-surface-btn titan-chordpro-more-item"
+              aria-label="Diagramas do arquivo"
+              :aria-pressed="display.chordDiagrams ? 'true' : 'false'"
+              :style="display.chordDiagrams ? { borderColor: 'var(--chord-edge)', background: 'var(--chord-soft)' } : undefined"
+              @click="emit('display', { chordDiagrams: !display.chordDiagrams })"
+            >
+              <TitanChordproIcon name="guitar" :size="18" />
+              <span class="titan-chordpro-more-copy">Diagramas do arquivo</span>
+              <span>{{ display.chordDiagrams ? 'visíveis' : 'ocultos' }}</span>
+            </button>
+          </template>
           <div class="titan-chordpro-insert-where">Zoom</div>
           <div class="titan-chordpro-score-more-pick" role="group" aria-label="Zoom do solo">
             <button
