@@ -12,7 +12,7 @@ export function publicHref(href: string, base = import.meta.env.BASE_URL || '/')
 
 export type Surface = 'standalone' | 'site'
 export type ListaMode = 'off' | 'juntas' | 'demanda' | 'cache'
-export type DemoGroupId = 'incorporar' | 'editar' | 'criar' | 'acento' | 'host'
+export type DemoGroupId = 'incorporar' | 'editar' | 'criar' | 'novidades' | 'acento' | 'host'
 
 export type DemoPage = {
   id: 'standalone' | 'standalone-lista' | 'site' | 'site-lista'
@@ -71,6 +71,11 @@ export const GROUPS: readonly DemoGroup[] = [
     id: 'criar',
     title: 'Criar',
     lead: 'Importar ou começar em branco. Vira a cifra do sistema (`editMode=persisted`).',
+  },
+  {
+    id: 'novidades',
+    title: 'Novidades do alphaTab',
+    lead: 'Recursos novos vindos do motor de partitura (alphaTab).',
   },
   {
     id: 'acento',
@@ -250,6 +255,24 @@ export const DEMOS: readonly DemoEntry[] = [
   :fetch-youtube-duration="fetchYoutubeDuration"
   :read-pdf="pdfText"
 />`,
+  },
+  {
+    id: 'criar-cifra-arquivo',
+    href: '/standalone.html?criar=1',
+    group: 'novidades',
+    kicker: 'Guitar Pro · MusicXML',
+    title: 'Criar cifra do arquivo',
+    blurb:
+      'No + entre blocos, abra um Guitar Pro ou MusicXML, escolha o arquivo e toque em Criar cifra deste arquivo: letra e acordes viram rascunho na cifra. Com cifra vazia preenche direto; com conteúdo, pergunta antes de substituir.',
+    call: `<TitanChordpro
+  source=""
+  song-id="vazio"
+  edit-mode="persisted"
+  :upload-score="uploadScore"
+/>`,
+    extra: [
+      { href: '/notation/beat-lyrics.gp', label: 'Baixar beat-lyrics.gp para testar' },
+    ],
   },
   {
     id: 'accent-verde',

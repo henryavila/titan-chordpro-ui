@@ -30,6 +30,12 @@ para isso, o consumer implementa a API descrita no [guia](./CONSUMER.md#10-ediç
 | `?editMode=none` | Só leitura |
 | `?criar=1` | Cifra nova (`persisted`) |
 
+**Novidades do alphaTab (hub)**
+
+| Cartão | O que abre |
+|---|---|
+| Criar cifra do arquivo | `/standalone.html?criar=1`: cifra nova; no + entre blocos, Guitar Pro / MusicXML → Criar cifra deste arquivo monta o rascunho. O cartão também baixa `beat-lyrics.gp` para testar |
+
 Teste do solo: em `/standalone.html?editMode=local`, importe um arquivo pelo
 **+ entre blocos → Guitar Pro / MusicXML**, volte à leitura e envie em
 **Minha versão → Sugerir**. Em outra aba, abra

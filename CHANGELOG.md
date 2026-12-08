@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Criar a cifra a partir do arquivo:** na janela de importar Guitar Pro ou MusicXML, com o arquivo aberto, toque em **Criar cifra deste arquivo** para montar um rascunho da cifra com a letra e os acordes do arquivo. Se a cifra está vazia, o rascunho entra direto; se ela já tem conteúdo, o app pergunta antes de substituir — e o Desfazer traz a cifra anterior de volta.
 - **Baixar só o trecho:** no menu dos três pontos de um solo, dois botões novos abaixo de Baixar: **Baixar só o trecho (.gp)** e **Baixar MIDI do trecho**. Eles entregam um arquivo novo só com a faixa e os compassos do trecho, com o nome do trecho (`Solo de entrada.gp`, `Solo de entrada.mid`). O arquivo original e a cifra não mudam.
 
 ### Changed
