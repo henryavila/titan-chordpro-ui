@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { readScoreReference, scoreFilenameStem } from '@henryavila/titan-chordpro-ui'
 import TitanChordproIcon from '../icon/TitanChordproIcon.vue'
 import { TAB_RHYTHM_OPTIONS } from '../use/useTabRhythm'
-import { downloadScoreFile } from './download-score'
+import { downloadScoreFile, resolveScoreBytes, saveBlob } from './download-score'
+import { excerptGp, excerptMidi } from './export-excerpt'
 
 const props = withDefaults(
   defineProps<{
@@ -36,6 +38,8 @@ const emit = defineEmits<{
 
 const open = ref(false)
 const compact = ref(false)
+const excerptBusy = ref(false)
+const excerptError = ref('')
 const trigger = ref<HTMLButtonElement | null>(null)
 const panel = ref<HTMLElement | null>(null)
 const sheetStyle = ref<Record<string, string>>({})
@@ -123,6 +127,30 @@ async function onDownload(event: Event) {
     contentType: props.fileType,
   })
   close()
+}
+async function onDownloadExcerpt(event: Event, kind: 'gp' | 'midi') {
+  event.stopPropagation()
+  if (excerptBusy.value || !props.text) return
+  excerptBusy.value = true
+  excerptError.value = ''
+  try {
+    const ref = readScoreReference(props.text)
+    if (!ref) throw new Error('Referência do solo inválida.')
+    const { bytes } = await resolveScoreBytes({
+      text: props.text,
+      resolveScore: props.resolveScore,
+      bytes: props.getBytes?.() ?? props.bytes,
+      contentType: props.fileType,
+    })
+    const data = kind === 'gp' ? await excerptGp(bytes, ref) : await excerptMidi(bytes, ref)
+    const type = kind === 'gp' ? 'application/octet-stream' : 'audio/midi'
+    saveBlob(`${scoreFilenameStem(ref.name)}.${kind === 'gp' ? 'gp' : 'mid'}`, new Blob([data as BlobPart], { type }))
+    close()
+  } catch (e) {
+    excerptError.value = e instanceof Error ? e.message : 'Não foi possível baixar o trecho.'
+  } finally {
+    excerptBusy.value = false
+  }
 }
 function onReadSong() {
   emit('readSong')
@@ -273,6 +301,33 @@ onUnmounted(() => {
             <span class="titan-chordpro-more-copy">Baixar {{ label }}</span>
             <span>arquivo original</span>
           </button>
+          <button
+            type="button"
+            class="titan-chordpro-surface-btn titan-chordpro-more-item"
+            data-download-excerpt-gp
+            :disabled="excerptBusy"
+            :aria-busy="excerptBusy || undefined"
+            aria-label="Baixar só o trecho (.gp)"
+            @click="onDownloadExcerpt($event, 'gp')"
+          >
+            <TitanChordproIcon name="download" :size="18" />
+            <span class="titan-chordpro-more-copy">Baixar só o trecho (.gp)</span>
+            <span>só este trecho</span>
+          </button>
+          <button
+            type="button"
+            class="titan-chordpro-surface-btn titan-chordpro-more-item"
+            data-download-excerpt-midi
+            :disabled="excerptBusy"
+            :aria-busy="excerptBusy || undefined"
+            aria-label="Baixar MIDI do trecho"
+            @click="onDownloadExcerpt($event, 'midi')"
+          >
+            <TitanChordproIcon name="download" :size="18" />
+            <span class="titan-chordpro-more-copy">Baixar MIDI do trecho</span>
+            <span>só este trecho</span>
+          </button>
+          <p v-if="excerptError" role="alert">{{ excerptError }}</p>
           <button
             v-if="canEdit"
             type="button"

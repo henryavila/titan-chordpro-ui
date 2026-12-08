@@ -18,13 +18,13 @@ export function saveBlob(name: string, blob: Blob): void {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000)
 }
 
-/** Downloads the original Guitar Pro/MusicXML bytes under the Titan block name. */
-export async function downloadScoreFile(opts: {
+/** Resolves the original notation bytes, fetching when they were not cached. */
+export async function resolveScoreBytes(opts: {
   text: string
   resolveScore?: (src: string) => string
   bytes?: Uint8Array | null
   contentType?: string
-}): Promise<string> {
+}): Promise<{ bytes: Uint8Array; contentType: string }> {
   const ref = readScoreReference(opts.text)
   if (!ref) throw new Error('Referência do solo inválida.')
   let bytes = unwrapBytes(opts.bytes)
@@ -38,6 +38,19 @@ export async function downloadScoreFile(opts: {
     contentType = response.headers.get('content-type') ?? contentType
   }
   if (!bytes.byteLength) throw new Error('Não foi possível baixar o arquivo do solo.')
+  return { bytes, contentType }
+}
+
+/** Downloads the original Guitar Pro/MusicXML bytes under the Titan block name. */
+export async function downloadScoreFile(opts: {
+  text: string
+  resolveScore?: (src: string) => string
+  bytes?: Uint8Array | null
+  contentType?: string
+}): Promise<string> {
+  const ref = readScoreReference(opts.text)
+  if (!ref) throw new Error('Referência do solo inválida.')
+  const { bytes, contentType } = await resolveScoreBytes(opts)
   const filename = buildScoreFilename(ref.name, ref.src, contentType)
   saveBlob(filename, new Blob([bytes as BlobPart], { type: contentType || 'application/octet-stream' }))
   return filename
