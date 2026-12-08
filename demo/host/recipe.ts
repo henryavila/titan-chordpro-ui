@@ -117,6 +117,19 @@ export const DEMOS: readonly DemoEntry[] = [
 />`,
   },
   {
+    id: 'novidade-transpor',
+    href: '/standalone.html?novidade=transpor',
+    group: 'alphatab',
+    kicker: 'Solo',
+    title: 'Transpor a partitura',
+    blurb: 'Toque no + do Tom para transpor: na Partitura as notas acompanham o tom; na TAB as casas ficam e o cartão avisa "TAB no tom original".',
+    call: `<TitanChordpro
+  :source="novidade"
+  song-id="novidade-transpor"
+  edit-mode="local"
+/>`,
+  },
+  {
     id: 'novidade-compasso',
     href: '/standalone.html?novidade=compasso',
     group: 'alphatab',
