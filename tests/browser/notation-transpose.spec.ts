@@ -96,6 +96,40 @@ for (const engine of ['svg', 'html5'] as const) {
   })
 }
 
+test('svg: the combined staff follows chart transposition in TAB view', async ({ page }) => {
+  await page.goto('/notation.html')
+  const drawn = await page.evaluate(async ({ root }) => {
+    const { loadNotation } = await import(`${root}/src/vue/chart/notation-loader.ts`)
+    const { drawNotation, PAPER_PALETTE } = await import(`${root}/src/vue/chart/notation-renderer.ts`)
+    const url = (await import(`${root}/fixtures/notation/notes.gp?url`)).default
+    const draw = async (transpose: number) => {
+      const score = await loadNotation(new Uint8Array(await (await fetch(url)).arrayBuffer()))
+      const systems = await drawNotation(score, { src: url, track: 1, start: 1 },
+        { engine: 'svg', mode: 'tab', combined: true, width: 900, scale: 1.1, palette: PAPER_PALETTE, transpose })
+      return systems.map((s: { content: unknown }) => (typeof s.content === 'string' ? s.content : 'canvas')).join('\n')
+    }
+    return { combined0: await draw(0), combined2: await draw(2) }
+  }, { root: `/@fs${process.cwd()}` })
+  // The combined staff is engraved in the file's key unless it follows the
+  // transposition: +2 must redraw it, one staff step higher (F reads G).
+  expect(drawn.combined2).not.toBe(drawn.combined0)
+  const heads0 = noteHeads(drawn.combined0)
+  const heads2 = noteHeads(drawn.combined2)
+  expect(heads0.length).toBeGreaterThan(0)
+  expect(heads2).toHaveLength(heads0.length)
+  // Staff lines stack the TAB below, so they no longer start at x=8: read the
+  // step from the first two lines sharing the same origin instead.
+  const linePair = [...drawn.combined0.matchAll(/<rect x="([0-9.\-eE+]+)" y="([0-9.]+)" width="([0-9.]+)" height="1\.287"/g)]
+    .map(m => ({ x: m[1], y: Number(m[2]), w: m[3] }))
+  const first = linePair[0]!
+  const second = linePair.find(line => line.x === first.x && line.w === first.w && line.y > first.y)!
+  const step = (second.y - first.y) / 2
+  expect(step).toBeGreaterThan(0)
+  for (let i = 0; i < heads0.length; i++) {
+    expect(heads2[i]!.y - heads0[i]!.y).toBeCloseTo(-step, 1)
+  }
+})
+
 test('svg: the tritone spells sharps unless flats asks for flats', async ({ page }) => {
   await page.goto('/notation.html')
   const drawn = await page.evaluate(async ({ root }) => {

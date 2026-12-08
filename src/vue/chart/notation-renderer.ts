@@ -42,7 +42,10 @@ export async function drawNotation(score: model.Score, reference: ScoreReference
   if (options.mode === 'tab' && !hasTab(track)) throw new Error('Um dos solos não contém posições nas cordas. Escolha Partitura ou Nenhum.')
   // TAB keeps the frets of the file: only the staff moves, never the TAB.
   const settings = new alpha.Settings()
-  const semis = options.mode === 'score' ? (options.transpose ?? 0) : 0
+  // The combined staff is drawn whenever `combined` is on, so it follows the
+  // transposition in TAB view too; TAB-only view keeps the file's frets.
+  const staffShown = options.mode === 'score' || options.combined === true
+  const semis = staffShown ? (options.transpose ?? 0) : 0
   if (semis !== 0) applyChartTransposition(settings, score, reference.track - 1, semis, options.flats === true)
   for (const staff of track.staves) {
     staff.showStandardNotation = options.mode === 'score' || options.combined === true
