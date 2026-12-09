@@ -357,10 +357,10 @@ test('ouvir follows the embedded recording through its sync points', async ({ pa
 
   const tickOf = () => bar.getAttribute('data-listen-tick').then((v) => Number(v))
   await expect.poll(tickOf, { timeout: 15000 }).toBeGreaterThan(0)
+  // Confirmed playback already means two advancing positions arrived; progress
+  // from here is one more advancing tick, not a fixed sleep.
   const first = await tickOf()
-  await page.waitForTimeout(750)
-  const second = await tickOf()
-  expect(second).toBeGreaterThan(first)
+  await expect.poll(tickOf, { timeout: 15000 }).toBeGreaterThan(first)
 
   // The cursor follows the recording: its x grows while it plays.
   await expect.poll(cursorLeft, { timeout: 15000 }).toBeGreaterThan(firstX)

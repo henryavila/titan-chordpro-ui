@@ -543,7 +543,7 @@ defineExpose({
     </figcaption>
     <ScorePlayerBar
       v-if="playback.barOpen.value"
-      :loading="playback.loading.value"
+      :loading="playback.loading.value || playback.starting.value"
       :playing="playback.playing.value"
       :failed="playback.failed.value"
       :speed="playback.speed.value"

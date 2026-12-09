@@ -1,25 +1,20 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import type { ScorePlayer, ScorePlayerEngine, ScorePlayerOptions, ScorePlayerSource } from '../chart/score-player'
+import { beatStartTick } from '../chart/score-player'
 import { barOfBeatKey, beatKeyOf, firstBeatKeyOfTrack, type ScoreBeatKey } from '../chart/score-beat-map'
 import { clearPlaybackSnapshot, installPlaybackSnapshot, publishPlaybackDebug, type ScorePlaybackDebug } from './score-playback-debug'
+import { createPlaybackConfirm } from './playbackConfirm'
 
-/**
- * Session-wide: sound cannot start on this device (no bundler plugin, or the
- * worker/worklet failed its first start). Ouvir hides on every card from then on.
- * Decided on the first ▶ tap only — importing this module requests nothing.
- */
+/** Session-wide: sound cannot start here, so Ouvir hides on every card from the first ▶. */
 export const scorePlaybackUnsupported = ref(false)
-
 /** The card currently sounding, so a second ▶ pauses the first. */
 let sounding: { pause: () => void } | null = null
-
 /** @internal Test-only: drop the session flags between mounts. */
 export function resetScorePlaybackSession(): void {
   scorePlaybackUnsupported.value = false
   sounding = null
   clearPlaybackSnapshot()
 }
-
 export type ScorePlaybackSource = {
   getScore: () => ScorePlayerOptions['score'] | null
   getTrack: () => number
@@ -29,96 +24,74 @@ export type ScorePlaybackSource = {
   /** Whether the loaded score carries its own recording with sync points. */
   getHasRecording?: () => boolean
 }
-
-/**
- * One solo card's Ouvir bar. Nothing loads when the bar opens: the first ▶
- * tap probes the worker/worklet/SoundFont, then plays the excerpt. Closing
- * the bar (or unmounting) stops and destroys the player.
- */
+/** One solo card's Ouvir bar. Nothing loads on open: the first ▶ probes the engine, then plays. */
 export function useScorePlayback(source: ScorePlaybackSource) {
   const barOpen = ref(false)
   const loading = ref(false)
   const playing = ref(false)
+  /** Busy-until-audible: ❚❚ waits for real playback (playing + advancing time). */
+  const confirm = createPlaybackConfirm(playing)
   const failed = ref(false)
   const speed = ref(1)
   const loop = ref(false)
   const countIn = ref(false)
-  /** What the bar plays: synth by default, the file's own recording when offered. */
+  /** Synth by default, the file's own recording when offered. */
   const soundSource = ref<ScorePlayerSource>('synth')
-  /**
-   * The engine alphaTab really runs, published after the player is ready
-   * (null while there is no player). The bar renders it as
-   * `data-listen-engine`, so tests and hosts can prove the backing track —
-   * not just the requested source — is sounding.
-   */
+  /** Live alphaTab engine (null without a player); rendered as data-listen-engine. */
   const soundEngine = ref<ScorePlayerEngine | null>(null)
-  /**
-   * Beat under the cursor, as a musical position (master:voice:beat) shared
-   * with the drawn systems. Null while the bar is closed: nothing changes
-   * by default, the cursor only exists with the bar open.
-   */
+  /** Beat under the cursor (null while the bar is closed). */
   const cursorKey = ref<ScoreBeatKey | null>(null)
-  /** 1-based master bar of the cursor (the bar's live text; per bar, not per beat). */
+  /** 1-based master bar of the cursor (live text; per bar, not per beat). */
   const cursorBar = ref(0)
   const state = computed(() =>
-    failed.value ? 'failed' : loading.value ? 'loading' : playing.value ? 'playing' : 'paused',
+    failed.value ? 'failed' : loading.value || confirm.starting.value ? 'loading' : playing.value ? 'playing' : 'paused',
   )
-  /** The rendered toolbar; position ticks land on it as an attribute (no re-render). */
+  /** Rendered toolbar; position ticks land on it as an attribute (no re-render). */
   let barEl: HTMLElement | null = null
   function setBarEl(el: HTMLElement | null): void {
     barEl = el
   }
-
   let player: ScorePlayer | null = null
   let ticket = 0
   let destroyed = false
-  /** ▶ tapped while the excerpt is still loading: play as soon as it lands. */
   let pendingAutoplay = false
-  /** Engine is being created: concurrent ▶/taps join instead of starting another. */
   let ensureInFlight: Promise<void> | null = null
-  /** Tap that landed while the engine was loading: applied once the player is ready. */
   let pendingTap: ScoreBeatKey | null = null
   const self = { pause: () => player?.pause() }
-
-  /** The cursor sits on the first beat of the excerpt (before the first ▶). */
   function cursorToFirst(): void {
     const score = source.getScore()
     const key = score ? firstBeatKeyOfTrack(score, source.getTrack(), source.getStart() - 1) : null
     cursorKey.value = key
     cursorBar.value = key ? barOfBeatKey(key) : 0
   }
-
+  function stopAndDestroy(): void {
+    if (!player) return
+    try {
+      player.stop()
+    } catch {
+      // Ignore teardown errors after a blocked start.
+    }
+    player.destroy()
+    player = null
+  }
   function dropPlayer(): void {
     ticket++
     pendingAutoplay = false
     pendingTap = null
-    // A new generation (transpose, reload, close) must not join the stale
-    // creation: clear the slot so the next ensure() starts fresh; the stale
-    // task sees the ticket bump and drops its own player.
+    // New generation must not join the stale creation (ticket bump drops it).
     ensureInFlight = null
     loading.value = false
     soundEngine.value = null
+    confirm.reset()
     cursorKey.value = null
     cursorBar.value = 0
-    if (player) {
-      try {
-        player.stop()
-      } catch {
-        // Ignore teardown errors after a blocked start.
-      }
-      player.destroy()
-      player = null
-    }
+    stopAndDestroy()
     if (sounding === self) sounding = null
     playing.value = false
     publishPlaybackDebug(null, soundSource.value, null, state.value)
     clearPlaybackSnapshot()
   }
-
-  /**
-   * Switching between Sintetizador and Gravação stops playback but keeps the
-   * cursor where it was: unlike dropPlayer, the beat under the cursor stays.
-   */
+  /** Switch Sintetizador/Gravação: stops playback but keeps the cursor. */
   function setSoundSource(next: ScorePlayerSource): void {
     if (destroyed || soundSource.value === next) return
     if (next === 'recording' && !source.getHasRecording?.()) return
@@ -128,28 +101,20 @@ export function useScorePlayback(source: ScorePlaybackSource) {
     ensureInFlight = null
     loading.value = false
     soundEngine.value = null
-    if (player) {
-      try {
-        player.stop()
-      } catch {
-        // Ignore teardown errors after a blocked start.
-      }
-      player.destroy()
-      player = null
-    }
+    confirm.reset()
+    stopAndDestroy()
     if (sounding === self) sounding = null
     playing.value = false
     soundSource.value = next
     publishPlaybackDebug(player, soundSource.value, soundEngine.value, state.value)
   }
-
   function fail(): void {
     dropPlayer()
     loading.value = false
     failed.value = true
     scorePlaybackUnsupported.value = true
   }
-
+  /** ▶ requested: busy until `playing` AND position time advances twice past baseline. */
   async function ensure(autoplay: boolean): Promise<void> {
     if (player || failed.value || destroyed || !barOpen.value) return
     if (ensureInFlight) {
@@ -164,25 +129,16 @@ export function useScorePlayback(source: ScorePlaybackSource) {
       if (ensureInFlight === task) ensureInFlight = null
     }
   }
-
   async function runEnsure(initialAutoplay: boolean): Promise<void> {
     const my = ticket
     const score = source.getScore()
     if (!score) {
-      // The excerpt is still loading (or failed): stay out; whoever owns the
-      // score notifies through excerptReady/excerptReloading.
       loading.value = false
       return
     }
-    // The excerpt changed under the open bar to a file without its own
-    // recording: fall back to the synthesizer instead of a silent player.
-    if (soundSource.value === 'recording' && !source.getHasRecording?.()) {
-      soundSource.value = 'synth'
-    }
+    if (soundSource.value === 'recording' && !source.getHasRecording?.()) soundSource.value = 'synth'
     loading.value = true
     try {
-      // The engine (worker, worklet, SoundFont) loads here, on the first ▶ —
-      // importing this composable requests nothing.
       const { createScorePlayer, scorePlayerAvailable } = await import('../chart/score-player')
       const ok = await scorePlayerAvailable()
       if (my !== ticket || destroyed || !barOpen.value) return
@@ -208,17 +164,11 @@ export function useScorePlayback(source: ScorePlaybackSource) {
         try {
           const snap = player.debug
           return {
-            source: soundSource.value,
-            engine: soundEngine.value,
-            state: state.value,
-            timePosition: snap.timePosition,
-            tickPosition: snap.tickPosition,
-            playbackSpeed: snap.playbackSpeed,
-            isLooping: snap.isLooping,
-            rangeStart: snap.rangeStart,
-            rangeEnd: snap.rangeEnd,
-            audioTime: snap.audioTime,
-            audioRate: snap.audioRate,
+            source: soundSource.value, engine: soundEngine.value, state: state.value,
+            timePosition: snap.timePosition, tickPosition: snap.tickPosition,
+            playbackSpeed: snap.playbackSpeed, isLooping: snap.isLooping,
+            rangeStart: snap.rangeStart, rangeEnd: snap.rangeEnd,
+            audioTime: snap.audioTime, audioRate: snap.audioRate,
           }
         } catch {
           return null
@@ -227,21 +177,38 @@ export function useScorePlayback(source: ScorePlaybackSource) {
       publishPlaybackDebug(player, soundSource.value, soundEngine.value, state.value)
       player.onState((nextState) => {
         if (destroyed) return
-        playing.value = nextState === 'playing'
         if (nextState === 'playing') {
+          confirm.notePlaying()
           if (sounding && sounding !== self) sounding.pause()
           sounding = self
-        } else if (sounding === self) {
-          sounding = null
+        } else {
+          const owned = sounding === self
+          if (owned) sounding = null
+          confirm.notePaused(owned)
         }
         publishPlaybackDebug(player, soundSource.value, soundEngine.value, state.value)
       })
-      player.onPosition(({ tick }) => {
+      player.onPosition(({ ms, tick }) => {
         barEl?.setAttribute('data-listen-tick', String(tick))
+        // Gravação confirms on backing-track media time, not the synth clock.
+        let confirmMs = ms
+        if (soundSource.value === 'recording') {
+          try {
+            const audioMs = player?.debug?.audioTime
+            if (audioMs !== null && audioMs !== undefined && audioMs > 0) confirmMs = audioMs
+          } catch {
+            // Fall back to the engine position when the audio element is gone.
+          }
+        }
+        confirm.notePosition(confirmMs, tick)
         publishPlaybackDebug(player, soundSource.value, soundEngine.value, state.value)
       })
       player.onBeat((beat) => {
         if (destroyed) return
+        // While busy, beats are stale echoes from the stop()-rewind inside play().
+        if (confirm.starting.value) return
+        const cache = player?.tickCache
+        if (!confirm.acceptBeat(cache ? beatStartTick(cache, beat) : null)) return
         // Repeats arrive in play order, so the cursor jumps back with them.
         cursorKey.value = beatKeyOf(beat)
         const bar = barOfBeatKey(cursorKey.value)
@@ -252,8 +219,6 @@ export function useScorePlayback(source: ScorePlaybackSource) {
       player.setCountIn(countIn.value)
       await player.ready
       if (my !== ticket || destroyed || !barOpen.value) {
-        // A newer generation (close, transpose, unmount) owns the player slot
-        // now — drop only this attempt without touching its replacement.
         if (player === next) dropPlayer()
         else {
           try {
@@ -266,16 +231,12 @@ export function useScorePlayback(source: ScorePlaybackSource) {
         return
       }
       loading.value = false
-      // Publish the live engine alphaTab really runs (actualPlayerMode), so
-      // the bar proves the backing track — not just the requested source.
       try {
         soundEngine.value = (next as { engineMode?: ScorePlayerEngine | null }).engineMode ?? null
       } catch {
         soundEngine.value = null
       }
-      // A tap that landed while the engine was loading wins over the excerpt
-      // start; otherwise playback (re)starts at the excerpt start and the
-      // beat events take over from the first beat on.
+      // A tap during load wins over the excerpt start; otherwise start there.
       const queuedTap = pendingTap
       pendingTap = null
       if (queuedTap && player) {
@@ -284,20 +245,17 @@ export function useScorePlayback(source: ScorePlaybackSource) {
             cursorKey.value = queuedTap
             const bar = barOfBeatKey(queuedTap)
             if (bar !== cursorBar.value) cursorBar.value = bar
-          } else {
-            cursorToFirst()
-          }
+          } else cursorToFirst()
         } catch {
           cursorToFirst()
         }
-      } else {
-        cursorToFirst()
-      }
+      } else cursorToFirst()
       const shouldPlay = initialAutoplay || pendingAutoplay
       pendingAutoplay = false
       if (shouldPlay && player) {
         if (sounding && sounding !== self) sounding.pause()
         sounding = self
+        confirm.requestPlay()
         player.play()
       }
       publishPlaybackDebug(player, soundSource.value, soundEngine.value, state.value)
@@ -306,20 +264,13 @@ export function useScorePlayback(source: ScorePlaybackSource) {
       fail()
     }
   }
-
   function open(): void {
     if (barOpen.value || destroyed) return
     barOpen.value = true
     failed.value = false
     cursorToFirst()
   }
-
-  /**
-   * The card started reloading the excerpt (e.g. the reference changed).
-   * The old player belongs to the old excerpt: drop it, and if the bar was
-   * already sounding (or ▶ was tapped while loading) hold ▶ busy until the
-   * fresh score lands, then play it.
-   */
+  /** Reloading: drop the old player; hold ▶ busy when it was sounding. */
   function excerptReloading(): void {
     if (!barOpen.value || destroyed) {
       pendingAutoplay = false
@@ -334,24 +285,24 @@ export function useScorePlayback(source: ScorePlaybackSource) {
       pendingAutoplay = true
     }
   }
-
-  /** The card finished loading a fresh excerpt: play it if ▶ is waiting. */
+  /** Fresh excerpt landed: play it when ▶ is waiting; cursor restarts anyway. */
   function excerptReady(): void {
     if (destroyed || !barOpen.value || failed.value) return
-    // The excerpt changed under the open bar: the cursor restarts at its
-    // first beat even when ▶ was never tapped.
     cursorToFirst()
     if (!pendingAutoplay) return
     pendingAutoplay = false
     void ensure(true)
   }
-
   async function togglePlay(): Promise<void> {
     if (failed.value || destroyed || !barOpen.value) return
     if (loading.value || ensureInFlight) {
-      // ▶ tapped while the engine (or the excerpt) is still loading: hold ▶
-      // busy and play once it lands instead of starting a second player.
       pendingAutoplay = true
+      return
+    }
+    if (confirm.starting.value) {
+      // ▶ while busy: cancel back to paused (button is disabled while busy).
+      player?.pause()
+      confirm.cancel()
       return
     }
     if (playing.value) {
@@ -360,8 +311,6 @@ export function useScorePlayback(source: ScorePlaybackSource) {
     }
     if (!player) {
       if (!source.getScore()) {
-        // The excerpt is still loading: hold ▶ busy until the card delivers
-        // the score, then play it (see excerptReady).
         loading.value = true
         pendingAutoplay = true
         return
@@ -371,36 +320,27 @@ export function useScorePlayback(source: ScorePlaybackSource) {
     }
     if (sounding && sounding !== self) sounding.pause()
     sounding = self
+    confirm.requestPlay()
     player.play()
   }
-
   function setSpeed(ratio: number): void {
     speed.value = ratio
     player?.setSpeed(ratio)
     publishPlaybackDebug(player, soundSource.value, soundEngine.value, state.value)
   }
-
   function setLoop(on: boolean): void {
     loop.value = on
     player?.setLoop(on)
     publishPlaybackDebug(player, soundSource.value, soundEngine.value, state.value)
   }
-
   function setCountIn(on: boolean): void {
     countIn.value = on
     player?.setCountIn(on)
   }
-
-  /**
-   * Tapping a drawn beat: while paused it plays only that beat's notes and
-   * arms the next ▶ from there; while playing it seeks there and keeps
-   * playing. The first tap also loads the engine (like ▶, but stays paused).
-   */
+  /** Tap a beat: preview paused, seek while playing; first tap loads the engine. */
   async function tapBeat(key: ScoreBeatKey): Promise<void> {
     if (destroyed || !barOpen.value || failed.value) return
     if (loading.value || ensureInFlight) {
-      // A tap while the engine is still loading never starts a second player:
-      // queue it (last wins) and let the in-flight creation apply it once ready.
       if (!source.getScore()) return
       pendingTap = key
       if (ensureInFlight) {
@@ -420,14 +360,14 @@ export function useScorePlayback(source: ScorePlaybackSource) {
       await ensure(false)
       return
     }
-    const ok = playing.value ? player.seekBeat(key) : player.previewBeat(key)
+    const ok = playing.value || confirm.starting.value ? player.seekBeat(key) : player.previewBeat(key)
     if (ok) {
+      confirm.liftFloor()
       cursorKey.value = key
       const bar = barOfBeatKey(key)
       if (bar !== cursorBar.value) cursorBar.value = bar
     }
   }
-
   function close(): void {
     dropPlayer()
     loading.value = false
@@ -438,8 +378,7 @@ export function useScorePlayback(source: ScorePlaybackSource) {
     soundSource.value = 'synth'
     barOpen.value = false
   }
-
-  // A new key needs a new player (stopped): the next ▶ plays transposed.
+  // New key needs a new player (stopped): the next ▶ plays transposed.
   watch(
     () => source.getTranspose(),
     (next, prev) => {
@@ -448,49 +387,25 @@ export function useScorePlayback(source: ScorePlaybackSource) {
       void ensure(false)
     },
   )
-
   function onVisibility(): void {
-    if (typeof document !== 'undefined' && document.hidden) player?.pause()
+    if (typeof document === 'undefined' || !document.hidden) return
+    player?.pause()
+    // Hidden tab pauses the engine: drop a pending confirmation.
+    confirm.cancel()
   }
-
   onMounted(() => {
-    if (typeof document !== 'undefined') {
-      document.addEventListener('visibilitychange', onVisibility)
-    }
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility)
   })
   onUnmounted(() => {
-    if (typeof document !== 'undefined') {
-      document.removeEventListener('visibilitychange', onVisibility)
-    }
+    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility)
     destroyed = true
     dropPlayer()
   })
-
   return {
-    barOpen,
-    loading,
-    playing,
-    failed,
-    speed,
-    loop,
-    countIn,
-    soundSource,
-    soundEngine,
-    state,
-    cursorKey,
-    cursorBar,
-    setBarEl,
-    open,
-    excerptReloading,
-    excerptReady,
-    togglePlay,
-    tapBeat,
-    setSpeed,
-    setLoop,
-    setCountIn,
-    setSoundSource,
-    close,
+    barOpen, loading, starting: confirm.starting, playing, failed, speed, loop, countIn,
+    soundSource, soundEngine, state, cursorKey, cursorBar, setBarEl, open,
+    excerptReloading, excerptReady, togglePlay, tapBeat, setSpeed, setLoop, setCountIn,
+    setSoundSource, close,
   }
 }
-
 export type ScorePlayback = ReturnType<typeof useScorePlayback>

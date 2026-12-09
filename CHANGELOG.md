@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Ouvir confere o áudio sem tocar:** ao abrir um solo com o tocador, a checagem de áudio não solta mais a nota de teste — o músico só ouve depois de apertar o Ouvir.
 - **Ouvir baixa o som separado do código:** o SoundFont (`sonivox.sf3`, ~1 MB) viaja como arquivo próprio ao lado do pacote (`dist/vue/sonivox.sf3`) em vez de embutido no JavaScript, então a página que mostra a cifra continua leve para quem nunca aperta o play. No app que usa o Titan, o Vite e o webpack 5 copiam esse arquivo para a saída a partir do pacote; em outro bundler, sirva o `sonivox.sf3` do pacote no servidor e passe o endereço em `soundFontUrl`. Nada muda no uso: o som carrega sozinho no primeiro play.
 - **Ouvir só com o trecho pronto:** o item **Ouvir** aparece nos três pontos só depois que o solo carrega sem erro — antes o play falhava em silêncio no meio do carregamento ou depois de uma falha. Se o trecho troca com a barra aberta, o ▶ segura carregando e toca o trecho novo sozinho; se o trecho falha, a barra fecha.
+- **Ouvir segura o carregando até o som começar:** ao apertar o play do solo, a barra mostra **Carregando som…** até o áudio engatar de verdade — no aparelho ocupado ela chegava a mostrar a pausa (❚❚) com o som ainda mudo e o cursor parado na primeira nota. Retomar de uma nota tocada também não pisca mais o começo do trecho.
 
 ## [1.0.0] - 2026-12-05
 

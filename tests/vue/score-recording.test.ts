@@ -18,10 +18,12 @@ const fixtureBytes = (name: string): Uint8Array =>
   new Uint8Array(readFileSync(join(root, 'fixtures/notation', name))) as Uint8Array
 
 type StateCb = (state: 'playing' | 'paused') => void
+type PositionCb = (position: { ms: number; tick: number }) => void
 
 type FakePlayer = {
   ready: Promise<void>
   engineMode: 'backing-track' | 'synthesizer' | null
+  debug: { audioTime: number | null }
   play: ReturnType<typeof vi.fn>
   pause: ReturnType<typeof vi.fn>
   stop: ReturnType<typeof vi.fn>
@@ -32,6 +34,7 @@ type FakePlayer = {
   setCountIn: ReturnType<typeof vi.fn>
   destroy: ReturnType<typeof vi.fn>
   emitState: (state: 'playing' | 'paused') => void
+  emitPosition: (ms: number, tick: number) => void
 }
 
 const session = vi.hoisted(() => ({
@@ -49,10 +52,15 @@ vi.mock('../../src/vue/chart/score-player', () => ({
   createScorePlayer: vi.fn((options: unknown) => {
     session.created.push(options)
     const stateCbs: StateCb[] = []
+    const positionCbs: PositionCb[] = []
+    let audioMs: number | null = null
     const player = {
       ready: Promise.resolve(),
       engineMode:
         (options as { source?: string }).source === 'recording' ? 'backing-track' : 'synthesizer',
+      get debug() {
+        return { audioTime: audioMs }
+      },
       play: vi.fn(() => true),
       pause: vi.fn(),
       stop: vi.fn(),
@@ -65,11 +73,18 @@ vi.mock('../../src/vue/chart/score-player', () => ({
       emitState: (state: 'playing' | 'paused') => {
         for (const cb of stateCbs) cb(state)
       },
+      emitPosition: (ms: number, tick: number) => {
+        audioMs = ms
+        for (const cb of positionCbs) cb({ ms, tick })
+      },
       onState: vi.fn((cb: StateCb) => {
         stateCbs.push(cb)
         return () => {}
       }),
-      onPosition: vi.fn(() => () => {}),
+      onPosition: vi.fn((cb: PositionCb) => {
+        positionCbs.push(cb)
+        return () => {}
+      }),
       onBeat: vi.fn(() => () => {}),
     }
     session.players.push(player as unknown as FakePlayer)
@@ -255,7 +270,15 @@ describe('Ouvir da gravação embutida (F6)', () => {
     const player = session.players[0]!
     // The bar mirrors the player's live engine, not just the requested source.
     expect(toolbarIn(wrapper).getAttribute('data-listen-engine')).toBe('backing-track')
+    // Playing alone is not confirmed playback: the bar stays busy until the
+    // backing-track media time advances twice.
     player.emitState('playing')
+    await nextTick()
+    expect(toolbarIn(wrapper).querySelector<HTMLElement>('button[aria-label="Carregando som…"]')).not.toBeNull()
+    player.emitPosition(6100, 172801)
+    await nextTick()
+    expect(toolbarIn(wrapper).querySelector<HTMLElement>('button[aria-label="Carregando som…"]')).not.toBeNull()
+    player.emitPosition(6250, 172805)
     await nextTick()
     expect(toolbarIn(wrapper).querySelector<HTMLElement>('button[aria-label="Pausar"]')).not.toBeNull()
 
