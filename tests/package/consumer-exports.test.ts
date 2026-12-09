@@ -188,6 +188,20 @@ describe('built dist (consumer tarball shape)', () => {
     expect(js).toMatch(/from ['"]vue['"]/)
   })
 
+  it.skipIf(!built)('ships the SoundFont as a separate file, never base64 inside the JS', () => {
+    const js = readFileSync(join(root, 'dist/vue/index.js'), 'utf8')
+    // An embedded SoundFont is a RIFF/sfbk payload delivered as a data: URL
+    // of well over 100 kB (base64 inflates the 1 MB sonivox.sf3 by a third).
+    const embedded = js.match(/data:(?:audio\/[^;,]*|application\/octet-stream)[^'"]{100000,}/g) ?? []
+    expect(embedded).toEqual([])
+    expect(js).toMatch(/sonivox\.sf3/)
+    expect(statSync(join(root, 'dist/vue/index.js')).size).toBeLessThan(1.5 * 1024 * 1024)
+    const sf3 = join(root, 'dist/vue/sonivox.sf3')
+    expect(existsSync(sf3)).toBe(true)
+    expect(statSync(sf3).size).toBeGreaterThan(500 * 1024)
+    expect(existsSync(join(root, 'dist/vue/sonivox-LICENSE.txt'))).toBe(true)
+  })
+
   it.skipIf(!built)('CLI is a single file — no hashed sibling chunks', () => {
     const cli = readFileSync(join(root, 'dist/cli/index.js'), 'utf8')
     expect(cli.startsWith('#!/usr/bin/env node')).toBe(true)

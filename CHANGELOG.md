@@ -28,6 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Partitura com repetição espera cada volta:** numa música inteira em partitura com reprise, casinhas de 1./2. ou D.S./Coda, o Rolar agora segura a tela pelo tempo de todas as vezes que o trecho toca, e a linha que repete avisa acima da pauta quantas vezes ela toca (`Toca 2×`). Sem repetição, nada muda.
 - **Botões do desenho do acorde fáceis de tocar no celular:** ao abrir o desenho de um acorde, os botões Violão, Ukulele e Piano voltam a ter altura de dedo no telefone. Os outros interruptores do app não mudam.
 - **Ouvir confere o áudio sem tocar:** ao abrir um solo com o tocador, a checagem de áudio não solta mais a nota de teste — o músico só ouve depois de apertar o Ouvir.
+- **Ouvir baixa o som separado do código:** o SoundFont (`sonivox.sf3`, ~1 MB) viaja como arquivo próprio ao lado do pacote em vez de embutido no JavaScript, então a página que mostra a cifra continua leve para quem nunca aperta o play. Nada muda no uso: o som carrega sozinho no primeiro play, e `soundFontUrl` continua valendo para trocar o arquivo.
+- **Ouvir só com o trecho pronto:** o item **Ouvir** aparece nos três pontos só depois que o solo carrega sem erro — antes o play falhava em silêncio no meio do carregamento ou depois de uma falha. Se o trecho troca com a barra aberta, o ▶ segura carregando e toca o trecho novo sozinho; se o trecho falha, a barra fecha.
 
 ## [1.0.0] - 2026-12-05
 

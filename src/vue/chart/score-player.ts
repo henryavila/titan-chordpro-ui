@@ -3,13 +3,29 @@ import type { AlphaTabApi, midi, model } from '@coderline/alphatab'
 /**
  * Font and SoundFont URLs resolve lazily: importing this module (e.g.
  * through the Vue entry) fetches nothing — they load on the first ▶ tap.
+ *
+ * The SoundFont ships as its own file next to the built bundle
+ * (`dist/vue/sonivox.sf3`, copied there by scripts/pack-vue.ts): resolving
+ * it with `new URL(..., import.meta.url)` keeps a 1 MB download out of
+ * `dist/vue/index.js`, and Vite and webpack 5 hosts treat that sibling file
+ * as an asset. First-party builds (demo, browser harness) override it with
+ * `define` to a served path — see scripts/vite-sonivox.ts.
+ * `soundFontUrl` still overrides it.
  */
+declare const __TITAN_SONIVOX_URL__: string | undefined
+
+function defaultSonivoxUrl(): string {
+  if (typeof __TITAN_SONIVOX_URL__ === 'string' && __TITAN_SONIVOX_URL__) {
+    return __TITAN_SONIVOX_URL__
+  }
+  return new URL(/* @vite-ignore */ './sonivox.sf3', import.meta.url).href
+}
+
 async function engineAssets(): Promise<{ bravura: string; sonivox: string }> {
-  const [bravura, sonivox] = await Promise.all([
+  const [bravura] = await Promise.all([
     import('@coderline/alphatab/font/Bravura.woff2?url'),
-    import('@coderline/alphatab/soundfont/sonivox.sf3?url'),
   ])
-  return { bravura: bravura.default, sonivox: sonivox.default }
+  return { bravura: bravura.default, sonivox: defaultSonivoxUrl() }
 }
 import { excerptTrack, isolateExcerpt } from './notation-loader'
 
@@ -41,7 +57,7 @@ export type ScorePlayerOptions = {
   end?: number
   /** Partitura transposition in semitones (pitch follows Partitura; frets do not change pitch). */
   transpose?: number
-  /** Optional SoundFont URL override (defaults to bundled sonivox.sf3). */
+  /** Optional SoundFont URL override (defaults to sonivox.sf3 next to the bundle). */
   soundFontUrl?: string
 }
 
