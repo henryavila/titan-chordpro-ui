@@ -15,7 +15,7 @@ import {
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..')
 const fixtureBytes = (name: string): Uint8Array =>
-  new Uint8Array(readFileSync(join(root, 'fixtures/notation', name)))
+  new Uint8Array(readFileSync(join(root, 'fixtures/notation', name))) as Uint8Array
 
 type StateCb = (state: 'playing' | 'paused') => void
 
@@ -40,7 +40,7 @@ const session = vi.hoisted(() => ({
   /** First beat key of the loaded excerpt, so the mocked drawing holds the cursor. */
   firstKey: null as string | null,
   /** Bytes the stubbed fetch answers with. */
-  bytes: new Uint8Array(),
+  bytes: new Uint8Array() as Uint8Array,
 }))
 
 vi.mock('../../src/vue/chart/score-player', () => ({
@@ -141,11 +141,11 @@ function toolbar(): HTMLElement | null {
 }
 
 function toolbarIn(wrapper: ReturnType<typeof mount>): HTMLElement {
-  return wrapper.element.querySelector<HTMLElement>('[role="toolbar"][aria-label="Ouvir o solo"]')!
+  return wrapper.element.querySelector('[role="toolbar"][aria-label="Ouvir o solo"]') as HTMLElement
 }
 
 function cursorIn(wrapper: ReturnType<typeof mount>): HTMLElement | null {
-  return wrapper.element.querySelector<HTMLElement>('[data-listen-cursor]')
+  return wrapper.element.querySelector('[data-listen-cursor]') as HTMLElement | null
 }
 
 function sourceGroup(): HTMLElement | null {
