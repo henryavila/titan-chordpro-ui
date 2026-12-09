@@ -6,6 +6,9 @@ import {
   createHiddenScoreHost,
   loadScoreEngine,
   playerWorkerOf,
+  SCORE_WORKER_TIMEOUT_MS,
+  waitForPlaybackReady,
+  waitForPlayerEvent,
   type MasterBarTick,
 } from './score-engine'
 
@@ -77,63 +80,36 @@ function soloVolumes(trackCount: number, track: number): Map<number, number> {
   return volumes
 }
 
-function waitForExportReady(
+/**
+ * Waits for the hidden export api with the same bounded timeout and worker
+ * `error` detection the Ouvir probe uses: a worker that never loads (the
+ * host-without-bundler-plugin case) resolves false instead of hanging.
+ */
+async function waitForExportReady(
   api: AlphaTabApi,
   player: NonNullable<AlphaTabApi['player']>,
   start: number,
   end: number | undefined,
 ): Promise<{ startTick: number; endTick: number }> {
-  return new Promise((resolve, reject) => {
-    let settled = false
-    let rendered = false
-    let playable = false
-    const finish = (result: { startTick: number; endTick: number } | Error) => {
-      if (settled) return
-      settled = true
-      unregRendered()
-      unregPlayable()
-      unregSfError()
-      unregMidiError()
-      unregError()
-      if (result instanceof Error) reject(result)
-      else resolve(result)
-    }
-    const maybeDone = () => {
-      if (!rendered || !playable) return
-      const lookup = api.tickCache
-      if (!lookup) {
-        finish(new Error('Não foi possível preparar o trecho para o áudio.'))
-        return
-      }
-      const ticks: MasterBarTick[] = lookup.masterBars.map((b) => ({
-        index: b.masterBar.index,
-        start: b.start,
-        end: b.end,
-      }))
-      const range = computePlaybackRange(ticks, start, end)
-      if (!range) {
-        finish(new Error('Não foi possível preparar o trecho para o áudio.'))
-        return
-      }
-      finish(range)
-    }
-    const unregRendered = api.playerReady.on(() => {
-      rendered = true
-      maybeDone()
-    })
-    const unregPlayable = player.readyForPlayback.on(() => {
-      playable = true
-      maybeDone()
-    })
-    const unregSfError = player.soundFontLoadFailed.on((err) => finish(err))
-    const unregMidiError = player.midiLoadFailed.on((err) => finish(err))
-    const unregError = api.error.on((err) => finish(err))
-    if (api.isReadyForPlayback) {
-      rendered = true
-      playable = true
-      maybeDone()
-    }
-  })
+  const worker = playerWorkerOf(player)
+  const remaining = Date.now() + SCORE_WORKER_TIMEOUT_MS
+  const left = () => Math.max(0, remaining - Date.now())
+  if (!(await waitForPlayerEvent(player, left(), worker, api))) {
+    throw new Error('Não foi possível preparar o trecho para o áudio.')
+  }
+  if (!(await waitForPlaybackReady(player, left(), worker, api))) {
+    throw new Error('Não foi possível preparar o trecho para o áudio.')
+  }
+  const lookup = api.tickCache
+  if (!lookup) throw new Error('Não foi possível preparar o trecho para o áudio.')
+  const ticks: MasterBarTick[] = lookup.masterBars.map((b) => ({
+    index: b.masterBar.index,
+    start: b.start,
+    end: b.end,
+  }))
+  const range = computePlaybackRange(ticks, start, end)
+  if (!range) throw new Error('Não foi possível preparar o trecho para o áudio.')
+  return range
 }
 
 /**

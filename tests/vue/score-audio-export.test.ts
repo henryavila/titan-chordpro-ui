@@ -6,10 +6,6 @@ import { resetScorePlaybackSession } from '../../src/vue/use/useScorePlayback'
 
 const session = vi.hoisted(() => ({
   calls: [] as unknown[],
-  gate: null as null | {
-    resolve: (value: { sampleRate: number; samples: Float32Array }) => void
-    reject: (err: unknown) => void
-  },
   pending: null as Promise<{ sampleRate: number; samples: Float32Array }> | null,
   failNext: false,
 }))
@@ -23,12 +19,8 @@ vi.mock('../../src/vue/chart/export-audio', () => ({
   }),
 }))
 
-const saved = vi.hoisted(() => ({ blobs: [] as Array<{ name: string; blob: Blob }> }))
-
 vi.mock('../../src/vue/chart/download-score', () => ({
-  saveBlob: vi.fn((name: string, blob: Blob) => {
-    saved.blobs.push({ name, blob })
-  }),
+  saveBlob: vi.fn(),
   resolveScoreBytes: vi.fn(),
   downloadScoreFile: vi.fn(),
 }))
@@ -111,7 +103,6 @@ describe('Baixar áudio do trecho', () => {
     session.calls.length = 0
     session.pending = null
     session.failNext = false
-    saved.blobs.length = 0
     vi.mocked(exportExcerptAudio).mockClear()
     vi.mocked(saveBlob).mockClear()
   })
@@ -221,6 +212,33 @@ describe('Baixar áudio do trecho', () => {
     const sheet = document.body.querySelector('.titan-chordpro-score-sheet')!
     expect(sheet.textContent).toContain('Não foi possível gerar o áudio neste aparelho.')
     expect(audioItem()).not.toBeNull()
-    expect(wrapper.vm).toBeTruthy()
+    expect((audioItem() as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('offers the audio download for format=alphatex blocks under the block name', async () => {
+    const alphatex = [
+      '{x_titan_start_of_score: format=alphatex name="Riff"}',
+      '3.3.4',
+      '{x_titan_end_of_score}',
+    ].join('\n')
+    const wrapper = mount(ExternalScore, {
+      props: { text: alphatex, blockGap: '0' },
+      attachTo: document.body,
+    })
+    mounted.push(wrapper)
+    await openMenu(wrapper)
+    expect(document.body.querySelector('[data-listen]')).not.toBeNull()
+    expect(audioItem()).not.toBeNull()
+    expect(document.body.querySelector('[data-download-excerpt-gp]')).toBeNull()
+    expect(document.body.querySelector('[data-download-excerpt-midi]')).toBeNull()
+
+    audioItem()!.click()
+    await flushPromises()
+    speedChoice(100)!.click()
+    await vi.waitFor(() => expect(exportExcerptAudio).toHaveBeenCalledTimes(1))
+    expect(session.calls[0]).toMatchObject({ track: 1, start: 1, speed: 1 })
+    await vi.waitFor(() => expect(saveBlob).toHaveBeenCalledTimes(1))
+    const name = vi.mocked(saveBlob).mock.calls[0]![0] as string
+    expect(name).toBe('Riff (trecho, 100%).wav')
   })
 })

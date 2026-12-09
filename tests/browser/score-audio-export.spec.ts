@@ -61,7 +61,8 @@ async function downloadAtSpeed(page: Page, name: string, percent: 50 | 75 | 100)
   ])
   expect(download.suggestedFilename().normalize('NFC')).toBe(`${name} (trecho, ${percent}%).wav`.normalize('NFC'))
   const path = await download.path()
-  return parseWav(await readFile(path!))
+  const bytes = await readFile(path!)
+  return { ...parseWav(bytes), bytes }
 }
 
 test('excerpt audio downloads as stereo WAV near the fixture duration, slower when slower', async ({
@@ -90,6 +91,49 @@ test('excerpt audio downloads as stereo WAV near the fixture duration, slower wh
   const ratio = half.duration / full.duration
   expect(ratio).toBeGreaterThan(1.7)
   expect(ratio).toBeLessThan(2.3)
+
+  // The harness honours `track=` (notation.ts): track 1 must sound different
+  // from track 5 over the same bars, or a regression always exporting track 1
+  // would stay green.
+  await page.goto(
+    `/notation.html?file=full-song.gp&track=1&start=46&end=49&name=${encodeURIComponent(name)}&listen=1`,
+  )
+  await expect(page.locator('.titan-chordpro-notation-paper svg').first()).toBeVisible({
+    timeout: 30000,
+  })
+  const first = await downloadAtSpeed(page, name, 100)
+  expect(first.bytes.equals(full.bytes)).toBe(false)
+
+  expect(errors).toEqual([])
+})
+
+test('export shows a message and downloads nothing when the worker cannot load', async ({
+  page,
+}) => {
+  await page.route(/alphaTab\.worker\.mjs/, (route) => route.abort())
+  const errors: string[] = []
+  page.on('pageerror', (err) => errors.push(err.message))
+  let downloaded = false
+  page.on('download', () => {
+    downloaded = true
+  })
+
+  const name = 'Solo do refrão'
+  await page.goto(
+    `/notation.html?file=full-song.gp&track=5&start=46&end=49&name=${encodeURIComponent(name)}&listen=1`,
+  )
+  await expect(page.locator('.titan-chordpro-notation-paper svg').first()).toBeVisible({
+    timeout: 30000,
+  })
+
+  await openScoreOptions(page, name)
+  await page.getByRole('button', { name: 'Baixar áudio do trecho' }).click()
+  await page.getByRole('button', { name: 'Baixar áudio a 100%', exact: true }).click()
+  await expect(page.getByText('Não foi possível gerar o áudio neste aparelho.')).toBeVisible({
+    timeout: 15000,
+  })
+  expect(downloaded).toBe(false)
+  await expect(page.getByRole('button', { name: 'Baixar áudio do trecho' })).toBeEnabled()
 
   expect(errors).toEqual([])
 })

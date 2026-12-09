@@ -506,39 +506,39 @@ onUnmounted(() => {
               <span>só este trecho</span>
             </button>
             <p v-if="excerptError" role="alert">{{ excerptError }}</p>
-            <template v-if="canListen">
+          </template>
+          <template v-if="canListen">
+            <button
+              type="button"
+              class="titan-chordpro-surface-btn titan-chordpro-more-item"
+              data-download-excerpt-audio
+              :disabled="audioBusy"
+              :aria-busy="audioBusy || undefined"
+              aria-label="Baixar áudio do trecho"
+              @click="toggleAudio"
+            >
+              <TitanChordproIcon name="download" :size="18" />
+              <span class="titan-chordpro-more-copy">Baixar áudio do trecho</span>
+              <span>{{ audioBusy ? 'Gerando áudio…' : 'escolher velocidade' }}</span>
+            </button>
+            <div
+              v-if="audioOpen && !audioBusy"
+              class="titan-chordpro-score-more-pick"
+              role="group"
+              aria-label="Velocidade do áudio"
+            >
               <button
+                v-for="percent in audioSpeeds"
+                :key="percent"
                 type="button"
-                class="titan-chordpro-surface-btn titan-chordpro-more-item"
-                data-download-excerpt-audio
-                :disabled="audioBusy"
-                :aria-busy="audioBusy || undefined"
-                aria-label="Baixar áudio do trecho"
-                @click="toggleAudio"
+                class="titan-chordpro-score-zoom-option"
+                :aria-label="`Baixar áudio a ${percent}%`"
+                @click="onDownloadAudio($event, percent)"
               >
-                <TitanChordproIcon name="download" :size="18" />
-                <span class="titan-chordpro-more-copy">Baixar áudio do trecho</span>
-                <span>{{ audioBusy ? 'Gerando áudio…' : 'escolher velocidade' }}</span>
+                <span>{{ percent }}%</span>
               </button>
-              <div
-                v-if="audioOpen && !audioBusy"
-                class="titan-chordpro-score-more-pick"
-                role="group"
-                aria-label="Velocidade do áudio"
-              >
-                <button
-                  v-for="percent in audioSpeeds"
-                  :key="percent"
-                  type="button"
-                  class="titan-chordpro-score-zoom-option"
-                  :aria-label="`Baixar áudio a ${percent}%`"
-                  @click="onDownloadAudio($event, percent)"
-                >
-                  <span>{{ percent }}%</span>
-                </button>
-              </div>
-              <p v-if="audioError" role="alert">{{ audioError }}</p>
-            </template>
+            </div>
+            <p v-if="audioError" role="alert">{{ audioError }}</p>
           </template>
           <button
             v-if="canEdit && showFileActions"

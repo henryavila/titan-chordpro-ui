@@ -1,4 +1,4 @@
-import type { model, Settings } from '@coderline/alphatab'
+import type { AlphaTabApi, model, Settings } from '@coderline/alphatab'
 import { excerptTrack, isolateExcerpt } from './notation-loader'
 
 export type ScoreEngineAssets = {
@@ -183,6 +183,75 @@ export function buildExcerptApiSettings(
   settings.player.scrollMode = alpha.ScrollMode.Off
   settings.player.soundFont = options.soundFontUrl ?? assets.sonivox
   return settings
+}
+
+/** The worker and the audio output must come up within this long (Ouvir probe and WAV export share it). */
+export const SCORE_WORKER_TIMEOUT_MS = 10000
+
+/**
+ * Waits for the alphaTab player worklet to come up, sharing the timeout and
+ * worker-`error` detection between the Ouvir probe and the offline WAV
+ * export. Returns false (never throws) when the host lacks the bundler
+ * plugin or the worker fails — e.g. a 404 on `alphaTab.worker.mjs`.
+ */
+export function waitForPlayerEvent(
+  player: NonNullable<AlphaTabApi['player']>,
+  timeoutMs: number,
+  worker: Worker | undefined,
+  api: AlphaTabApi,
+): Promise<boolean> {
+  if (player.isReady) return Promise.resolve(true)
+  if (timeoutMs <= 0) return Promise.resolve(false)
+  return new Promise<boolean>((resolve) => {
+    let settled = false
+    const finish = (ok: boolean) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      unregReady()
+      unregError()
+      worker?.removeEventListener('error', onWorkerError)
+      resolve(ok)
+    }
+    const onWorkerError = () => finish(false)
+    const unregReady = player.ready.on(() => finish(true))
+    const unregError = api.error.on(() => finish(false))
+    worker?.addEventListener('error', onWorkerError)
+    const timer = setTimeout(() => finish(false), timeoutMs)
+    if (player.isReady) finish(true)
+  })
+}
+
+export function waitForPlaybackReady(
+  player: NonNullable<AlphaTabApi['player']>,
+  timeoutMs: number,
+  worker: Worker | undefined,
+  api: AlphaTabApi,
+): Promise<boolean> {
+  if (player.isReadyForPlayback) return Promise.resolve(true)
+  if (timeoutMs <= 0) return Promise.resolve(false)
+  return new Promise<boolean>((resolve) => {
+    let settled = false
+    const finish = (ok: boolean) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      unregReady()
+      unregSfError()
+      unregMidiError()
+      unregError()
+      worker?.removeEventListener('error', onWorkerError)
+      resolve(ok)
+    }
+    const onWorkerError = () => finish(false)
+    const unregReady = player.readyForPlayback.on(() => finish(true))
+    const unregSfError = player.soundFontLoadFailed.on(() => finish(false))
+    const unregMidiError = player.midiLoadFailed.on(() => finish(false))
+    const unregError = api.error.on(() => finish(false))
+    worker?.addEventListener('error', onWorkerError)
+    const timer = setTimeout(() => finish(false), timeoutMs)
+    if (player.isReadyForPlayback) finish(true)
+  })
 }
 
 /** The worker behind an alphaTab web player, for explicit teardown. */
