@@ -215,4 +215,44 @@ describe('score playback reload race', () => {
       wrapper.unmount()
     }
   })
+
+  it('becoming visible never cancels the pending ▶ confirmation', async () => {
+    const wrapper = mount(Host, { attachTo: document.body })
+    const prior = Object.getOwnPropertyDescriptor(document, 'hidden')
+    try {
+      const playback = (wrapper.vm as unknown as { playback: ReturnType<typeof useScorePlayback> }).playback
+      playback.open()
+
+      const first = playback.togglePlay()
+      await flushPromises()
+      session.availableGates[0]!(true)
+      await first
+      await flushPromises()
+      await flushPromises()
+      expect(session.players).toHaveLength(1)
+      const player = session.players[0]!
+      expect(player.play).toHaveBeenCalledTimes(1)
+      // Busy-until-audible: the bar holds Carregando som… while the engine warms up.
+      expect(playback.starting.value).toBe(true)
+
+      // Becoming visible is a no-op: an unconditional cancel here clears the
+      // in-flight ▶ and the bar stays paused while the engine sounds.
+      Object.defineProperty(document, 'hidden', { configurable: true, value: false })
+      document.dispatchEvent(new Event('visibilitychange'))
+      expect(player.pause).not.toHaveBeenCalled()
+      expect(playback.starting.value).toBe(true)
+      expect(playback.state.value).toBe('loading')
+
+      // Only going hidden pauses and drops the pending confirmation.
+      Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+      document.dispatchEvent(new Event('visibilitychange'))
+      expect(player.pause).toHaveBeenCalledTimes(1)
+      expect(playback.starting.value).toBe(false)
+      expect(playback.state.value).toBe('paused')
+    } finally {
+      if (prior) Object.defineProperty(document, 'hidden', prior)
+      else delete (document as unknown as Record<string, unknown>).hidden
+      wrapper.unmount()
+    }
+  })
 })

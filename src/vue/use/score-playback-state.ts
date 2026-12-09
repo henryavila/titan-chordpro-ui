@@ -181,7 +181,8 @@ export function bindScorePlaybackLifecycle(
   )
 
   function onVisibility(): void {
-    if (typeof document !== 'undefined' && document.hidden) cbs.pause()
+    if (typeof document === 'undefined' || !document.hidden) return
+    cbs.pause()
     // A hidden tab pauses the engine: a pending confirmation would stall
     // forever, so drop it — the bar truthfully shows paused.
     core.confirm.cancel()

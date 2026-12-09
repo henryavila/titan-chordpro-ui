@@ -89,6 +89,12 @@ function trackLabel(track: ListenTrack): string {
 function sourceName(value: ScorePlayerSource): string {
   return value === 'recording' ? 'gravacao' : 'sintetizador'
 }
+/**
+ * Whole-song Faixas needs the synth mixer: alphaTab's backing-track output
+ * ignores mute/solo, so the control hides while the source is Gravação and
+ * comes back for Sintetizador (the stored mix is kept).
+ */
+const showFaixas = computed(() => (props.tracks?.length ?? 0) > 0 && props.source !== 'recording')
 </script>
 
 <template>
@@ -193,7 +199,7 @@ function sourceName(value: ScorePlayerSource): string {
         v-if="source === 'recording' && transposed"
         class="titan-chordpro-listen-note"
       >A gravação toca no tom original.</span>
-      <template v-if="(tracks?.length ?? 0) > 0">
+      <template v-if="showFaixas">
         <button
           type="button"
           class="titan-chordpro-listen-toggle"
@@ -221,7 +227,7 @@ function sourceName(value: ScorePlayerSource): string {
       it), so opening it after the page has followed the cursor keeps every
       Solo/Mudo row in view — a sibling stays parked above the viewport. -->
     <div
-      v-if="!failed && tracksOpen && (tracks?.length ?? 0) > 0"
+      v-if="!failed && tracksOpen && showFaixas"
       class="titan-chordpro-listen-tracks"
       role="group"
       aria-label="Faixas"

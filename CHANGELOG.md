@@ -40,6 +40,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Faixas abre junto da barra em qualquer ponto da música:** a lista de faixas do **Ouvir a partitura** agora abre colada abaixo da barra, mesmo depois que a página desceu acompanhando o cursor — antes ela podia abrir fora da tela, acima do trecho visível. Em bandas grandes, a lista rola por dentro.
 - **Acompanhar sem esconder as notas no celular:** no telefone, onde a barra do Ouvir é mais alta, a página agora desce a pauta para baixo da barra — as notas que estão tocando não ficam mais escondidas atrás dela.
 - **Aba escondida pausa o Ouvir:** trocar de aba ou minimizar o navegador com a música tocando pausa o som na hora; voltar não retoma sozinho.
+- **Voltar à aba não corta o começo do Ouvir:** mostrar a aba de novo no meio do carregamento do play não cancela mais o começo — antes a barra podia ficar parada no pausado com o som tocando. Esconder continua pausando na hora.
+- **Faixas some na Gravação:** com a fonte **Gravação** na partitura inteira, o botão **Faixas** some — a gravação do arquivo não obedece Solo e Mudo, então mostrar seria enganar. Voltando para **Sintetizador**, as Faixas voltam com a escolha guardada.
 
 ## [1.0.0] - 2026-12-05
 

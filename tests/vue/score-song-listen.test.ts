@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { writeScoreReference } from '../../src/core'
 import ExternalScore from '../../src/vue/chart/ExternalScore.vue'
+import ScorePlayerBar from '../../src/vue/chart/ScorePlayerBar.vue'
 import ChartSongStaffHead from '../../src/vue/chart/body/ChartSongStaffHead.vue'
 import TitanChordpro from '../../src/vue/TitanChordpro.vue'
 import { songListenPlaying } from '../../src/vue/use/useScoreReading'
@@ -257,6 +258,12 @@ describe('Ouvir in the whole-song Partitura reading', () => {
     expect(item!.getAttribute('aria-label')).toBe('Ouvir a partitura')
     // The reading keeps its display controls where they were: no TAB switch here.
     expect(document.body.querySelector('[aria-label="Apresentação"]')).toBeNull()
+    // The whole-song menu holds only Ouvir: no offline audio download.
+    // `Baixar áudio do trecho` lives inside the `!listenOnly` wrapper — if it
+    // ever leaks out, this pins it.
+    expect(document.body.querySelector('[data-download-excerpt-audio]')).toBeNull()
+    expect(document.body.querySelector('[aria-label="Baixar áudio do trecho"]')).toBeNull()
+    expect(document.body.querySelector('[aria-label^="Baixar áudio a"]')).toBeNull()
     tap(item)
     await flushPromises()
     expect(head.emitted('listen')).toHaveLength(1)
@@ -632,6 +639,80 @@ describe('Ouvir in the whole-song Partitura reading', () => {
       restoreNow.mockRestore()
       scroller.remove()
       delete (window.HTMLElement.prototype as unknown as { scrollIntoView?: unknown }).scrollIntoView
+    }
+  })
+
+  it('Faixas chosen before the first ▶ reach the engine when it is created', async () => {
+    const wrapper = mountSong()
+    await openMenu(wrapper)
+    tap(sheetListenItem()!)
+    await flushPromises()
+    await nextTick()
+    expect(toolbar()).not.toBeNull()
+    // No engine yet: the first ▶ has not been tapped.
+    expect(session.players).toHaveLength(0)
+
+    // Choose the mix before the engine exists: the bar stores it, and the
+    // first creation forwards it. Deleting the stored-mix block in `runEnsure`
+    // leaves this suite green without this test.
+    tap(toolbar()!.querySelector<HTMLElement>('button[aria-label="Faixas"]')!)
+    await nextTick()
+    tap(docButton('button[aria-label="Mudo Baixo"]')!)
+    await nextTick()
+    tap(docButton('button[aria-label="Solo Bateria"]')!)
+    await nextTick()
+    expect(toolbar()!.getAttribute('data-listen-muted')).toContain('3')
+    expect(toolbar()!.getAttribute('data-listen-solo')).toContain('2')
+    expect(session.players).toHaveLength(0)
+
+    tap(toolbar()!.querySelector<HTMLElement>('button[aria-label="Tocar"]')!)
+    await flushPromises()
+    await nextTick()
+    expect(session.players).toHaveLength(1)
+    const player = session.players[0]!
+    expect(player.setTrackMute).toHaveBeenCalledWith(3, true)
+    expect(player.setTrackSolo).toHaveBeenCalledWith(2, true)
+  })
+
+  it('hides Faixas while the source is Gravação and shows it again for Sintetizador', async () => {
+    const tracks = [
+      { index: 1, name: 'Cliques' },
+      { index: 2, name: 'Bateria' },
+    ]
+    const bar = mount(ScorePlayerBar, {
+      props: {
+        loading: false,
+        playing: false,
+        failed: false,
+        speed: 1,
+        loop: false,
+        countIn: false,
+        state: 'paused',
+        bar: 0,
+        source: 'synth',
+        engine: 'synthesizer',
+        hasRecording: true,
+        tracks,
+        readingTrack: 1,
+        muted: {},
+        soloed: {},
+        setBarEl: () => {},
+      },
+      attachTo: document.body,
+    })
+    mounted.push(bar)
+    try {
+      expect(bar.find('button[aria-label="Faixas"]').exists()).toBe(true)
+      await bar.find('button[aria-label="Faixas"]').trigger('click')
+      // The backing-track output ignores mute/solo, so the whole control
+      // hides while the source is Gravação — silently doing nothing is worse.
+      await bar.setProps({ source: 'recording', engine: 'backing-track' })
+      expect(bar.find('button[aria-label="Faixas"]').exists()).toBe(false)
+      expect(document.body.querySelector('[role="group"][aria-label="Faixas"]')).toBeNull()
+      await bar.setProps({ source: 'synth', engine: 'synthesizer' })
+      expect(bar.find('button[aria-label="Faixas"]').exists()).toBe(true)
+    } finally {
+      // The bar wrapper unmounts with the shared `mounted` list.
     }
   })
 })
