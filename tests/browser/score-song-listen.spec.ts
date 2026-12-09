@@ -133,21 +133,25 @@ test('ouvir the whole song: faixas mute the reading track and the page follows t
   // Whole-song engine, proven on the live instance: every track renders and
   // the chart transposition (+2 above) reaches every one of them. Rendering
   // only the reading track, or moving only its pitch, fails these polls.
+  // (`api.score.tracks` alone is void: the full score is always there, even
+  // when the player isolated one track — `api.tracks` is what rendered.)
   const engineSetup = () =>
     page.locator('[data-titan-chordpro-score-player]').evaluate((host) => {
       const api = (host as unknown as Record<string, unknown>).__titanScoreApi as
-        | { score?: { tracks?: unknown[] }; settings?: { notation?: { transpositionPitches?: unknown } } }
+        | { score?: { tracks?: unknown[] }; tracks?: unknown[]; settings?: { notation?: { transpositionPitches?: unknown } } }
         | undefined
-      if (!api?.score || !api?.settings) return null
+      if (!api?.score || !api?.tracks || !api?.settings) return null
       const tracks = Array.isArray(api.score.tracks) ? api.score.tracks.length : -1
+      const rendered = Array.isArray(api.tracks) ? api.tracks.length : -1
       const pitches = Array.isArray(api.settings?.notation?.transpositionPitches)
         ? (api.settings.notation.transpositionPitches as number[])
         : null
-      return { tracks, pitches }
+      return { tracks, rendered, pitches }
     })
   await expect.poll(engineSetup, { timeout: 15000 }).not.toBeNull()
   const setup = (await engineSetup())!
   expect(setup.tracks).toBeGreaterThan(1)
+  expect(setup.rendered).toBe(setup.tracks)
   expect(setup.pitches).not.toBeNull()
   expect(setup.pitches).toHaveLength(setup.tracks)
   for (const pitch of setup.pitches!) expect(pitch).toBe(2)
@@ -495,6 +499,262 @@ test('ouvir cursor drives the partitura band and close hands it back to Rolar', 
   await page.clock.runFor(2500)
   await expect(page.getByRole('button', { name: 'Parar', exact: true }).first()).toBeVisible({ timeout: 10000 })
   await expect.poll(async () => page.locator('[data-score-band]').count(), { timeout: 15000 }).toBe(1)
+
+  expect(errors).toEqual([])
+})
+
+/**
+ * ALPHATAB-L4 fix 7 F01: the song score as the chart's first block. Entering
+ * the Partitura reading patches `lockScore` on the same mounted card (same
+ * v-for index) instead of remounting it — Ouvir must still render the whole
+ * band. An isolated-track player renders 1 track here and fails.
+ */
+test('score-first chart: entering Partitura keeps Ouvir on the whole band', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (err) => errors.push(err.message))
+  await page.addInitScript(() => {
+    ;(window as unknown as Record<string, unknown>).__TITAN_SCORE_ENGINE_HOOK__ = true
+  })
+
+  await page.goto('/?chart=vazio&gp=1')
+  await expect(page.getByRole('button', { name: 'Guitar Pro / MusicXML' })).toBeVisible()
+  await page.getByRole('button', { name: 'Guitar Pro / MusicXML' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Solo de Guitar Pro ou MusicXML' })
+  await expect(dialog).toBeVisible()
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    dialog.getByRole('button', { name: 'Escolher arquivo', exact: true }).click(),
+  ])
+  await chooser.setFiles('fixtures/notation/full-song.gp')
+  await expect(dialog.locator('.titan-chordpro-notation-paper svg').first()).toBeVisible({ timeout: 30000 })
+  await dialog.getByRole('button', { name: 'Salvar trecho na cifra' }).click()
+  await expect(dialog).toHaveCount(0)
+  // One block only, the score: the reading below reuses this mounted card.
+  await expect(page.locator('[data-external-score]')).toHaveCount(1)
+  await page.getByRole('button', { name: 'Só partitura' }).click()
+  await expect(page.locator('[data-titan-chordpro-reading]')).toHaveAttribute(
+    'data-titan-chordpro-reading',
+    'partitura',
+  )
+
+  await page.getByRole('button', { name: /Opções de/ }).click()
+  await expect(page.getByRole('dialog', { name: /Opções de/ })).toBeVisible()
+  await page.locator('[data-listen]').click()
+  const bar = page.getByRole('toolbar', { name: 'Ouvir a partitura' })
+  await expect(bar).toBeVisible()
+
+  const spyReady = installEngineSpy(page)
+  await bar.getByRole('button', { name: 'Tocar' }).click()
+  await spyReady
+  await expect(bar).toHaveAttribute('data-listen-state', 'playing', { timeout: 30000 })
+
+  const engineSetup = () =>
+    page.locator('[data-titan-chordpro-score-player]').evaluate((host) => {
+      const api = (host as unknown as Record<string, unknown>).__titanScoreApi as
+        | { score?: { tracks?: unknown[] }; tracks?: unknown[] }
+        | undefined
+      if (!api?.score || !api?.tracks) return null
+      return {
+        score: Array.isArray(api.score.tracks) ? api.score.tracks.length : -1,
+        rendered: Array.isArray(api.tracks) ? api.tracks.length : -1,
+      }
+    })
+  await expect.poll(engineSetup, { timeout: 15000 }).not.toBeNull()
+  const setup = (await engineSetup())!
+  expect(setup.score).toBeGreaterThan(1)
+  expect(setup.rendered).toBe(setup.score)
+
+  await bar.getByRole('button', { name: 'Fechar' }).click()
+  await expect(bar).toHaveCount(0)
+
+  expect(errors).toEqual([])
+})
+
+/**
+ * ALPHATAB-L4 fix 7 F02: the Faixas panel lives inside the sticky Ouvir bar,
+ * so opening it after the page followed the cursor keeps every row in view —
+ * clicked with real pointer clicks that need no auto-scroll rescue.
+ */
+test('faixas opens in view after the page has followed the cursor', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (err) => errors.push(err.message))
+  await page.addInitScript(() => {
+    ;(window as unknown as Record<string, unknown>).__TITAN_SCORE_ENGINE_HOOK__ = true
+  })
+
+  await page.goto('/?chart=song-full')
+  await page.getByRole('button', { name: 'Partitura da música' }).click()
+  await expect(page.locator('[data-titan-chordpro-reading]')).toHaveAttribute(
+    'data-titan-chordpro-reading',
+    'partitura',
+  )
+  const systems = page.locator('[data-score-system]')
+  await expect.poll(async () => systems.count(), { timeout: 30000 }).toBeGreaterThan(2)
+
+  await page.getByRole('button', { name: 'Opções de Pauta da música' }).click()
+  await expect(page.getByRole('dialog', { name: 'Opções de Pauta da música' })).toBeVisible()
+  await page.locator('[data-listen]').click()
+  const bar = page.getByRole('toolbar', { name: 'Ouvir a partitura' })
+  await expect(bar).toBeVisible()
+  await bar.getByRole('button', { name: 'Tocar' }).click()
+  await expect(bar).toHaveAttribute('data-listen-state', 'playing', { timeout: 30000 })
+  // Hold the page still: pause, then scroll far down by hand.
+  await bar.getByRole('button', { name: 'Pausar' }).click()
+  await expect(bar).toHaveAttribute('data-listen-state', 'paused', { timeout: 5000 })
+
+  const scroller = page.locator('[data-titan-chordpro-scroll]')
+  await scroller.evaluate((el) => {
+    el.scrollTop = 1200
+  })
+  const before = await scroller.evaluate((el) => el.scrollTop)
+  expect(before).toBeGreaterThan(500)
+
+  // The Faixas button sits on the sticky bar, already in view. Opening the
+  // panel grows the sticky box (layout shifts below it); what matters is
+  // that every row lands in view — a sibling panel parks above the viewport
+  // and only Playwright's auto-scroll rescue would reach it.
+  await bar.getByRole('button', { name: 'Faixas' }).click()
+  const faixas = page.getByRole('group', { name: 'Faixas' })
+  await expect(faixas).toBeVisible()
+
+  const vh = await page.evaluate(() => window.innerHeight)
+  const rows = faixas.locator('.titan-chordpro-listen-tracks-row')
+  expect(await rows.count()).toBeGreaterThan(2)
+  for (let i = 0; i < (await rows.count()); i++) {
+    const box = await rows.nth(i).boundingBox()
+    expect(box, `faixas row ${i} has a box`).not.toBeNull()
+    expect(box!.y, `faixas row ${i} top`).toBeGreaterThanOrEqual(-1)
+    expect(box!.y + box!.height, `faixas row ${i} bottom within ${vh}`).toBeLessThanOrEqual(vh + 1)
+  }
+
+  // Real pointer clicks on the panel rows need no scroll rescue either.
+  const settled = await scroller.evaluate((el) => el.scrollTop)
+  await faixas.getByRole('button', { name: 'Só esta faixa' }).click()
+  expect(await scroller.evaluate((el) => el.scrollTop)).toBe(settled)
+  await expect(bar).toHaveAttribute('data-listen-muted', '', { timeout: 5000 })
+
+  await bar.getByRole('button', { name: 'Fechar' }).click()
+  await expect(bar).toHaveCount(0)
+
+  expect(errors).toEqual([])
+})
+
+/**
+ * ALPHATAB-L4 fix 7 F03: on a narrow phone the sticky Ouvir bar is tall, so
+ * the follow parks the cursor's system below the bar's live bottom — the
+ * sounding notes are never left behind the bar.
+ */
+test('the follow parks the cursor below the sticky Ouvir bar on phones', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (err) => errors.push(err.message))
+  await page.addInitScript(() => {
+    ;(window as unknown as Record<string, unknown>).__TITAN_SCORE_ENGINE_HOOK__ = true
+  })
+
+  for (const size of [
+    { width: 320, height: 568 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(size)
+    await page.goto('/?chart=song-full')
+    await page.getByRole('button', { name: 'Partitura da música' }).click()
+    await expect(page.locator('[data-titan-chordpro-reading]')).toHaveAttribute(
+      'data-titan-chordpro-reading',
+      'partitura',
+    )
+    const systems = page.locator('[data-score-system]')
+    await expect.poll(async () => systems.count(), { timeout: 30000 }).toBeGreaterThan(2)
+
+    await page.getByRole('button', { name: 'Opções de Pauta da música' }).click()
+    await expect(page.getByRole('dialog', { name: 'Opções de Pauta da música' })).toBeVisible()
+    await page.locator('[data-listen]').click()
+    const bar = page.getByRole('toolbar', { name: 'Ouvir a partitura' })
+    await expect(bar).toBeVisible()
+    await bar.getByRole('button', { name: 'Tocar' }).click()
+    await expect(bar).toHaveAttribute('data-listen-state', 'playing', { timeout: 30000 })
+
+    // Seek two thirds in while paused, resume, and let the follow settle.
+    const beats = (await page
+      .locator('.titan-chordpro-notation-systems')
+      .getAttribute('data-listen-beats')
+      .then((raw) => JSON.parse(raw!))) as ListenBeat[]
+    const later = beats[Math.floor(beats.length * 0.66)]!
+    await bar.getByRole('button', { name: 'Pausar' }).click()
+    await expect(bar).toHaveAttribute('data-listen-state', 'paused', { timeout: 5000 })
+    await expect
+      .poll(async () => page.locator('.titan-chordpro-notation-system').count(), { timeout: 10000 })
+      .toBeGreaterThan(later.s)
+    await page.locator('.titan-chordpro-notation-systems').evaluate((el, t: { s: number; x: number }) => {
+      const system = el.children[t.s] as HTMLElement
+      const rect = system.getBoundingClientRect()
+      system.dispatchEvent(
+        new MouseEvent('click', {
+          bubbles: true,
+          cancelable: true,
+          clientX: rect.left + t.x,
+          clientY: rect.top + 60,
+        }),
+      )
+    }, { s: later.s, x: later.x })
+    await expect
+      .poll(async () => page.locator('[data-listen-cursor]').getAttribute('data-beat-key'), {
+        timeout: 10000,
+      })
+      .toBe(later.key)
+    const scroller = page.locator('[data-titan-chordpro-scroll]')
+    const scrollTop = () => scroller.evaluate((el) => el.scrollTop)
+    const before = await scrollTop()
+    await bar.getByRole('button', { name: 'Tocar' }).click()
+    await expect(bar).toHaveAttribute('data-listen-state', 'playing', { timeout: 10000 })
+    await expect.poll(scrollTop, { timeout: 10000 }).toBeGreaterThan(before)
+    await expect
+      .poll(async () => {
+        const first = await scrollTop()
+        await page.waitForTimeout(500)
+        return Math.abs((await scrollTop()) - first)
+      }, { timeout: 15000 })
+      .toBeLessThanOrEqual(2)
+
+    // Hold the cursor still, then prove it sounds below the bar: the point
+    // at the cursor's centre hits the notation, never the toolbar.
+    await bar.getByRole('button', { name: 'Pausar' }).click()
+    await expect(bar).toHaveAttribute('data-listen-state', 'paused', { timeout: 5000 })
+    // ❚❚ stops the follow, not the browser: let an in-flight smooth scroll
+    // land before measuring, or the point below can miss the viewport.
+    await expect
+      .poll(async () => {
+        const first = await scrollTop()
+        await page.waitForTimeout(800)
+        return Math.abs((await scrollTop()) - first)
+      }, { timeout: 15000 })
+      .toBeLessThanOrEqual(2)
+    const hit = await page.evaluate(() => {
+      const cursor = document.querySelector('[data-listen-cursor]') as HTMLElement | null
+      const barEl = document.querySelector('[role="toolbar"][aria-label="Ouvir a partitura"]') as HTMLElement | null
+      if (!cursor || !barEl) return null
+      const r = cursor.getBoundingClientRect()
+      const x = r.left + r.width / 2
+      const y = r.top + r.height / 2
+      const t = document.elementFromPoint(x, y) as HTMLElement | null
+      return {
+        y,
+        cursorTop: r.top,
+        cursorHeight: r.height,
+        vh: window.innerHeight,
+        barBottom: barEl.getBoundingClientRect().bottom,
+        hit: t ? `${t.tagName.toLowerCase()}.${String(t.className ?? '').slice(0, 80)}` : 'null',
+        inBar: !!t?.closest?.('[role="toolbar"]'),
+        inSystem: !!t?.closest?.('[data-score-system]'),
+      }
+    })
+    expect(hit, `no cursor at ${size.width}x${size.height}`).not.toBeNull()
+    expect(hit!.inBar, `cursor behind the Ouvir bar at ${size.width}x${size.height}`).toBe(false)
+    expect(hit!.inSystem, `cursor off the notation at ${size.width}x${size.height}`).toBe(true)
+    expect(hit!.y, `cursor above the bar bottom at ${size.width}x${size.height}`).toBeGreaterThan(hit!.barBottom)
+
+    await bar.getByRole('button', { name: 'Fechar' }).click()
+    await expect(bar).toHaveCount(0)
+  }
 
   expect(errors).toEqual([])
 })

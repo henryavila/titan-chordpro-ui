@@ -55,10 +55,12 @@ export type ScorePlaybackSource = {
  */
 export function createScorePlaybackCore(
   source: ScorePlaybackSource,
-  opts: { wholeSong?: boolean },
+  opts: { wholeSong?: boolean | (() => boolean) },
   getPlayer: () => ScorePlayer | null,
 ) {
-  const wholeSong = opts?.wholeSong === true
+  /** Reactive: the Partitura reading flips `lockScore` on a mounted card. */
+  const isWholeSong = (): boolean =>
+    typeof opts?.wholeSong === 'function' ? opts.wholeSong() : opts?.wholeSong === true
   const barOpen = ref(false)
   const loading = ref(false)
   const playing = ref(false)
@@ -72,7 +74,7 @@ export function createScorePlaybackCore(
   const soundSource = ref<ScorePlayerSource>('synth')
   /** Live alphaTab engine (null without a player); rendered as data-listen-engine. */
   const soundEngine = ref<ScorePlayerEngine | null>(null)
-  const mix = useScoreTrackMix(source, { wholeSong, getPlayer })
+  const mix = useScoreTrackMix(source, { isWholeSong, getPlayer })
   const { muted, soloed } = mix
   /**
    * Beat under the cursor, as a musical position (master:voice:beat) shared
@@ -126,7 +128,7 @@ export function createScorePlaybackCore(
   }
 
   return {
-    wholeSong,
+    isWholeSong,
     barOpen,
     loading,
     playing,

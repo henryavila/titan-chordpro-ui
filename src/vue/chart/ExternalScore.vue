@@ -355,7 +355,7 @@ onMounted(() => {
   if (host.value) observer.observe(host.value)
 })
 onUnmounted(() => { disposed = true; cancelAnimationFrame(resizeFrame); generation++; abort?.abort(); observer?.disconnect(); drawing++
-  if (props.lockScore && songListenPlaying.value) songListenPlaying.value = false
+  if (listenOwned) { songListenPlaying.value = false; listenOwned = false }
   if (typeof window !== 'undefined') {
     window.removeEventListener('scroll', markUserScroll, { capture: true })
     window.removeEventListener('touchstart', markUserScroll, { capture: true })
@@ -384,7 +384,7 @@ const playback = useScorePlayback(
     getTranspose: () => props.transpose ?? 0,
     getHasRecording: () => hasRecording.value,
   },
-  { wholeSong: props.lockScore },
+  { wholeSong: () => props.lockScore === true },
 )
 /** Beat under the Ouvir cursor, resolved to its drawn system and x. */
 const cursorPos = computed(() => {
@@ -486,9 +486,16 @@ function followPage(): void {
   // Measured from the live boxes: the song's seconds never estimate a verse.
   const scrollerRect = scroller.getBoundingClientRect()
   const systemRect = systemEl.getBoundingClientRect()
+  // The sticky Ouvir bar covers the top of the page — a tall wrap on a
+  // narrow phone. Park the system below the bar's live bottom (+16 px), or
+  // at 25% of the scroller, whichever sits lower: the cursor is never left
+  // sounding behind the bar.
+  const barEl = host.value?.closest('[data-external-score]')?.querySelector('.titan-chordpro-listen') as HTMLElement | null
+  const barClear = barEl ? barEl.getBoundingClientRect().bottom - scrollerRect.top + 16 : 0
+  const clearBy = Math.max(barClear, scroller.clientHeight * 0.25)
   const target = Math.max(
     0,
-    scroller.scrollTop + (systemRect.top - scrollerRect.top) - scroller.clientHeight * 0.25,
+    scroller.scrollTop + (systemRect.top - scrollerRect.top) - clearBy,
   )
   if (Math.abs(target - scroller.scrollTop) < 8) {
     followTarget = target
@@ -508,14 +515,36 @@ function followPage(): void {
   }
 }
 watch(cursorPos, () => { followCursor(); followPage() }, { flush: 'post' })
+/**
+ * This card owns the Rolar park while its whole-song Ouvir sounds. Tracked
+ * per instance (not via `lockScore` at clear time): the Partitura reading
+ * flips `lockScore` on a mounted card, and a solo card must never clear a
+ * park it did not set — so pause, close and unmount clear only what this
+ * instance raised.
+ */
+let listenOwned = false
 /** While the whole-song Ouvir sounds, the dock parks Rolar; pausing or
  * closing hands it back exactly as it was (it never restarts by itself). */
 watch(
   () => playback.playing.value,
   (on) => {
-    if (props.lockScore) songListenPlaying.value = on
+    if (on && props.lockScore) {
+      songListenPlaying.value = true
+      listenOwned = true
+    } else if (!on && listenOwned) {
+      songListenPlaying.value = false
+      listenOwned = false
+    }
   },
 )
+/**
+ * ALPHATAB-L4 fix 7: the Partitura reading flips `lockScore` on a mounted
+ * card (same v-for index) when the song score is the chart's first block.
+ * `wholeSong` is reactive, but the live player kind is fixed at creation —
+ * so switching readings closes the Ouvir bar and destroys the player; the
+ * next Ouvir creates the right kind (whole band vs isolated excerpt).
+ */
+watch(() => props.lockScore, () => { playback.close() })
 /** The ⋯ menu offers Ouvir on a loaded excerpt in view mode — solo card or whole-song reading. */
 const menuCanListen = computed(
   () =>

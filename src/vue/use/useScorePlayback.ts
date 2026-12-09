@@ -27,11 +27,11 @@ export type { ScorePlaybackSource } from './score-playback-state'
  * `score-playback-state.ts` (`createScorePlaybackCore`); this facade keeps
  * the engine creation, controls and taps.
  */
-export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong?: boolean }) {
+export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong?: boolean | (() => boolean) }) {
   let player: ScorePlayer | null = null
   const core = createScorePlaybackCore(source, opts ?? {}, () => player)
   const {
-    wholeSong,
+    isWholeSong,
     barOpen,
     loading,
     playing,
@@ -169,7 +169,7 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
         start: source.getStart(),
         end: source.getEnd(),
         transpose: source.getTranspose(),
-        isolateTrack: !wholeSong,
+        isolateTrack: !isWholeSong(),
         source: soundSource.value,
       })
       if (my !== ticket || destroyed || !barOpen.value) {
@@ -234,7 +234,7 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
       player.setSpeed(speed.value)
       player.setLoop(loop.value)
       player.setCountIn(countIn.value)
-      if (wholeSong) {
+      if (isWholeSong()) {
         for (const [index, mute] of Object.entries(muted.value)) {
           if (mute) player.setTrackMute(Number(index), true)
         }

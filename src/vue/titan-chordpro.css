@@ -4851,7 +4851,10 @@ div.titan-chordpro-head-id {
 }
 .titan-chordpro-listen-close:hover { background: var(--hover); color: var(--text); }
 .titan-chordpro-listen-error { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 13px; }
-/* Whole-song Faixas: the track chooser under the Ouvir bar. */
+/* Whole-song Faixas: the track chooser under the Ouvir bar. It lives inside
+ * the sticky toolbar (never a sibling after it), as a popover anchored below
+ * the controls — so it opens in view wherever the page has followed, without
+ * growing the sticky box the page follow measures. Tall bands scroll inside. */
 .titan-chordpro-listen-tracks {
   display: flex;
   flex-direction: column;
@@ -4865,6 +4868,17 @@ div.titan-chordpro-head-id {
   color: var(--text);
   font-family: var(--titan-chordpro-font-controls, Sora, system-ui, sans-serif);
   font-size: 13px;
+}
+.titan-chordpro-listen > .titan-chordpro-listen-tracks {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 1;
+  margin: 0;
+  max-height: min(720px, calc(100vh - 220px), calc(100dvh - 220px));
+  overflow-y: auto;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
 }
 .titan-chordpro-listen-tracks-row { display: flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; }
 .titan-chordpro-listen-tracks-row .titan-chordpro-listen-caption { flex: 1; min-width: 120px; }

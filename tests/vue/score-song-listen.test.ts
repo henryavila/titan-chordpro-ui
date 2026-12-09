@@ -291,6 +291,64 @@ describe('Ouvir in the whole-song Partitura reading', () => {
     expect(toolbar()!.getAttribute('data-listen-solo')).toBe('')
   })
 
+  it('flipping lockScore closes the bar, clears the Rolar park and replays whole-song', async () => {
+    // The song score as the chart's first block: entering/leaving the
+    // Partitura reading patches `lockScore` on this same mounted card
+    // (same v-for index) instead of remounting it.
+    const wrapper = mountSong()
+    await openMenu(wrapper)
+    tap(sheetListenItem()!)
+    await flushPromises()
+    await nextTick()
+    tap(toolbar()!.querySelector<HTMLElement>('button[aria-label="Tocar"]')!)
+    await flushPromises()
+    await confirmPlaying(session.players[0]!)
+    expect(toolbar()!.getAttribute('data-listen-state')).toBe('playing')
+    expect(songListenPlaying.value).toBe(true)
+    const firstPlayer = session.players[0]!
+
+    // Leaving the reading destroys the player and closes the bar — a stale
+    // whole-song player must not keep sounding the cifra card, and the Rolar
+    // park clears even though `lockScore` is now false (the old gate kept it).
+    await wrapper.setProps({ lockScore: false })
+    await nextTick()
+    await flushPromises()
+    expect(toolbar()).toBeNull()
+    expect(firstPlayer.destroy).toHaveBeenCalled()
+    expect(songListenPlaying.value).toBe(false)
+
+    // Back into the reading: the next Ouvir is a whole-song player again,
+    // not the isolated excerpt the cifra card would build.
+    session.created.length = 0
+    await wrapper.setProps({ lockScore: true })
+    await nextTick()
+    await flushPromises()
+    expect(toolbar()).toBeNull()
+    await openMenu(wrapper)
+    tap(sheetListenItem()!)
+    await flushPromises()
+    await nextTick()
+    tap(toolbar()!.querySelector<HTMLElement>('button[aria-label="Tocar"]')!)
+    await flushPromises()
+    await nextTick()
+    expect(session.created[0]).toMatchObject({ track: 5, start: 1, isolateTrack: false })
+  })
+
+  it('unmounting while the song sounds clears the Rolar park', async () => {
+    const wrapper = mountSong()
+    await openMenu(wrapper)
+    tap(sheetListenItem()!)
+    await flushPromises()
+    await nextTick()
+    tap(toolbar()!.querySelector<HTMLElement>('button[aria-label="Tocar"]')!)
+    await flushPromises()
+    await confirmPlaying(session.players[0]!)
+    expect(songListenPlaying.value).toBe(true)
+    wrapper.unmount()
+    await nextTick()
+    expect(songListenPlaying.value).toBe(false)
+  })
+
   it('Faixas toggles call mute/solo with the file track indexes', async () => {
     const wrapper = mountSong()
     await openMenu(wrapper)

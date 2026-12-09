@@ -217,47 +217,50 @@ function sourceName(value: ScorePlayerSource): string {
         <TitanChordproIcon name="x" :size="18" />
       </button>
     </template>
-  </div>
-  <div
-    v-if="!failed && tracksOpen && (tracks?.length ?? 0) > 0"
-    class="titan-chordpro-listen-tracks"
-    role="group"
-    aria-label="Faixas"
-  >
-    <div class="titan-chordpro-listen-tracks-row">
-      <button
-        type="button"
-        class="titan-chordpro-listen-option"
-        @click="emit('soloReading')"
-      >Só esta faixa</button>
-      <button
-        type="button"
-        class="titan-chordpro-listen-option"
-        @click="emit('muteReading')"
-      >Tudo menos esta faixa</button>
-    </div>
-    <div v-for="track in tracks" :key="track.index" class="titan-chordpro-listen-tracks-row">
-      <span class="titan-chordpro-listen-caption">{{ trackLabel(track) }}</span>
-      <button
-        type="button"
-        class="titan-chordpro-listen-toggle"
-        :aria-pressed="isSolo(track.index)"
-        :aria-label="`Solo ${track.name}`"
-        :title="`Solo ${track.name}`"
-        @click="emit('trackSolo', track.index, !isSolo(track.index))"
-      >
-        <span>Solo</span>
-      </button>
-      <button
-        type="button"
-        class="titan-chordpro-listen-toggle"
-        :aria-pressed="isMuted(track.index)"
-        :aria-label="`Mudo ${track.name}`"
-        :title="`Mudo ${track.name}`"
-        @click="emit('trackMute', track.index, !isMuted(track.index))"
-      >
-        <span>Mudo</span>
-      </button>
+    <!-- Whole-song Faixas: inside the sticky toolbar (not a sibling after
+      it), so opening it after the page has followed the cursor keeps every
+      Solo/Mudo row in view — a sibling stays parked above the viewport. -->
+    <div
+      v-if="!failed && tracksOpen && (tracks?.length ?? 0) > 0"
+      class="titan-chordpro-listen-tracks"
+      role="group"
+      aria-label="Faixas"
+    >
+      <div class="titan-chordpro-listen-tracks-row">
+        <button
+          type="button"
+          class="titan-chordpro-listen-option"
+          @click="emit('soloReading')"
+        >Só esta faixa</button>
+        <button
+          type="button"
+          class="titan-chordpro-listen-option"
+          @click="emit('muteReading')"
+        >Tudo menos esta faixa</button>
+      </div>
+      <div v-for="track in tracks" :key="track.index" class="titan-chordpro-listen-tracks-row">
+        <span class="titan-chordpro-listen-caption">{{ trackLabel(track) }}</span>
+        <button
+          type="button"
+          class="titan-chordpro-listen-toggle"
+          :aria-pressed="isSolo(track.index)"
+          :aria-label="`Solo ${track.name}`"
+          :title="`Solo ${track.name}`"
+          @click="emit('trackSolo', track.index, !isSolo(track.index))"
+        >
+          <span>Solo</span>
+        </button>
+        <button
+          type="button"
+          class="titan-chordpro-listen-toggle"
+          :aria-pressed="isMuted(track.index)"
+          :aria-label="`Mudo ${track.name}`"
+          :title="`Mudo ${track.name}`"
+          @click="emit('trackMute', track.index, !isMuted(track.index))"
+        >
+          <span>Mudo</span>
+        </button>
+      </div>
     </div>
   </div>
 </template>
