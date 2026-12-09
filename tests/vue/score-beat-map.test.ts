@@ -154,9 +154,7 @@ describe('ouvir tap and cursor', () => {
       beat: new Set<(b: model.Beat) => void>(),
     }
     let tickPosition = 0
-    let armedKey: string | null = null
-    let armedTick: number | null = null
-    let startedTick: number | null = null
+    const playStarts: number[] = []
     const player = {
       ready: Promise.resolve(),
       tickCache: null,
@@ -169,29 +167,14 @@ describe('ouvir tap and cursor', () => {
       set tickPosition(v: number) {
         tickPosition = v
       },
-      get armedKey(): string | null {
-        return armedKey
+      get playStarts(): number[] {
+        return playStarts
       },
-      get armedTick(): number | null {
-        return armedTick
-      },
-      get startedTick(): number | null {
-        return startedTick
-      },
-      // Mirrors score-player play(): an armed tap is consumed once — the
-      // tapped tick becomes the start position, then the arm is gone so a
-      // later pause → ▶ resumes where it paused. A trivial `() => true`
-      // double would leave every state assertion passing no matter where
-      // playback starts, so the start position is recorded here.
+      // Dumb double: play() only records the tickPosition the code under
+      // test left on the player before calling it. It never moves the
+      // playhead itself, so a restart-at-zero bug records 0 and fails.
       play: vi.fn(() => {
-        if (armedTick !== null) {
-          tickPosition = armedTick
-          startedTick = armedTick
-          armedTick = null
-          armedKey = null
-          return true
-        }
-        startedTick = tickPosition
+        playStarts.push(tickPosition)
         return true
       }),
       pause: vi.fn(),
@@ -199,17 +182,12 @@ describe('ouvir tap and cursor', () => {
       setSpeed: vi.fn(),
       setLoop: vi.fn(),
       setCountIn: vi.fn(),
-      previewBeat: vi.fn((key: string) => {
-        armedKey = key
-        const tick = key.length * 1000 + key.charCodeAt(0)
-        armedTick = tick
-        tickPosition = tick
-        return true
-      }),
-      seekBeat: vi.fn((key: string) => {
-        tickPosition = key.length * 1000 + key.charCodeAt(0)
-        return true
-      }),
+      // Dumb: record the call, return true, never touch tickPosition. The
+      // tapped-tick proof lives in score-player-resume.test.ts (real
+      // score-player + dumb alphaTab); here we prove delegation (which
+      // useScorePlayback line ran) and resume (externally set Tp).
+      previewBeat: vi.fn((_key: string) => true),
+      seekBeat: vi.fn((_key: string) => true),
       onState: vi.fn((cb: (s: 'playing' | 'paused') => void) => {
         listeners.state.add(cb)
         return () => {
@@ -283,33 +261,39 @@ describe('ouvir tap and cursor', () => {
       expect(player.previewBeat).toHaveBeenCalledTimes(1)
       expect(player.previewBeat).toHaveBeenCalledWith(keys[2])
       expect(api.cursorKey.value).toBe(keys[2])
-      // The next ▶ starts from the tapped beat: the player armed its tick.
+      // Paused tap delegates to previewBeat, never seekBeat. The tapped
+      // tick proof (▶ records Tb) lives in score-player-resume.test.ts
+      // with the real score-player + a dumb alphaTab double.
       expect(player.seekBeat).not.toHaveBeenCalled()
-      // F03: the tap armed the player's tick at the tapped beat.
-      expect(player.armedKey).toBe(keys[2])
-      const armedTick = player.tickPosition
-      // F03: the next ▶ starts AT the tapped beat (consuming the arm), so a
-      // restart at the excerpt start would record a different start tick.
+      expect(player.playStarts).toHaveLength(0)
+
+      // ▶ only calls play(): with this dumb double the recorded start is
+      // whatever tickPosition the test left (excerpt start 0 here). No
+      // rewind, no extra preview/seek.
       await api.togglePlay()
       expect(player.play).toHaveBeenCalledTimes(1)
-      expect(player.startedTick).toBe(armedTick)
-      expect(player.tickPosition).toBe(armedTick)
-      expect(player.armedKey).toBeNull()
+      expect(player.playStarts).toEqual([0])
+      expect(player.previewBeat).toHaveBeenCalledTimes(1)
+      expect(player.seekBeat).not.toHaveBeenCalled()
       expect(api.cursorKey.value).toBe(keys[2])
 
-      // Pause → ▶ resumes where it paused, not from the tapped beat: the
-      // arm was consumed, so the second start records the paused position.
+      // ▶ → engine reaches Tp → pause → ▶ resumes at Tp, not at 0.
+      // Tp is set externally (as the real engine would advance tickPosition
+      // and emit it on the position event the bar listens to); the dumb
+      // play() merely records it. A restart-at-zero bug would record 0.
       for (const cb of player.listeners.state) cb('playing')
-      player.tickPosition = armedTick + 480
+      const pausedTick = 123456
+      player.tickPosition = pausedTick
+      for (const cb of player.listeners.position) cb({ ms: 1000, tick: pausedTick })
       await api.togglePlay()
       expect(player.pause).toHaveBeenCalledTimes(1)
       for (const cb of player.listeners.state) cb('paused')
-      const pausedTick = player.tickPosition
       await api.togglePlay()
       expect(player.play).toHaveBeenCalledTimes(2)
-      expect(player.startedTick).toBe(pausedTick)
-      expect(player.startedTick).not.toBe(armedTick)
-      expect(player.tickPosition).toBe(pausedTick)
+      expect(player.playStarts[1]).toBe(pausedTick)
+      expect(player.playStarts[1]).not.toBe(0)
+      expect(player.previewBeat).toHaveBeenCalledTimes(1)
+      expect(player.seekBeat).not.toHaveBeenCalled()
 
       for (const cb of player.listeners.state) cb('playing')
       const later = keys[5]!
