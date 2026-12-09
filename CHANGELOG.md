@@ -42,6 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Aba escondida pausa o Ouvir:** trocar de aba ou minimizar o navegador com a música tocando pausa o som na hora; voltar não retoma sozinho.
 - **Voltar à aba não corta o começo do Ouvir:** mostrar a aba de novo no meio do carregamento do play não cancela mais o começo — antes a barra podia ficar parada no pausado com o som tocando. Esconder continua pausando na hora.
 - **Faixas some na Gravação:** com a fonte **Gravação** na partitura inteira, o botão **Faixas** some — a gravação do arquivo não obedece Solo e Mudo, então mostrar seria enganar. Voltando para **Sintetizador**, as Faixas voltam com a escolha guardada.
+- **Erro do trecho some ao fechar o menu:** se **Baixar só o trecho (.gp)** ou **Baixar MIDI do trecho** falhava, a mensagem ficava presa no menu dos três pontos. Agora, fechar e abrir de novo mostra o menu limpo, sem precisar recarregar a cifra.
 
 ## [1.0.0] - 2026-12-05
 
