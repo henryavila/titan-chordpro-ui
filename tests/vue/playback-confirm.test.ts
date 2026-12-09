@@ -271,3 +271,75 @@ describe('playbackConfirm: tap earlier then play confirms from there', () => {
     expect(confirm.acceptBeat(500)).toBe(true)
   })
 })
+
+/**
+ * ALPHATAB-CL4-F01/F02: Gravação must never seed the media baseline with the
+ * score clock. The paused late → tap an earlier note → ▶ sequence re-anchors
+ * the confirmation on the backing-track `<audio>` time, and a seek whose
+ * media read is temporarily unavailable leaves that baseline unset until the
+ * first real media reading instead of copying score milliseconds into it.
+ */
+describe('playbackConfirm: Gravação tap earlier then play follows the media clock', () => {
+  it('confirms only once the backing track advances from the new start', () => {
+    resetScorePlaybackSession()
+    const playing = ref(false)
+    const confirm = createPlaybackConfirm(playing)
+    confirm.setRecording(true)
+    // Paused late on the file's own clock: score and media agree here.
+    confirm.notePosition(20000, 5000, false)
+    confirm.noteAudioTime(20000, false)
+    confirm.requestPlay()
+    confirm.notePlaying()
+    // play() rewinds through stop() before jumping to the armed earlier tap.
+    confirm.notePosition(0, 0, true)
+    confirm.noteAudioTime(2000, true)
+    confirm.notePosition(2000, 500, true)
+    confirm.noteAudioTime(2000, true)
+    // Frozen media clock at the tapped start: nothing is sounding yet, even
+    // though the request baseline was the late paused 20000 ms.
+    confirm.noteAudioTime(2000, false)
+    expect(confirm.starting.value).toBe(true)
+    expect(playing.value).toBe(false)
+    // First real advance from 2000: still held (a lone tick can precede a
+    // stall).
+    confirm.noteAudioTime(2050, false)
+    expect(confirm.starting.value).toBe(true)
+    expect(playing.value).toBe(false)
+    // Second advance past 2050 is audible progress.
+    confirm.noteAudioTime(2100, false)
+    expect(confirm.starting.value).toBe(false)
+    expect(playing.value).toBe(true)
+    // The cursor floor moved with the seeks: the tapped tick is not a stale
+    // echo behind the request.
+    expect(confirm.acceptBeat(500)).toBe(true)
+  })
+
+  it('a seek without a media read never anchors from score time', () => {
+    resetScorePlaybackSession()
+    const playing = ref(false)
+    const confirm = createPlaybackConfirm(playing)
+    confirm.setRecording(true)
+    // The score clock and the media clock are not the same clock: paused
+    // here, the score says 5000 ms while the file's <audio> says 35000 ms.
+    confirm.notePosition(5000, 5000, false)
+    confirm.noteAudioTime(35000, false)
+    confirm.requestPlay()
+    confirm.notePlaying()
+    // The earlier tap seeks while the media element cannot be read
+    // (teardown-ish), so only the score clock was written: 1000 ms.
+    confirm.notePosition(1000, 500, true)
+    // The media element answers again at the seek target (31000 ms is the
+    // same instant as score 1000 ms). That reading is where playback starts,
+    // not an advance past it — the score milliseconds must never have become
+    // the media baseline, or this reading would count as real progress.
+    confirm.noteAudioTime(31000, false)
+    expect(confirm.starting.value).toBe(true)
+    expect(playing.value).toBe(false)
+    confirm.noteAudioTime(31050, false)
+    expect(confirm.starting.value).toBe(true)
+    expect(playing.value).toBe(false)
+    confirm.noteAudioTime(31100, false)
+    expect(confirm.starting.value).toBe(false)
+    expect(playing.value).toBe(true)
+  })
+})
