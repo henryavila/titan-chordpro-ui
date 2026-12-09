@@ -119,6 +119,7 @@ vi.mock('../../src/vue/chart/score-timing', () => ({
 
 import { createScorePlayer } from '../../src/vue/chart/score-player'
 import { drawNotation } from '../../src/vue/chart/notation-renderer'
+import { scoreHasRecording } from '../../src/vue/chart/notation-loader'
 
 const TEXT_SONG = writeScoreReference({
   src: 'https://files.test/full-song.gp',
@@ -713,6 +714,51 @@ describe('Ouvir in the whole-song Partitura reading', () => {
       expect(bar.find('button[aria-label="Faixas"]').exists()).toBe(true)
     } finally {
       // The bar wrapper unmounts with the shared `mounted` list.
+    }
+  })
+
+  it('switching Gravação → Sintetizador keeps the Faixas mix on the next engine', async () => {
+    vi.mocked(scoreHasRecording).mockReturnValue(true)
+    try {
+      const wrapper = mountSong()
+      await openMenu(wrapper)
+      tap(sheetListenItem()!)
+      await flushPromises()
+      await nextTick()
+      tap(toolbar()!.querySelector<HTMLElement>('button[aria-label="Tocar"]')!)
+      await flushPromises()
+      const first = session.players[0]!
+      await confirmPlaying(first)
+
+      tap(toolbar()!.querySelector<HTMLElement>('button[aria-label="Faixas"]')!)
+      await nextTick()
+      tap(docButton('button[aria-label="Mudo Baixo"]')!)
+      expect(first.setTrackMute).toHaveBeenCalledWith(3, true)
+      tap(docButton('button[aria-label="Solo Bateria"]')!)
+      expect(first.setTrackSolo).toHaveBeenCalledWith(2, true)
+
+      // Switching the source stops and destroys the player; the stored mix
+      // must survive the round trip instead of resetting to everything on.
+      tap(toolbar()!.querySelector<HTMLElement>('button[aria-label="Fonte Gravação"]')!)
+      await flushPromises()
+      await nextTick()
+      expect(toolbar()!.getAttribute('data-listen-source')).toBe('gravacao')
+      expect(first.destroy).toHaveBeenCalled()
+      tap(toolbar()!.querySelector<HTMLElement>('button[aria-label="Fonte Sintetizador"]')!)
+      await flushPromises()
+      await nextTick()
+      expect(toolbar()!.getAttribute('data-listen-source')).toBe('sintetizador')
+      expect(toolbar()!.getAttribute('data-listen-muted')).toContain('3')
+      expect(toolbar()!.getAttribute('data-listen-solo')).toContain('2')
+
+      tap(toolbar()!.querySelector<HTMLElement>('button[aria-label="Tocar"]')!)
+      await flushPromises()
+      await nextTick()
+      const second = session.players[1]!
+      expect(second.setTrackMute).toHaveBeenCalledWith(3, true)
+      expect(second.setTrackSolo).toHaveBeenCalledWith(2, true)
+    } finally {
+      vi.mocked(scoreHasRecording).mockReturnValue(false)
     }
   })
 })

@@ -32,8 +32,12 @@ export type PlaybackConfirm = {
    * track end — drops it, so a stalled confirmation cannot stick.
    */
   notePaused(ownSession: boolean): void
-  /** A position event arrived: advance the confirmation when time moves. */
-  notePosition(ms: number, tick: number): void
+  /**
+   * A position event arrived: advance the confirmation when time moves.
+   * Seeks (alphaTab `positionChanged` with `isSeek`, from note taps during
+   * warm-up) only refresh the clock — they never count as audible advance.
+   */
+  notePosition(ms: number, tick: number, isSeek?: boolean): void
   /**
    * Whether a beat at this tick may move the cursor. Beats behind the play
    * request are stale scheduler echoes (the armed ▶ briefly rewinds through
@@ -107,9 +111,13 @@ export function createPlaybackConfirm(playing: Ref<boolean>): PlaybackConfirm {
       playing.value = false
       if (!ownSession) starting.value = false
     },
-    notePosition(ms: number, tick: number): void {
+    notePosition(ms: number, tick: number, isSeek = false): void {
       lastMs = ms
       lastTick = tick
+      // A seek repositions the playhead (a tap preview arms it) without
+      // sounding: it refreshes the clock above but never advances the
+      // confirmation, or taps during warm-up would confirm "playing" silent.
+      if (isSeek) return
       if (!starting.value) return
       const base = confirmBaseMs
       if (!(base === null ? ms > 0 : ms > base)) return

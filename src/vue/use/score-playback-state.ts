@@ -17,8 +17,12 @@ let sounding: { pause: () => void } | null = null
 
 /** This card takes the session, pausing whoever sounded before. */
 export function takeSounding(self: { pause: () => void }): void {
-  if (sounding && sounding !== self) sounding.pause()
+  // Claim the session before pausing the previous card: its engine answers
+  // pause() synchronously, so pausing first would still see the old owner
+  // and keep a `starting` confirmation stuck on "Carregando som…".
+  const prev = sounding
   sounding = self
+  if (prev && prev !== self) prev.pause()
 }
 
 /**

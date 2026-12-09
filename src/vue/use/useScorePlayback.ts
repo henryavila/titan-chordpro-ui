@@ -204,10 +204,10 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
         }
         publishPlaybackDebug(player, soundSource.value, soundEngine.value, state.value)
       })
-      player.onPosition(({ ms, tick }) => {
-        barElBox.current?.setAttribute('data-listen-tick', String(tick))
+      player.onPosition((pos) => {
+        barElBox.current?.setAttribute('data-listen-tick', String(pos.tick))
         // Gravação confirms on backing-track media time, not the synth clock.
-        let confirmMs = ms
+        let confirmMs = pos.ms
         if (soundSource.value === 'recording') {
           try {
             const audioMs = player?.debug?.audioTime
@@ -216,7 +216,7 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
             // Fall back to the engine position when the audio element is gone.
           }
         }
-        confirm.notePosition(confirmMs, tick)
+        confirm.notePosition(confirmMs, pos.tick, pos.isSeek)
         publishPlaybackDebug(player, soundSource.value, soundEngine.value, state.value)
       })
       player.onBeat((beat) => {

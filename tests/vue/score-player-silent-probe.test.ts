@@ -107,4 +107,15 @@ describe('scorePlayerAvailable silent probe', () => {
     expect(probe.volumesAtPlay.length).toBeGreaterThan(0)
     for (const volume of probe.volumesAtPlay) expect(volume).toBe(0)
   })
+
+  it('reports false when the worklet never advances', async () => {
+    armBrowserAudio()
+    probe.progress = false
+    probe.volumesAtPlay.length = 0
+
+    await expect(scorePlayerAvailable()).resolves.toBe(false)
+
+    expect(probe.volumesAtPlay.length).toBeGreaterThan(0)
+    for (const volume of probe.volumesAtPlay) expect(volume).toBe(0)
+  })
 })
