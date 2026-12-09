@@ -75,7 +75,7 @@ const notation = ref<'tab' | 'score' | 'none'>('score')
       />
       <div v-if="confirmPdf" style="padding:12px 2px" data-pdf-confirm>
         <fieldset :disabled="pdfBusy" style="border:0;padding:0;margin:0 0 12px">
-          <legend style="font-weight:600;margin-bottom:10px">Solos de Guitar Pro/MusicXML no PDF</legend>
+          <legend style="font-weight:600;margin-bottom:10px">Solos e trechos de partitura no PDF</legend>
           <label v-for="choice in ([['tab', 'TAB'], ['score', 'Partitura'], ['none', 'Nenhum']] as const)"
             :key="choice[0]" style="display:inline-flex;align-items:center;gap:5px;margin-right:12px">
             <input v-model="notation" type="radio" :name="notationGroup" :value="choice[0]">{{ choice[1] }}

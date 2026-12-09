@@ -240,3 +240,34 @@ describe('playbackConfirm: Gravação confirms only from media time', () => {
     expect(playing.value).toBe(true)
   })
 })
+
+/**
+ * ALPHATAB-CL3: pausing late, tapping an earlier note and pressing ▶ while
+ * the preview still sounds must confirm once audio advances from there. The
+ * preview one-shot reports no position change, so `lastMs` is still the late
+ * paused point when `requestPlay()` captures it — the stop()-rewind seeks
+ * inside play() re-anchor the baseline to where playback really starts.
+ */
+describe('playbackConfirm: tap earlier then play confirms from there', () => {
+  it('seeks after the request re-anchor the baseline and the cursor floor', () => {
+    resetScorePlaybackSession()
+    const playing = ref(false)
+    const confirm = createPlaybackConfirm(playing)
+    // Paused at a later point: the last event before the request is late.
+    confirm.notePosition(20000, 5000, false)
+    confirm.requestPlay()
+    confirm.notePlaying()
+    // play() rewinds through stop() before jumping to the armed tap.
+    confirm.notePosition(0, 0, true)
+    confirm.notePosition(2000, 500, true)
+    // Real advance from the tapped position confirms, twice past it.
+    confirm.notePosition(2050, 510, false)
+    expect(confirm.starting.value).toBe(true)
+    confirm.notePosition(2100, 520, false)
+    expect(confirm.starting.value).toBe(false)
+    expect(playing.value).toBe(true)
+    // The cursor floor moved with the seeks: the tapped tick is not a stale
+    // echo behind the request.
+    expect(confirm.acceptBeat(500)).toBe(true)
+  })
+})
