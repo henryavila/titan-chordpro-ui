@@ -5,7 +5,7 @@ import type { ScorePlayerSource } from './score-player'
 
 const SPEEDS = [0.5, 0.75, 1] as const
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   loading: boolean
   playing: boolean
   failed: boolean
@@ -16,14 +16,14 @@ const props = defineProps<{
   /** 1-based master bar under the cursor (0 while unknown). */
   bar: number
   /** Which sound the bar plays (only offered when `hasRecording` is true). */
-  source: ScorePlayerSource
+  source?: ScorePlayerSource
   /** The loaded score carries its own recording with sync points. */
-  hasRecording: boolean
+  hasRecording?: boolean
   /** The chart is transposed: the recording still sounds in the original key. */
-  transposed: boolean
+  transposed?: boolean
   /** Lets the playback engine stamp position ticks without a re-render. */
   setBarEl: (el: HTMLElement | null) => void
-}>()
+}>(), { source: 'synth', hasRecording: false, transposed: false })
 
 const emit = defineEmits<{
   toggle: []
