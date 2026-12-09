@@ -33,6 +33,8 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{
+  play: []
+  pause: []
   toggle: []
   speed: [value: number]
   loop: [value: boolean]
@@ -105,7 +107,7 @@ function trackLabel(track: ListenTrack): string {
         :aria-pressed="playing"
         :aria-label="loading ? 'Carregando som…' : playing ? 'Pausar' : 'Tocar'"
         :title="loading ? 'Carregando som…' : playing ? 'Pausar' : 'Tocar'"
-        @click="emit('toggle')"
+        @click="playing ? emit('pause') : emit('play')"
       >
         <TitanChordproIcon :name="playing ? 'pause' : 'play'" :size="20" />
       </button>

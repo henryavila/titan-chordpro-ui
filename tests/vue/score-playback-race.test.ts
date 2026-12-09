@@ -118,4 +118,65 @@ describe('score playback reload race', () => {
       wrapper.unmount()
     }
   })
+
+  it('❚❚ during the first ▶ load cancels the pending autoplay', async () => {
+    const wrapper = mount(Host, { attachTo: document.body })
+    try {
+      const playback = (wrapper.vm as unknown as { playback: ReturnType<typeof useScorePlayback> }).playback
+      playback.open()
+
+      const first = playback.togglePlay()
+      await flushPromises()
+      expect(session.availableCalls).toBe(1)
+      expect(playback.loading.value).toBe(true)
+
+      // The musician hits ❚❚ (same intent as the bar's Pausar button) while
+      // the engine is still loading: the pending resume must die here.
+      playback.pause()
+
+      session.availableGates[0]!(true)
+      await first
+      await flushPromises()
+      await flushPromises()
+      expect(session.players).toHaveLength(1)
+      expect(session.players[0]!.play).not.toHaveBeenCalled()
+      expect(playback.loading.value).toBe(false)
+      expect(playback.playing.value).toBe(false)
+      expect(playback.barOpen.value).toBe(true)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('❚❚ during an excerpt reload cancels the reload resume', async () => {
+    const wrapper = mount(Host, { attachTo: document.body })
+    try {
+      const playback = (wrapper.vm as unknown as { playback: ReturnType<typeof useScorePlayback> }).playback
+      playback.open()
+
+      const first = playback.togglePlay()
+      await flushPromises()
+      session.availableGates[0]!(true)
+      await first
+      await flushPromises()
+      await flushPromises()
+      expect(session.players).toHaveLength(1)
+      expect(session.players[0]!.play).toHaveBeenCalledTimes(1)
+
+      // The card reloads the excerpt while it sounds: ▶ holds busy, armed.
+      playback.excerptReloading()
+      expect(playback.loading.value).toBe(true)
+
+      // ❚❚ before the fresh score lands: the reload must stay paused.
+      playback.pause()
+      playback.excerptReady()
+      await flushPromises()
+      await flushPromises()
+      expect(session.players).toHaveLength(1)
+      expect(session.availableCalls).toBe(1)
+      expect(playback.loading.value).toBe(false)
+    } finally {
+      wrapper.unmount()
+    }
+  })
 })

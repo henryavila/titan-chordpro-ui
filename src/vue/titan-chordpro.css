@@ -4767,8 +4767,14 @@ div.titan-chordpro-head-id {
 .titan-chordpro-score-more-card .titan-chordpro-score-zoom-option { width: 100%; }
 .titan-chordpro-score-more-card .titan-chordpro-insert-where { padding: 8px 10px 2px; }
 .titan-chordpro-score-zoom-option[aria-pressed="true"] { color: var(--chord); font-weight: 600; }
-/* Ouvir bar: compact toolbar under the solo title. It wraps instead of scrolling. */
+/* Ouvir bar: compact toolbar under the solo title. It wraps instead of scrolling.
+ * Whole-song reading: sticky at the top of the page scroller, so the page
+ * follow (which smooth-scrolls the systems under it) never moves ❚❚ from
+ * under the musician's finger while Ouvir sounds. */
 .titan-chordpro-listen {
+  position: sticky;
+  top: 0;
+  z-index: 5;
   display: flex;
   flex-wrap: wrap;
   align-items: center;

@@ -73,6 +73,8 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
   let ensureInFlight: Promise<void> | null = null
   /** Tap that landed while the engine was loading: applied once the player is ready. */
   let pendingTap: ScoreBeatKey | null = null
+  /** ❚❚ cancels any armed resume, so a creation/reload in flight lands paused. */
+  let pauseEpoch = 0
   const self = { pause: () => player?.pause() }
 
   /** The cursor sits on the first beat of the excerpt (before the first ▶). */
@@ -131,6 +133,7 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
 
   async function runEnsure(initialAutoplay: boolean): Promise<void> {
     const my = ticket
+    const pauseAtStart = pauseEpoch // ❚❚ in flight cancels the resume below.
     const score = source.getScore()
     if (!score) {
       // The excerpt is still loading (or failed): stay out; whoever owns the
@@ -231,6 +234,7 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
       }
       const shouldPlay = initialAutoplay || pendingAutoplay
       pendingAutoplay = false
+      if (pauseEpoch !== pauseAtStart) return // ❚❚ won while loading: stay paused.
       if (shouldPlay && player) {
         if (sounding && sounding !== self) sounding.pause()
         sounding = self
@@ -249,12 +253,7 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
     cursorToFirst()
   }
 
-  /**
-   * The card started reloading the excerpt (e.g. the reference changed).
-   * The old player belongs to the old excerpt: drop it, and if the bar was
-   * already sounding (or ▶ was tapped while loading) hold ▶ busy until the
-   * fresh score lands, then play it.
-   */
+  /** Reloading drops the old player; an active bar holds ▶ busy till the fresh score lands. */
   function excerptReloading(): void {
     if (!barOpen.value || destroyed) {
       pendingAutoplay = false
@@ -270,33 +269,28 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
     }
   }
 
-  /** The card finished loading a fresh excerpt: play it if ▶ is waiting. */
+  /** Fresh excerpt landed: play it if ▶ is waiting, else release a pause-cancelled busy ▶. */
   function excerptReady(): void {
     if (destroyed || !barOpen.value || failed.value) return
-    // The excerpt changed under the open bar: the cursor restarts at its
-    // first beat even when ▶ was never tapped.
     cursorToFirst()
-    if (!pendingAutoplay) return
+    if (!pendingAutoplay) {
+      if (!ensureInFlight) loading.value = false
+      return
+    }
     pendingAutoplay = false
     void ensure(true)
   }
 
-  async function togglePlay(): Promise<void> {
+  /** ▶ intent: sound; while loading, hold ▶ busy and play once it lands. */
+  async function play(): Promise<void> {
     if (failed.value || destroyed || !barOpen.value) return
     if (loading.value || ensureInFlight) {
-      // ▶ tapped while the engine (or the excerpt) is still loading: hold ▶
-      // busy and play once it lands instead of starting a second player.
       pendingAutoplay = true
       return
     }
-    if (playing.value) {
-      player?.pause()
-      return
-    }
+    if (playing.value) return
     if (!player) {
       if (!source.getScore()) {
-        // The excerpt is still loading: hold ▶ busy until the card delivers
-        // the score, then play it (see excerptReady).
         loading.value = true
         pendingAutoplay = true
         return
@@ -307,6 +301,24 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
     if (sounding && sounding !== self) sounding.pause()
     sounding = self
     player.play()
+  }
+
+  /** ❚❚ intent: pause now and cancel any pending resume; the cursor arm is kept. */
+  function pause(): void {
+    pauseEpoch++
+    pendingAutoplay = false
+    if (failed.value || destroyed || !barOpen.value) return
+    if (!player && !ensureInFlight && !loading.value) return
+    if (!player) {
+      if (!ensureInFlight) loading.value = false
+      return
+    }
+    player.pause()
+  }
+
+  async function togglePlay(): Promise<void> {
+    if (playing.value) pause()
+    else await play()
   }
 
   function setSpeed(ratio: number): void {
@@ -434,7 +446,7 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
   )
 
   function onVisibility(): void {
-    if (typeof document !== 'undefined' && document.hidden) player?.pause()
+    if (typeof document !== 'undefined' && document.hidden) pause()
   }
 
   onMounted(() => {
@@ -468,6 +480,8 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
     excerptReloading,
     excerptReady,
     togglePlay,
+    play,
+    pause,
     tapBeat,
     setSpeed,
     setLoop,
