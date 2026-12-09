@@ -84,8 +84,22 @@ describe('score beat map', () => {
     expect(repeated).toBeDefined()
     // Two voices in one bar never share a key (multi-voice stays distinct).
     const firstPass = [...byKey.keys()].filter((key) => key.startsWith('0:'))
-    expect(firstPass).toContain('0:0:0')
-    expect(firstPass).toContain('0:1:0')
+    expect(firstPass).toContain('0:0:0:0')
+    expect(firstPass).toContain('0:0:1:0')
+  })
+
+  it('keeps multi-staff beats distinct (piano hands never share a key)', async () => {
+    const score = await loadFixture('piano.musicxml')
+    const trackNo = score.tracks.findIndex((t) => t.staves.length > 1) + 1
+    expect(trackNo).toBeGreaterThan(0)
+    const keys = beatKeysOfTrack(score, trackNo)
+    expect(keys.length).toBeGreaterThan(0)
+    expect(new Set(keys).size).toBe(keys.length)
+    for (const key of keys) {
+      const beat = findScoreBeat(score, trackNo, key)
+      expect(beat).not.toBeNull()
+      expect(beatKeyOf(beat!)).toBe(key)
+    }
   })
 
   it('keeps multi-voice and multi-beat bars distinct and round-tripping', async () => {
