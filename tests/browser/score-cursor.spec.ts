@@ -68,6 +68,13 @@ test('ouvir cursor sits on the first beat, follows playback, and taps seek', asy
       const w = window as unknown as { __obs?: MutationObserver }
       w.__obs?.disconnect()
     })
+  /** Sentinel separating pre-▶ cursor positions from post-▶ playback. */
+  const PLAY_MARK = '__play__'
+  const markTrail = (): Promise<void> =>
+    page.evaluate((mark) => {
+      const w = window as unknown as { __trail?: TrailEntry[] }
+      w.__trail!.push({ key: mark, x: Number.NaN })
+    }, PLAY_MARK)
   const tapBeat = async (target: ListenBeat): Promise<void> => {
     const point = await systems.evaluate(
       (el, t: { s: number; x: number }) => {
@@ -136,11 +143,14 @@ test('ouvir cursor sits on the first beat, follows playback, and taps seek', asy
   // ▶ starts AT the tapped beat: the bar only reports playing after real
   // playback is confirmed, so by the time it flips the cursor may already
   // have left the tap. The trail (recorded from before ▶) proves the start
-  // position instead of a racy immediate sample: its first entry is the
-  // tapped beat, the excerpt start never appears, and playback advances in
-  // excerpt order past the tap.
+  // position — but only entries AFTER the ▶ mark count: the pre-mark head
+  // just repeats the tapped position and would pass even if playback rewound
+  // to an earlier beat. Playback must never step on a beat before the tap,
+  // then move past it in excerpt order (not raw x: later systems restart x
+  // at the left padding, and the beats snapshot rounds x).
   await startTrail()
   await bar.getByRole('button', { name: 'Tocar' }).click()
+  await markTrail()
   await expect(bar).toHaveAttribute('data-listen-state', 'playing', { timeout: 10000 })
   // Excerpt-order progress (not raw x: later systems restart x at the left
   // padding, and the beats snapshot rounds x — both can fake a same-beat
@@ -156,16 +166,51 @@ test('ouvir cursor sits on the first beat, follows playback, and taps seek', asy
       { timeout: 10000 },
     )
     .toBeGreaterThan(tappedAt)
+  // Wait until the trail itself shows the advance past the tap: the live
+  // poll above can land before the observer records the move.
+  await expect
+    .poll(
+      async () => {
+        const entries = await trailOf()
+        const post = entries.slice(entries.findIndex((entry) => entry.key === PLAY_MARK) + 1)
+        return post.reduce(
+          (max, entry) => Math.max(max, ordered.findIndex((b) => b.key === entry.key)),
+          -1,
+        )
+      },
+      { timeout: 10000 },
+    )
+    .toBeGreaterThan(tappedAt)
   const trail = await trailOf()
   await stopTrail()
-  expect(trail.length).toBeGreaterThan(0)
-  expect(trail[0]!.key).toBe(tapped.key)
-  expect(Math.abs(trail[0]!.x - tapped.x)).toBeLessThanOrEqual(2)
+  const markAt = trail.findIndex((entry) => entry.key === PLAY_MARK)
+  expect(markAt).toBeGreaterThanOrEqual(0)
+  const postPlay = trail
+    .slice(markAt + 1)
+    .filter((entry) => entry.key !== null && entry.key !== PLAY_MARK)
+  expect(postPlay.length).toBeGreaterThan(0)
+  // Truncate at the first beat past the tap: a repeat could legitimately
+  // jump back later, but from ▶ until forward progress every observed beat
+  // must sit at or after the tap — starting on any earlier beat (not just
+  // the excerpt start) fails here.
+  const firstPastTap = postPlay.findIndex(
+    (entry) => ordered.findIndex((b) => b.key === entry.key) > tappedAt,
+  )
+  expect(firstPastTap).toBeGreaterThanOrEqual(0)
+  const tapPrefix = postPlay.slice(0, firstPastTap + 1)
+  expect(
+    tapPrefix.every((entry) => ordered.findIndex((b) => b.key === entry.key) >= tappedAt),
+    `tap-play trail stepped on a beat before the tap: ${JSON.stringify(tapPrefix)}`,
+  ).toBe(true)
+  for (const entry of tapPrefix) {
+    const snap = ordered.find((b) => b.key === entry.key)!
+    expect(Math.abs(entry.x - snap.x)).toBeLessThanOrEqual(2)
+  }
   // Only the key proves "no rewind": later systems restart x at the same
   // left padding, so an x-proximity check false-positives on their downbeats.
   expect(
-    trail.some((entry) => entry.key === firstBeat.key),
-    `tap-play trail rewound to the excerpt start: ${JSON.stringify(trail.slice(0, 12))}`,
+    tapPrefix.some((entry) => entry.key === firstBeat.key),
+    `tap-play trail rewound to the excerpt start: ${JSON.stringify(tapPrefix.slice(0, 12))}`,
   ).toBe(false)
   // Playback moved forward in excerpt order, past the tap.
   const afterTapKey = await cursorKey()
@@ -209,18 +254,20 @@ test('ouvir cursor sits on the first beat, follows playback, and taps seek', asy
     .toBe(true)
   await stopTrail()
 
-  // Pause → ▶ resumes where it paused: the trail (recorded from before ▶)
-  // proves the resume starts at the paused position and the excerpt start
-  // never appears. No immediate sample: the confirmation can land up to a
-  // beat after the state flips, so the cursor may already have moved.
+  // Pause → ▶ resumes where it paused: entries after the ▶ mark must never
+  // step on a beat before the paused position — a resume from any earlier
+  // beat fails here, not just a rewind to the excerpt start. The pre-mark
+  // head just repeats the paused position, so it proves nothing. No
+  // immediate sample: the confirmation can land up to a beat after the
+  // state flips, so the cursor may already have moved.
   // Progress is measured in excerpt order (robust to system breaks).
   await bar.getByRole('button', { name: 'Pausar' }).click()
   await expect(bar).toHaveAttribute('data-listen-state', 'paused', { timeout: 5000 })
   const pausedKey = (await cursorKey())!
-  const pausedX = await cursorLeft()
   const pausedAt = all.findIndex((b) => b.key === pausedKey)
   await startTrail()
   await bar.getByRole('button', { name: 'Tocar' }).click()
+  await markTrail()
   await expect(bar).toHaveAttribute('data-listen-state', 'playing', { timeout: 10000 })
   await expect
     .poll(
@@ -231,14 +278,47 @@ test('ouvir cursor sits on the first beat, follows playback, and taps seek', asy
       { timeout: 10000 },
     )
     .toBeGreaterThan(pausedAt)
+  // Wait until the trail itself shows the advance past the pause point: the
+  // live poll above can land before the observer records the move.
+  await expect
+    .poll(
+      async () => {
+        const entries = await trailOf()
+        const post = entries.slice(entries.findIndex((entry) => entry.key === PLAY_MARK) + 1)
+        return post.reduce(
+          (max, entry) => Math.max(max, all.findIndex((b) => b.key === entry.key)),
+          -1,
+        )
+      },
+      { timeout: 10000 },
+    )
+    .toBeGreaterThan(pausedAt)
   const resumeTrail = await trailOf()
   await stopTrail()
-  expect(resumeTrail.length).toBeGreaterThan(0)
-  expect(resumeTrail[0]!.key).toBe(pausedKey)
-  expect(Math.abs(resumeTrail[0]!.x - pausedX)).toBeLessThanOrEqual(2)
+  const resumeMarkAt = resumeTrail.findIndex((entry) => entry.key === PLAY_MARK)
+  expect(resumeMarkAt).toBeGreaterThanOrEqual(0)
+  const postResume = resumeTrail
+    .slice(resumeMarkAt + 1)
+    .filter((entry) => entry.key !== null && entry.key !== PLAY_MARK)
+  expect(postResume.length).toBeGreaterThan(0)
+  // Truncate at the first beat past the pause point (see the tap-play block:
+  // a later repeat-back is legitimate, an earlier start is not).
+  const firstPastPaused = postResume.findIndex(
+    (entry) => all.findIndex((b) => b.key === entry.key) > pausedAt,
+  )
+  expect(firstPastPaused).toBeGreaterThanOrEqual(0)
+  const resumePrefix = postResume.slice(0, firstPastPaused + 1)
   expect(
-    resumeTrail.some((entry) => entry.key === firstBeat.key),
-    `resume trail rewound to the excerpt start: ${JSON.stringify(resumeTrail.slice(0, 12))}`,
+    resumePrefix.every((entry) => all.findIndex((b) => b.key === entry.key) >= pausedAt),
+    `resume trail stepped on a beat before the pause point: ${JSON.stringify(resumePrefix)}`,
+  ).toBe(true)
+  for (const entry of resumePrefix) {
+    const snap = all.find((b) => b.key === entry.key)!
+    expect(Math.abs(entry.x - snap.x)).toBeLessThanOrEqual(2)
+  }
+  expect(
+    resumePrefix.some((entry) => entry.key === firstBeat.key),
+    `resume trail rewound to the excerpt start: ${JSON.stringify(resumePrefix.slice(0, 12))}`,
   ).toBe(false)
 
   // ✕ removes the cursor.
