@@ -1,6 +1,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import type { ScorePlayer, ScorePlayerEngine, ScorePlayerOptions, ScorePlayerSource } from '../chart/score-player'
 import { barOfBeatKey, beatKeyOf, firstBeatKeyOfTrack, type ScoreBeatKey } from '../chart/score-beat-map'
+import { clearPlaybackSnapshot, installPlaybackSnapshot, publishPlaybackDebug, type ScorePlaybackDebug } from './score-playback-debug'
 
 /**
  * Session-wide: sound cannot start on this device (no bundler plugin, or the
@@ -16,6 +17,7 @@ let sounding: { pause: () => void } | null = null
 export function resetScorePlaybackSession(): void {
   scorePlaybackUnsupported.value = false
   sounding = null
+  clearPlaybackSnapshot()
 }
 
 export type ScorePlaybackSource = {
@@ -109,6 +111,8 @@ export function useScorePlayback(source: ScorePlaybackSource) {
     }
     if (sounding === self) sounding = null
     playing.value = false
+    publishPlaybackDebug(null, soundSource.value, null, state.value)
+    clearPlaybackSnapshot()
   }
 
   /**
@@ -136,6 +140,7 @@ export function useScorePlayback(source: ScorePlaybackSource) {
     if (sounding === self) sounding = null
     playing.value = false
     soundSource.value = next
+    publishPlaybackDebug(player, soundSource.value, soundEngine.value, state.value)
   }
 
   function fail(): void {
@@ -198,6 +203,28 @@ export function useScorePlayback(source: ScorePlaybackSource) {
         return
       }
       player = next
+      installPlaybackSnapshot((): ScorePlaybackDebug | null => {
+        if (destroyed || !player) return null
+        try {
+          const snap = player.debug
+          return {
+            source: soundSource.value,
+            engine: soundEngine.value,
+            state: state.value,
+            timePosition: snap.timePosition,
+            tickPosition: snap.tickPosition,
+            playbackSpeed: snap.playbackSpeed,
+            isLooping: snap.isLooping,
+            rangeStart: snap.rangeStart,
+            rangeEnd: snap.rangeEnd,
+            audioTime: snap.audioTime,
+            audioRate: snap.audioRate,
+          }
+        } catch {
+          return null
+        }
+      })
+      publishPlaybackDebug(player, soundSource.value, soundEngine.value, state.value)
       player.onState((nextState) => {
         if (destroyed) return
         playing.value = nextState === 'playing'
@@ -207,9 +234,11 @@ export function useScorePlayback(source: ScorePlaybackSource) {
         } else if (sounding === self) {
           sounding = null
         }
+        publishPlaybackDebug(player, soundSource.value, soundEngine.value, state.value)
       })
       player.onPosition(({ tick }) => {
         barEl?.setAttribute('data-listen-tick', String(tick))
+        publishPlaybackDebug(player, soundSource.value, soundEngine.value, state.value)
       })
       player.onBeat((beat) => {
         if (destroyed) return
@@ -271,6 +300,7 @@ export function useScorePlayback(source: ScorePlaybackSource) {
         sounding = self
         player.play()
       }
+      publishPlaybackDebug(player, soundSource.value, soundEngine.value, state.value)
     } catch {
       if (my !== ticket || destroyed) return
       fail()
@@ -347,11 +377,13 @@ export function useScorePlayback(source: ScorePlaybackSource) {
   function setSpeed(ratio: number): void {
     speed.value = ratio
     player?.setSpeed(ratio)
+    publishPlaybackDebug(player, soundSource.value, soundEngine.value, state.value)
   }
 
   function setLoop(on: boolean): void {
     loop.value = on
     player?.setLoop(on)
+    publishPlaybackDebug(player, soundSource.value, soundEngine.value, state.value)
   }
 
   function setCountIn(on: boolean): void {

@@ -42,6 +42,31 @@ export type ScorePlayerPosition = {
   tick: number
 }
 
+/**
+ * Harness-only snapshot of the live alphaTab player behind the Ouvir bar:
+ * `timePosition`/`tickPosition` come straight from the live `AlphaTabApi`,
+ * `audioTime`/`audioRate` from the backing-track `<audio>` element alphaTab
+ * drives (blob URL), so browser tests can prove the excerpt range, speed and
+ * loop instead of asserting that buttons are enabled.
+ */
+export type ScorePlayerDebug = {
+  timePosition: number
+  tickPosition: number
+  playbackSpeed: number
+  isLooping: boolean
+  rangeStart: number | null
+  rangeEnd: number | null
+  audioTime: number | null
+  audioRate: number | null
+}
+
+/** The backing-track output plays the embedded file through a blob-URL `<audio>`. */
+function backingTrackAudio(): HTMLAudioElement | null {
+  if (typeof document === 'undefined') return null
+  const els = Array.from(document.querySelectorAll('audio'))
+  return els.find((el) => el.src.startsWith('blob:')) ?? null
+}
+
 export type ScorePlayerOptions = {
   score: model.Score
   /** 1-based track index. */
@@ -75,6 +100,11 @@ export type ScorePlayer = {
   readonly isLooping: boolean
   /** Which sound this player produces (chosen at creation). */
   readonly soundSource: ScorePlayerSource
+  /**
+   * Harness-only snapshot of the live alphaTab player (see `ScorePlayerDebug`).
+   * Null-safe: -1/NaN-free so `page.evaluate` polling never throws.
+   */
+  readonly debug: ScorePlayerDebug
   /**
    * The engine alphaTab really runs (`api.actualPlayerMode`), or null before
    * the player is ready. Reading the live mode — not the requested source —
@@ -518,6 +548,48 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
     },
     get isLooping() {
       return api ? api.isLooping : desiredLoop
+    },
+    get debug() {
+      let timePosition = -1
+      let tickPosition = -1
+      try {
+        if (api) {
+          timePosition = api.timePosition
+          tickPosition = api.tickPosition
+        }
+      } catch {
+        // Keep the harness snapshot null-safe while tearing down.
+      }
+      const range = (() => {
+        try {
+          return api?.playbackRange ?? null
+        } catch {
+          return null
+        }
+      })()
+      const audio = backingTrackAudio()
+      return {
+        timePosition,
+        tickPosition,
+        playbackSpeed: (() => {
+          try {
+            return api ? api.playbackSpeed : desiredSpeed
+          } catch {
+            return desiredSpeed
+          }
+        })(),
+        isLooping: (() => {
+          try {
+            return api ? api.isLooping : desiredLoop
+          } catch {
+            return desiredLoop
+          }
+        })(),
+        rangeStart: range ? range.startTick : null,
+        rangeEnd: range ? range.endTick : null,
+        audioTime: audio ? audio.currentTime * 1000 : null,
+        audioRate: audio ? audio.playbackRate : null,
+      }
     },
     play() {
       if (destroyed || !api || !isReady) return false
