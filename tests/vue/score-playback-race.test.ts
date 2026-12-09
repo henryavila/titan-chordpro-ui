@@ -35,6 +35,8 @@ vi.mock('../../src/vue/chart/score-player', () => ({
       setSpeed: vi.fn(),
       setLoop: vi.fn(),
       setCountIn: vi.fn(),
+      previewBeat: vi.fn(() => true),
+      seekBeat: vi.fn(() => true),
       onState: vi.fn(() => () => {}),
       onPosition: vi.fn(() => () => {}),
       onBeat: vi.fn(() => () => {}),
@@ -45,7 +47,7 @@ vi.mock('../../src/vue/chart/score-player', () => ({
   }),
 }))
 
-const scoreRef = ref<any>(null)
+const scoreRef = ref<any>({ tracks: [] })
 
 const Host = defineComponent({
   setup() {
@@ -65,7 +67,7 @@ const Host = defineComponent({
 
 describe('score playback reload race', () => {
   beforeEach(() => {
-    scoreRef.value = {}
+    scoreRef.value = { tracks: [] }
     session.availableCalls = 0
     session.availableGates.length = 0
     session.players.length = 0

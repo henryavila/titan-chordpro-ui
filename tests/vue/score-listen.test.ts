@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { writeScoreReference } from '../../src/core'
 import ExternalScore from '../../src/vue/chart/ExternalScore.vue'
+import ScorePlayerBar from '../../src/vue/chart/ScorePlayerBar.vue'
 import ChartScoreMenu from '../../src/vue/chart/body/ChartScoreMenu.vue'
 import type { ScoreHost } from '../../src/vue/chart/body/score-host'
 import {
@@ -17,6 +18,8 @@ type FakePlayer = {
   play: ReturnType<typeof vi.fn>
   pause: ReturnType<typeof vi.fn>
   stop: ReturnType<typeof vi.fn>
+  previewBeat: ReturnType<typeof vi.fn>
+  seekBeat: ReturnType<typeof vi.fn>
   setSpeed: ReturnType<typeof vi.fn>
   setLoop: ReturnType<typeof vi.fn>
   setCountIn: ReturnType<typeof vi.fn>
@@ -50,6 +53,8 @@ vi.mock('../../src/vue/chart/score-player', () => ({
       play: vi.fn(() => true),
       pause: vi.fn(),
       stop: vi.fn(),
+      previewBeat: vi.fn(() => true),
+      seekBeat: vi.fn(() => true),
       setSpeed: vi.fn(),
       setLoop: vi.fn(),
       setCountIn: vi.fn(),
@@ -74,8 +79,8 @@ vi.mock('../../src/vue/chart/score-player', () => ({
 }))
 
 vi.mock('../../src/vue/chart/notation-loader', () => ({
-  loadNotation: vi.fn(async () => ({})),
-  loadAlphaTex: vi.fn(async () => ({})),
+  loadNotation: vi.fn(async () => ({ tracks: [] })),
+  loadAlphaTex: vi.fn(async () => ({ tracks: [] })),
   hasTab: vi.fn(() => true),
   excerptTrack: vi.fn(() => ({})),
   playOrder: vi.fn(async () => []),
@@ -392,7 +397,7 @@ describe('Ouvir bar on the solo card', () => {
     await flushPromises()
     expect(sheetListenItem()).toBeNull()
 
-    resolveLoad({})
+    resolveLoad({ tracks: [] })
     await flushPromises()
     await nextTick()
     expect(sheetListenItem()).not.toBeNull()
@@ -447,7 +452,7 @@ describe('Ouvir bar on the solo card', () => {
     expect(busy).not.toBeNull()
     expect(busy!.disabled).toBe(true)
 
-    resolveSecond({})
+    resolveSecond({ tracks: [] })
     await flushPromises()
     await nextTick()
     expect(session.players).toHaveLength(2)
@@ -511,5 +516,30 @@ describe('Ouvir bar on the solo card', () => {
     expect(sheetListenItem()).not.toBeNull()
     tap(sheetListenItem()!)
     expect(openListen).toHaveBeenCalledTimes(1)
+  })
+
+  it('F04: announces Compasso N per bar via aria-live', async () => {
+    const bar = mount(ScorePlayerBar, {
+      props: {
+        loading: false,
+        playing: false,
+        failed: false,
+        speed: 1,
+        loop: false,
+        countIn: false,
+        state: 'paused',
+        bar: 46,
+        setBarEl: () => {},
+      },
+    })
+    mounted.push(bar)
+    const live = bar.find('.titan-chordpro-live')
+    expect(live.exists()).toBe(true)
+    expect(live.attributes('aria-live')).toBe('polite')
+    expect(live.text()).toBe('Compasso 46')
+    await bar.setProps({ bar: 47 })
+    expect(bar.find('.titan-chordpro-live').text()).toBe('Compasso 47')
+    await bar.setProps({ bar: 48 })
+    expect(bar.find('.titan-chordpro-live').text()).toBe('Compasso 48')
   })
 })

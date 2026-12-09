@@ -204,7 +204,7 @@ export const DEMOS: readonly DemoEntry[] = [
     group: 'alphatab',
     kicker: 'Solo',
     title: 'Ouvir o solo',
-    blurb: 'Abra o solo, toque nos três pontinhos e em Ouvir: a barra toca o trecho, com velocidade, repetição e contagem. Em Baixar áudio do trecho, o mesmo som sai em WAV na velocidade que você escolher.',
+    blurb: 'Abra o solo, toque nos três pontinhos e em Ouvir: a barra toca o trecho, com velocidade, repetição e contagem. Uma linha fina acompanha as notas, e tocar numa nota só ouve aquela nota. Em ⋯ → Baixar áudio do trecho, o mesmo som sai em WAV na velocidade que você escolher.',
     call: `<TitanChordpro
   :source="novidade"
   song-id="novidade-ouvir"

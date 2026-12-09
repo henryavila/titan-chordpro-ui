@@ -16,6 +16,7 @@ import { excerptTrack } from './notation-loader'
 
 export { computePlaybackRange } from './score-engine'
 export type { ExcerptPlaybackRange, MasterBarTick } from './score-engine'
+import { beatKeyOf, findScoreBeat, type ScoreBeatKey } from './score-beat-map'
 
 export type ScorePlayerState = 'paused' | 'playing'
 
@@ -50,6 +51,16 @@ export type ScorePlayer = {
   play(): boolean
   pause(): void
   stop(): void
+  /**
+   * One-shot: plays only this beat's notes (alphaTab `playBeat`) and arms the
+   * next ▶ from it. Returns false when the beat is unknown or not ready.
+   */
+  previewBeat(key: ScoreBeatKey): boolean
+  /**
+   * Moves the playhead to this beat, keeping the current playing state.
+   * Returns false when the beat is unknown or not ready.
+   */
+  seekBeat(key: ScoreBeatKey): boolean
   setSpeed(ratio: number): void
   setLoop(on: boolean): void
   setCountIn(on: boolean): void
@@ -243,6 +254,31 @@ function clampSpeed(ratio: number): number {
   return Math.min(1, Math.max(0.25, ratio))
 }
 
+/**
+ * Pure helper: the tick at which a beat starts playing (first occurrence in
+ * play order, so repeats resolve to their first pass). Used to arm the next
+ * ▶ after a tap. Returns null when the beat is not in the lookup.
+ */
+export function beatStartTick(
+  tickCache: midi.MidiTickLookup,
+  beat: model.Beat,
+): number | null {
+  let tick: number | null = null
+  try {
+    const start = tickCache.getBeatStart(beat)
+    if (Number.isFinite(start)) tick = start
+  } catch {
+    // Fall through to the master-bar scan below.
+  }
+  if (tick === null) {
+    const master = Number(beatKeyOf(beat).split(':')[0])
+    const entry = tickCache.masterBars.find((b) => b.masterBar.index === master)
+    if (!entry) return null
+    tick = entry.start + (beat.playbackStart ?? 0)
+  }
+  return Number.isFinite(tick) ? tick : null
+}
+
 export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
   if (!Number.isInteger(options.start) || options.start < 1) {
     throw new Error('O compasso inicial deve ser um número inteiro a partir de 1.')
@@ -258,9 +294,15 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
   let desiredSpeed = 1
   let desiredLoop = false
   let desiredCountIn = false
+  /** Last position armed by a paused tap: consumed by the next ▶, so a later
+   * pause → ▶ resumes where it paused unless a new tap re-arms it. */
+  let armedTick: number | null = null
   let api: AlphaTabApi | null = null
   let container: HTMLDivElement | null = null
   let worker: Worker | undefined
+  /** The player's private excerpt copy and its 0-based track, for beat lookup. */
+  let copy: model.Score | null = null
+  const trackIndex = options.track - 1
 
   const stateListeners = new Set<(state: ScorePlayerState) => void>()
   const positionListeners = new Set<(position: ScorePlayerPosition) => void>()
@@ -273,17 +315,17 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
     if (destroyed) throw new Error('Tocador destruído antes de iniciar.')
 
     // Private rendering/playback copy: keep caller's score intact.
-    const copy = copyScoreForExcerpt(alpha, options.score, options.track, options.start, options.end)
+    const excerpt = copyScoreForExcerpt(alpha, options.score, options.track, options.start, options.end)
+    copy = excerpt
 
-    const trackIndex = options.track - 1
-    const targetTrack = copy.tracks[trackIndex]
+    const targetTrack = excerpt.tracks[trackIndex]
     if (!targetTrack) throw new Error('A faixa escolhida não existe neste arquivo.')
 
     const settings = buildExcerptApiSettings(alpha, assets, {
       start: options.start,
       end: options.end,
       track: options.track,
-      trackCount: copy.tracks.length,
+      trackCount: excerpt.tracks.length,
       transpose: options.transpose,
       soundFontUrl: sfUrl,
     })
@@ -325,7 +367,7 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
           const range = computePlaybackRange(ticks, options.start, options.end)
           if (range) api.playbackRange = range
         }
-        if (copy.tracks.length > 1) {
+        if (excerpt.tracks.length > 1) {
           api.changeTrackSolo([targetTrack], true)
         }
         api.playbackSpeed = desiredSpeed
@@ -370,7 +412,7 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
         for (const cb of beatListeners) cb(beat)
       })
 
-      api!.renderScore(copy, [trackIndex])
+      api!.renderScore(excerpt, [trackIndex])
 
       if (api!.isReadyForPlayback) {
         isReady = true
@@ -382,6 +424,30 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
 
   // Prevent unhandled rejection when caller destroys early without awaiting ready.
   ready.catch(() => {})
+
+  /**
+   * Musical position → the player's own beat and its tick, clamped into the
+   * excerpt so the next ▶ starts there (still inside the excerpt).
+   */
+  function locate(key: ScoreBeatKey): { beat: model.Beat; tick: number } | null {
+    if (destroyed || !api || !isReady || !copy) return null
+    const beat = findScoreBeat(copy, trackIndex + 1, key)
+    const cache = api.tickCache
+    if (!beat || !cache) return null
+    const tick = beatStartTick(cache, beat)
+    if (tick === null) return null
+    const range = api.playbackRange
+    if (range) {
+      return {
+        beat,
+        tick: Math.min(
+          Math.max(tick, range.startTick),
+          Math.max(range.startTick, range.endTick - 1),
+        ),
+      }
+    }
+    return { beat, tick }
+  }
 
   return {
     ready,
@@ -400,11 +466,54 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
     },
     play() {
       if (destroyed || !api || !isReady) return false
+      // A paused tap arms the next ▶ once: the preview one-shot reports no
+      // state and silently eats play while it sounds, so stop it first and
+      // re-arm the tapped position (stop() rewinds to the range start). The
+      // arm is consumed here, so pause → ▶ afterwards resumes where it
+      // paused unless a new tap re-arms it — no clock involved.
+      if (armedTick !== null) {
+        const tick = armedTick
+        try {
+          api.stop()
+          api.tickPosition = tick
+        } catch {
+          return false
+        }
+        if (api.play()) {
+          armedTick = null
+          return true
+        }
+        return false
+      }
       return api.play()
     },
     pause() {
       if (destroyed || !api || !isReady) return
       api.pause()
+    },
+    previewBeat(key) {
+      if (destroyed || !api || !isReady) return false
+      const found = locate(key)
+      if (!found) return false
+      api.playBeat(found.beat)
+      armedTick = found.tick
+      try {
+        api.tickPosition = found.tick
+      } catch {
+        // The one-shot already sounded; the next ▶ keeps the old position.
+      }
+      return true
+    },
+    seekBeat(key) {
+      if (destroyed || !api || !isReady) return false
+      const found = locate(key)
+      if (!found) return false
+      try {
+        api.tickPosition = found.tick
+      } catch {
+        return false
+      }
+      return true
     },
     stop() {
       if (destroyed || !api || !isReady) return
