@@ -438,6 +438,76 @@ export function beatStartTick(
   return Number.isFinite(tick) ? tick : null
 }
 
+/**
+ * Whole-song cursor: alphaTab's `playedBeatChanged` reports a beat of the
+ * rendered tracks while the Partitura reading draws the reading track, so a
+ * raw key (`master:voice:beat`) only coincides at bar starts and the cursor
+ * vanished for the rest of each bar. Map the incoming beat's tick to the
+ * reading track's sounding beat: the latest one at or before the tick (the
+ * first beat when the tick precedes it). Returns null for an unknown track
+ * or tick, letting the caller keep the incoming beat.
+ */
+export function beatOnTrackAtTick(
+  score: model.Score,
+  tickCache: midi.MidiTickLookup,
+  track: number,
+  tick: number,
+): model.Beat | null {
+  const target = score.tracks[track - 1]
+  if (!target || !Number.isFinite(tick)) return null
+  let best: model.Beat | null = null
+  let bestStart = -Infinity
+  let first: model.Beat | null = null
+  let firstStart = Infinity
+  for (const staff of target.staves)
+    for (const bar of staff.bars)
+      for (const voice of bar.voices)
+        for (const beat of voice.beats) {
+          let start: number | null = null
+          try {
+            const at = tickCache.getBeatStart(beat)
+            if (Number.isFinite(at)) start = at
+          } catch {
+            // Beats outside the lookup keep the caller-side fallback.
+          }
+          if (start === null) continue
+          if (start < firstStart) {
+            firstStart = start
+            first = beat
+          }
+          if (start <= tick && start > bestStart) {
+            bestStart = start
+            best = beat
+          }
+        }
+  return best ?? first
+}
+
+/**
+ * Whole-song Faixas: forwards the mute/solo maps (1-based file track index
+ * → flag, both true and false so the band is really heard again) to
+ * alphaTab 1.8.4's track API. Exported for tests: proves the file's Track
+ * objects reach the engine, not just the bar's Vue state.
+ */
+export function applyTrackMixToEngine(
+  live: {
+    changeTrackMute(tracks: model.Track[], mute: boolean): void
+    changeTrackSolo(tracks: model.Track[], solo: boolean): void
+  },
+  song: model.Score,
+  muted: ReadonlyMap<number, boolean>,
+  soloed: ReadonlyMap<number, boolean>,
+): void {
+  for (const [track, mute] of muted) {
+    const target = song.tracks[track - 1]
+    if (target) live.changeTrackMute([target], mute)
+  }
+  for (const [track, solo] of soloed) {
+    const target = song.tracks[track - 1]
+    if (target) live.changeTrackSolo([target], solo)
+  }
+}
+
 export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
   if (!Number.isInteger(options.start) || options.start < 1) {
     throw new Error('O compasso inicial deve ser um número inteiro a partir de 1.')
@@ -603,7 +673,18 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
 
       api!.playedBeatChanged.on((beat) => {
         if (destroyed) return
-        for (const cb of beatListeners) cb(beat)
+        // Whole-song: the engine reports a beat of the rendered tracks, so
+        // translate its tick to the reading track before the cursor looks it
+        // up among the drawn systems (solo excerpts isolate one track: as-is).
+        let out = beat
+        if (!isolate && copy) {
+          const cache = api!.tickCache
+          if (cache) {
+            const tick = beatStartTick(cache, beat)
+            if (tick !== null) out = beatOnTrackAtTick(copy, cache, trackIndex + 1, tick) ?? beat
+          }
+        }
+        for (const cb of beatListeners) cb(out)
       })
 
       api!.renderScore(
@@ -624,14 +705,25 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
 
   /** Forward the stored Faixas mix to the live engine (alphaTab 1.8.4 track API). */
   function applyTrackMix(live: AlphaTabApi, song: model.Score): void {
-    for (const [track, mute] of desiredMute) {
-      const target = song.tracks[track - 1]
-      if (target) live.changeTrackMute([target], mute)
-    }
-    for (const [track, solo] of desiredSolo) {
-      const target = song.tracks[track - 1]
-      if (target) live.changeTrackSolo([target], solo)
-    }
+    applyTrackMixToEngine(live, song, desiredMute, desiredSolo)
+    publishEngineMix()
+  }
+
+  /**
+   * Engine-confirmed Faixas mix on the player's hidden host: written only
+   * after alphaTab was told, so hosts and tests read the engine state
+   * instead of the bar's Vue state.
+   */
+  function publishEngineMix(): void {
+    if (!container) return
+    const listed = (mix: ReadonlyMap<number, boolean>): string =>
+      [...mix]
+        .filter(([, flag]) => flag === true)
+        .map(([track]) => track)
+        .sort((a, b) => a - b)
+        .join(',')
+    container.dataset.engineMuted = listed(desiredMute)
+    container.dataset.engineSolo = listed(desiredSolo)
   }
 
   /**
