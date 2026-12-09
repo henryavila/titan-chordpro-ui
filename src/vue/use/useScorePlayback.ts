@@ -50,10 +50,13 @@ export function useScorePlayback(source: ScorePlaybackSource) {
   let player: ScorePlayer | null = null
   let ticket = 0
   let destroyed = false
+  /** ▶ tapped while the excerpt is still loading: play as soon as it lands. */
+  let pendingAutoplay = false
   const self = { pause: () => player?.pause() }
 
   function dropPlayer(): void {
     ticket++
+    pendingAutoplay = false
     if (player) {
       try {
         player.stop()
@@ -78,7 +81,12 @@ export function useScorePlayback(source: ScorePlaybackSource) {
     const my = ticket
     if (player || failed.value || destroyed || !barOpen.value) return
     const score = source.getScore()
-    if (!score) return
+    if (!score) {
+      // The excerpt is still loading (or failed): stay out; whoever owns the
+      // score notifies through excerptReady/excerptReloading.
+      loading.value = false
+      return
+    }
     loading.value = true
     try {
       // The engine (worker, worklet, SoundFont) loads here, on the first ▶ —
@@ -151,6 +159,32 @@ export function useScorePlayback(source: ScorePlaybackSource) {
     failed.value = false
   }
 
+  /**
+   * The card started reloading the excerpt (e.g. the reference changed).
+   * The old player belongs to the old excerpt: drop it, and if the bar was
+   * already sounding (or ▶ was tapped while loading) hold ▶ busy until the
+   * fresh score lands, then play it.
+   */
+  function excerptReloading(): void {
+    if (!barOpen.value || destroyed) {
+      pendingAutoplay = false
+      return
+    }
+    const wasActive = player !== null || pendingAutoplay || playing.value
+    dropPlayer()
+    if (wasActive && !failed.value) {
+      loading.value = true
+      pendingAutoplay = true
+    }
+  }
+
+  /** The card finished loading a fresh excerpt: play it if ▶ is waiting. */
+  function excerptReady(): void {
+    if (!pendingAutoplay || destroyed || !barOpen.value || failed.value) return
+    pendingAutoplay = false
+    void ensure(true)
+  }
+
   async function togglePlay(): Promise<void> {
     if (loading.value || failed.value || destroyed || !barOpen.value) return
     if (playing.value) {
@@ -158,6 +192,13 @@ export function useScorePlayback(source: ScorePlaybackSource) {
       return
     }
     if (!player) {
+      if (!source.getScore()) {
+        // The excerpt is still loading: hold ▶ busy until the card delivers
+        // the score, then play it (see excerptReady).
+        loading.value = true
+        pendingAutoplay = true
+        return
+      }
       await ensure(true)
       return
     }
@@ -229,6 +270,8 @@ export function useScorePlayback(source: ScorePlaybackSource) {
     state,
     setBarEl,
     open,
+    excerptReloading,
+    excerptReady,
     togglePlay,
     setSpeed,
     setLoop,

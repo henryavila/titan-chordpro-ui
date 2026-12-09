@@ -91,6 +91,9 @@ vi.mock('../../src/vue/chart/score-timing', () => ({
 }))
 
 import { createScorePlayer, scorePlayerAvailable } from '../../src/vue/chart/score-player'
+import { loadNotation } from '../../src/vue/chart/notation-loader'
+import { drawNotation } from '../../src/vue/chart/notation-renderer'
+import TitanChordpro from '../../src/vue/TitanChordpro.vue'
 
 const TEXT = writeScoreReference({
   src: 'https://files.test/full-song.gp',
@@ -98,6 +101,13 @@ const TEXT = writeScoreReference({
   start: 46,
   end: 53,
   name: 'Solo do refrão',
+})
+const TEXT2 = writeScoreReference({
+  src: 'https://files.test/full-song.gp',
+  track: 5,
+  start: 1,
+  end: 4,
+  name: 'Outro solo',
 })
 
 function stubEnv() {
@@ -122,6 +132,15 @@ const mounted: ReturnType<typeof mount>[] = []
 function mountCard(props: Record<string, unknown> = {}) {
   const wrapper = mount(ExternalScore, {
     props: { text: TEXT, blockGap: '0', ...props },
+    attachTo: document.body,
+  })
+  mounted.push(wrapper)
+  return wrapper
+}
+
+function mountApp(props: Record<string, unknown> = {}) {
+  const wrapper = mount(TitanChordpro, {
+    props: { source: `{title: Teste}\n\n${TEXT}\n`, autoHide: false, ...props },
     attachTo: document.body,
   })
   mounted.push(wrapper)
@@ -359,6 +378,83 @@ describe('Ouvir bar on the solo card', () => {
     tap(toolbar()!.querySelector<HTMLElement>('button[aria-label="Tocar"]')!)
     await flushPromises()
     expect(session.players[1]!.play).toHaveBeenCalledTimes(1)
+  })
+
+  it('hides Ouvir while the excerpt loads, then shows it once ready', async () => {
+    let resolveLoad!: (score: unknown) => void
+    const gate = new Promise<unknown>((resolve) => {
+      resolveLoad = resolve
+    })
+    ;(loadNotation as unknown as ReturnType<typeof vi.fn>).mockImplementationOnce(() => gate)
+    const wrapper = mountCard()
+    await nextTick()
+    await wrapper.get('button.titan-chordpro-score-more-trigger').trigger('click')
+    await flushPromises()
+    expect(sheetListenItem()).toBeNull()
+
+    resolveLoad({})
+    await flushPromises()
+    await nextTick()
+    expect(sheetListenItem()).not.toBeNull()
+  })
+
+  it('hides Ouvir after the excerpt fails to load', async () => {
+    ;(loadNotation as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('boom'))
+    const wrapper = mountCard()
+    await flushPromises()
+    await nextTick()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+    await wrapper.get('button.titan-chordpro-score-more-trigger').trigger('click')
+    await flushPromises()
+    expect(sheetListenItem()).toBeNull()
+  })
+
+  it('holds ▶ busy across a reference change, then plays the fresh excerpt', async () => {
+    const wrapper = mountCard()
+    await openMenu(wrapper)
+    tap(sheetListenItem()!)
+    await flushPromises()
+    tap(toolbar()!.querySelector<HTMLElement>('button[aria-label="Tocar"]')!)
+    await flushPromises()
+    expect(session.players).toHaveLength(1)
+
+    let resolveSecond!: (score: unknown) => void
+    const gate = new Promise<unknown>((resolve) => {
+      resolveSecond = resolve
+    })
+    ;(loadNotation as unknown as ReturnType<typeof vi.fn>).mockImplementationOnce(() => gate)
+    await wrapper.setProps({ text: TEXT2 })
+    await flushPromises()
+    await nextTick()
+    expect(session.players[0]!.destroy).toHaveBeenCalled()
+    const busy = toolbar()!.querySelector<HTMLButtonElement>('button[aria-label="Carregando som…"]')
+    expect(busy).not.toBeNull()
+    expect(busy!.disabled).toBe(true)
+
+    resolveSecond({})
+    await flushPromises()
+    await nextTick()
+    expect(session.players).toHaveLength(2)
+    expect(session.created[1]).toMatchObject({ track: 5, start: 1, end: 4 })
+    expect(session.players[1]!.play).toHaveBeenCalledTimes(1)
+  })
+
+  it('host switch: capabilities.player hides Ouvir, otherwise it shows once loaded', async () => {
+    const off = mountApp({ capabilities: { player: false } })
+    await vi.waitFor(() => expect(drawNotation).toHaveBeenCalled())
+    await flushPromises()
+    await off.get('button.titan-chordpro-score-more-trigger').trigger('click')
+    await flushPromises()
+    expect(sheetListenItem()).toBeNull()
+    document.body.querySelectorAll('.titan-chordpro-score-sheet').forEach((el) => el.remove())
+
+    vi.mocked(drawNotation).mockClear()
+    const on = mountApp()
+    await vi.waitFor(() => expect(drawNotation).toHaveBeenCalled())
+    await flushPromises()
+    await on.get('button.titan-chordpro-score-more-trigger').trigger('click')
+    await flushPromises()
+    expect(sheetListenItem()).not.toBeNull()
   })
 
   it('forwards Ouvir from the folded card menu through the host', async () => {

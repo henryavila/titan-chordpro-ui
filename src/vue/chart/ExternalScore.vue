@@ -108,6 +108,8 @@ const error = ref('')
 const downloadError = ref('')
 const downloading = ref(false)
 const loading = ref(true)
+/** The excerpt bytes parsed into a score with no load error (menu + player gate). */
+const hasScore = ref(false)
 const fileBytes = ref<Uint8Array | null>(null)
 const fileType = ref('')
 const isAlphaTex = computed(() => isAlphaTexScore(props.text))
@@ -248,6 +250,8 @@ async function load() {
   fileBytes.value = null
   fileType.value = ''
   loading.value = true
+  hasScore.value = false
+  playback.excerptReloading()
   const controller = new AbortController()
   abort = controller
   try {
@@ -276,6 +280,9 @@ async function load() {
       published = timing
     }
     score = loaded
+    // A fresh excerpt for an open bar: hold ▶ busy only until here, then play.
+    hasScore.value = true
+    playback.excerptReady()
     const track = excerptTrack(score, reference.track, reference.start, reference.end)
     tabAvailable.value = hasTab(track)
     referenceTrack.value = reference.track
@@ -292,6 +299,9 @@ async function load() {
     if (disposed || ticket !== generation) return
     error.value = e instanceof Error ? e.message : 'Não foi possível abrir o solo.'
     loading.value = false
+    // No excerpt, no player: drop a bar left busy by the reload.
+    hasScore.value = false
+    playback.close()
   }
 }
 async function onDownload() {
@@ -341,14 +351,16 @@ const playback = useScorePlayback({
   getEnd: () => reference?.end,
   getTranspose: () => props.transpose ?? 0,
 })
-/** The ⋯ menu offers Ouvir only on a sounding excerpt in view mode. */
+/** The ⋯ menu offers Ouvir only on a loaded excerpt in view mode. */
 const menuCanListen = computed(
   () =>
     (props.canListen ?? true) &&
     !props.preview &&
     !props.canEdit &&
     !props.lockScore &&
-    !scorePlaybackUnsupported.value,
+    !scorePlaybackUnsupported.value &&
+    hasScore.value &&
+    !error.value,
 )
 watch(
   [() => props.preview, () => props.canEdit],
