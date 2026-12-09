@@ -8,6 +8,12 @@ import CifraDemo from '../../demo/CifraDemo.vue'
 const stub = { TitanChordpro: true }
 
 describe('novidades do alphaTab', () => {
+  it('names the two Exibição cards by what they show', () => {
+    const byId = new Map(demosOf('alphatab').map((d) => [d.id, d.title]))
+    expect(byId.get('novidade-exibicao')).toBe('Exibição: formas de ver')
+    expect(byId.get('novidade-exibicao-layouts')).toBe('Exibição: layouts')
+  })
+
   it('opens the alphatab group first with its four cards and links', () => {
     expect(GROUPS[0]?.id).toBe('alphatab')
     expect(demosOf('alphatab').map((d) => d.id)).toEqual([

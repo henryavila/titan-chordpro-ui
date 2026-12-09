@@ -147,7 +147,7 @@ export const DEMOS: readonly DemoEntry[] = [
     href: '/standalone.html?novidade=exibicao',
     group: 'alphatab',
     kicker: 'Solo',
-    title: 'Exibição',
+    title: 'Exibição: formas de ver',
     blurb: 'Abra o solo, toque nos três pontinhos, abra Exibição e ligue cada chave: TAB com partitura, Cancioneiro, Barras de ritmo e Diagramas do arquivo.',
     call: `<TitanChordpro
   :source="novidade"
@@ -160,7 +160,7 @@ export const DEMOS: readonly DemoEntry[] = [
     href: '/standalone.html?novidade=exibicao-layouts',
     group: 'alphatab',
     kicker: 'Solo',
-    title: 'Exibição',
+    title: 'Exibição: layouts',
     blurb: 'Abra o solo, toque nos três pontinhos e abra Exibição: marque outra faixa em Mais faixas, ligue Uma linha só e arraste a pauta para o lado, depois troque por Quebra do arquivo.',
     call: `<TitanChordpro
   :source="novidade"
