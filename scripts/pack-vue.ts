@@ -1,4 +1,4 @@
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -80,15 +80,28 @@ function writeGenerated(rel: string, entryRel: string): void {
     `// Auto-generated from ${entryRel} by scripts/pack-vue.ts — do not edit by hand.\n` +
     `// Keeps the published types in sync with the implementation.\n`
   // Keep peer imports explicitly type-only in the published files.
-  const decl = generateDeclaration(entryRel).replace(
-    "import { type AudioPinRecord, type AudioTrack } from '@henryavila/titan-chordpro-ui';",
-    "import type { AudioPinRecord, AudioTrack } from '@henryavila/titan-chordpro-ui';",
-  )
-  writeFileSync(join(root, 'dist/vue', rel), header + decl)
+  const decl = generateDeclaration(entryRel)
+    .replace(
+      "import { type AudioPinRecord, type AudioTrack } from '@henryavila/titan-chordpro-ui';",
+      "import type { AudioPinRecord, AudioTrack } from '@henryavila/titan-chordpro-ui';",
+    )
+    .replace(
+      "import { type Ref } from 'vue';",
+      "import type { Ref } from 'vue';",
+    )
+  const out = join(root, 'dist/vue', rel)
+  mkdirSync(dirname(out), { recursive: true })
+  writeFileSync(out, header + decl)
 }
 
-copyFileSync(join(root, 'src/vue/public.ts'), join(root, 'dist/vue/public.d.ts'))
+writeGenerated('public.d.ts', 'src/vue/public.ts')
 writeGenerated('score-player.d.ts', 'src/vue/chart/score-player.ts')
+// Transitive type-only helpers referenced by the entry declarations above.
+// They have no runtime bundle of their own (`dist/vue/index.js` is bundled),
+// but `skipLibCheck: false` hosts still resolve the relative imports.
+writeGenerated('score-engine.d.ts', 'src/vue/chart/score-engine.ts')
+writeGenerated('score-beat-map.d.ts', 'src/vue/chart/score-beat-map.ts')
+writeGenerated('use/useSetlist.d.ts', 'src/vue/use/useSetlist.ts')
 writeGenerated('audio-cache.d.ts', 'src/vue/use/audio-cache.ts')
 writeGenerated('audio-pin.d.ts', 'src/vue/use/audio-pin.ts')
 writeFileSync(

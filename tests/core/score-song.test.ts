@@ -224,8 +224,10 @@ describe('importedSongToChordPro', () => {
   })
 
   it('crowded 4/4 bar keeps exactly the bar clock and only input chords', () => {
-    const names = ['G', 'C', 'D', 'Em']
-    const positions = [0, 0.1, 0.2, 0.3]
+    // Five chords for four marks: no donor left for the last zero-length
+    // segment, so the old steal-always code stretched the clock to five.
+    const names = ['G', 'C', 'D', 'Em', 'Am']
+    const positions = [0, 0.1, 0.2, 0.3, 0.4]
     const out = importedSongToChordPro(
       song({
         bars: [bar({ chords: positions.map((at, i) => ({ at, name: names[i] as string })) })],
@@ -234,10 +236,37 @@ describe('importedSongToChordPro', () => {
     const line = out.split('\n').find((l) => l.trim() && isPlayedLine(l))
     expect(line).toBeDefined()
     expect(lineBeats(line ?? '')).toBe(beatsPerBar('4/4') * marksPerBeat('4/4'))
-    for (const printed of (line ?? '').match(/\[([^\]]+)\]/g) ?? []) {
-      const name = printed.slice(1, -1)
+    const printed = ((line ?? '').match(/\[([^\]]+)\]/g) ?? []).map((s) => s.slice(1, -1))
+    expect(printed.length).toBeGreaterThan(0)
+    expect(printed.length).toBeLessThanOrEqual(4)
+    for (const name of printed) {
       expect(names).toContain(name)
     }
+  })
+
+  it('kept chord carries across lines after a crowded bar drops its last chord', () => {
+    // Bar 1 crowds five chords into four marks with the last one at 3.9:
+    // it rounds to zero with no donor, so it is dropped and the carry is
+    // the fourth chord (C3), not the dropped fifth (C4). Five bars make two
+    // lines; the second line re-names the carried chord (MARCAS-X quirk 1).
+    const first = bar({
+      chords: [
+        { at: 0, name: 'G' },
+        { at: 1, name: 'C1' },
+        { at: 2, name: 'C2' },
+        { at: 3, name: 'C3' },
+        { at: 3.9, name: 'C4' },
+      ],
+    })
+    const out = importedSongToChordPro(song({ bars: [first, bar(), bar(), bar(), bar()] }))
+    const lines = out.split('\n').filter((l) => l.trim() && isPlayedLine(l))
+    expect(lines).toHaveLength(2)
+    // First line holds four bars, the second the remaining one.
+    expect(lineBeats(lines[0]!)).toBe(4 * beatsPerBar('4/4') * marksPerBeat('4/4'))
+    expect(lineBeats(lines[1]!)).toBe(beatsPerBar('4/4') * marksPerBeat('4/4'))
+    // Second line re-names the kept chord.
+    expect(lines[1]).toMatch(/^\[C3\]x\/\/\//)
+    expect(lines[1]).not.toContain('[C4]')
   })
 
   it('crowded 2/4 bar drops the chord without its own mark', () => {

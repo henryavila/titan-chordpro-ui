@@ -110,10 +110,10 @@ function playedBarText(bar: ImportedBar, meter: string, current: string | null):
   // out of the bar (the previous chord keeps the mark), never given an
   // extra mark that would stretch the auto-scroll clock.
   let workInner = [...inner]
-  let edges: number[] = [0, bpb]
-  let snapped: number[] = [0, 0]
-  let chordFor: Array<string | null> = [startChord]
-  let segMarks: number[] = [0]
+  let edges: number[]
+  let snapped: number[]
+  let chordFor: Array<string | null>
+  let segMarks: number[]
   for (;;) {
     edges = [0, ...workInner.map((c) => c.at), bpb]
     // Cumulative rounding keeps the bar exact: each edge snaps to the nearest

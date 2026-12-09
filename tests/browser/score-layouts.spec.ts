@@ -142,8 +142,17 @@ test('Quebra do arquivo keeps the file position of the stored breaks', async ({ 
   expect(model.trackLayout.slice(0, 3)).toEqual([7, 5, 5])
   // Systems from the file start at bar 1: [1-7],[8-12],…,[42-46],[47-51],[52-58].
   const expected: Array<[string, string]> = [['46', '46'], ['47', '51'], ['52', '53']]
-  // A restart at the excerpt would draw [46-52],[53-53] instead.
-  expect(expected).not.toEqual([['46', '52'], ['53', '53']])
+  // The test is only meaningful when the file really breaks at bar 46:
+  // a restart at the excerpt would draw [46-52],[53-53] instead.
+  const breaks: number[] = []
+  {
+    let acc = 0
+    for (const n of model.trackLayout) {
+      acc += n
+      breaks.push(acc)
+    }
+  }
+  expect(breaks).toContain(46)
   await openScoreOptions(page)
   await openDisplay(page)
   await page.getByRole('button', { name: 'Quebra do arquivo' }).click()

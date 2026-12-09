@@ -144,6 +144,7 @@ function close() {
   if (!open.value) return
   open.value = false
   panelPos.value = {}
+  excerptError.value = ''
   trigger.value?.focus()
 }
 async function toggle(event: Event) {
@@ -154,6 +155,7 @@ async function toggle(event: Event) {
   }
   captureTheme()
   measureCompact()
+  excerptError.value = ''
   open.value = true
   await place()
 }

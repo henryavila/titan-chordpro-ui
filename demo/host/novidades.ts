@@ -13,7 +13,6 @@ import syncpointsUrl from '../../fixtures/notation/syncpoints.gp?url'
  * `criar-cifra` is the exception: an empty chart, so the musician starts
  * from the empty screen and builds the chart from a file.
  */
-export type NovidadeId = 'ritornelo' | 'trecho' | 'transpor' | 'compasso' | 'exibicao' | 'exibicao-layouts' | 'criar-cifra' | 'alphatex' | 'ouvir' | 'gravacao' | 'ouvir-partitura'
 
 /** Stable score refs used inside the novidade charts, served from bundled fixtures. */
 export const NOVIDADE_SCORES: Record<string, string> = {

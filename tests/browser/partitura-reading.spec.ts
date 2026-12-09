@@ -29,6 +29,8 @@ test('partitura reading holds repeated bars and labels the repeated line', async
   await expect(system).toBeVisible()
   // The fixture's repeat close asks for 4 passes: alphaTab plays the opening
   // bar 4 times and the whole excerpt fits one system, so the line reads 4×.
+  // Prove the single-system maximum instead of assuming it.
+  await expect.poll(async () => page.locator('[data-score-system]').count()).toBe(1)
   await expect(system).toHaveAttribute('data-score-plays', '4')
   await expect(system.locator('.titan-chordpro-score-plays')).toHaveText('Toca 4×')
   await expect

@@ -86,7 +86,7 @@ function publishedNames(): Set<string> {
       // Only count the re-export when the target file actually declares it,
       // so a missing (or stale) generated declaration fails instead of
       // staying green on the `export … from` names alone.
-      if (target.has(original) || target.has(exposed)) names.add(exposed)
+      if (target.has(original)) names.add(exposed)
     }
   }
   for (const match of index.matchAll(/export\s+(?:type\s+)?\*\s*from\s*['"](\.\/[^'"]+)['"]/g)) {
@@ -178,7 +178,7 @@ export { _audio, _component, _player, _range, _state }
         moduleResolution: ts.ModuleResolutionKind.Bundler,
         lib: ['lib.es2022.d.ts', 'lib.dom.d.ts', 'lib.dom.iterable.d.ts'],
         strict: true,
-        skipLibCheck: true,
+        skipLibCheck: false,
         noEmit: true,
         types: [],
         baseUrl: root,
@@ -186,12 +186,13 @@ export { _audio, _component, _player, _range, _state }
       })
       const errors = ts
         .getPreEmitDiagnostics(program)
-        .filter((d) => !!d.file && d.file.fileName === consumer)
+        .filter((d) => !!d.file && (d.file.fileName === consumer || d.file.fileName.startsWith(`${distVue}/`)))
         .map((d) => {
           const msg = ts.flattenDiagnosticMessageText(d.messageText, '\n')
           if (!d.file || typeof d.start !== 'number') return msg
           const lc = d.file.getLineAndCharacterOfPosition(d.start)
-          return `${lc.line + 1}:${lc.character + 1}: ${msg}`
+          const where = relative(root, d.file.fileName)
+          return `${where}:${lc.line + 1}:${lc.character + 1}: ${msg}`
         })
       expect(errors).toEqual([])
     } finally {

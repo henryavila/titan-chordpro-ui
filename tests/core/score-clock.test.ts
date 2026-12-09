@@ -70,6 +70,14 @@ describe('score clock', () => {
     ])
   })
 
+  it('leaves a never-played bar at 0 s and 0 plays', () => {
+    const ticks = SCORE_TICKS_PER_QUARTER * 4
+    const bars = [bar(ticks), bar(ticks), bar(ticks)]
+    const clock = scoreClock(bars, 120, [0, 2])
+    expect(clock.seconds.map((sec) => Math.round(sec * 100) / 100)).toEqual([2, 0, 2])
+    expect(clock.plays).toEqual([1, 0, 1])
+  })
+
   it('places moments of repeated plays in linear time, sorted', () => {
     const ticks = SCORE_TICKS_PER_QUARTER * 4
     const bars = [bar(ticks, [{ ratio: 0.5, bpm: 60 }])]

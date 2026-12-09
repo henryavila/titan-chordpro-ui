@@ -45,6 +45,12 @@ test('creates the chart from the file, asks before replacing, undo restores', as
   expect(draftLyrics).toContain('{tempo:120}')
   expect(draftLyrics).toContain('This is a test file for lyrics')
 
+  // Direct fill from empty is one undo step: undo empties, redo restores.
+  await page.locator('[data-undo]').click()
+  expect(await readSource(page)).toBe('')
+  await page.locator('[data-redo]').click()
+  expect(await readSource(page)).toBe(draftLyrics)
+
   // Chart with content: Cancelar keeps the chart and the open dialog.
   const second = await openImport(page, 'chords.gp')
   await second.getByRole('button', { name: 'Criar cifra deste arquivo' }).click()

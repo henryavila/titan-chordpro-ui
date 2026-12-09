@@ -47,10 +47,26 @@ describe('export-excerpt', () => {
       voice.beats.flatMap(beat => beat.notes.filter(note => note.tieOrigin)),
     )
     expect(incoming.length).toBeGreaterThan(0)
+    const outgoing = original.tracks[0]!.staves.flatMap(staff =>
+      staff.bars[23]!.voices.flatMap(voice =>
+        voice.beats.flatMap(beat => beat.notes.filter(note => note.tieDestination)),
+      ),
+    )
+    expect(outgoing.length).toBeGreaterThan(0)
     const exported = await excerptGp(bytes, { src: 'full-song.gp', track: 1, start: 17, end: 24 })
     const score = load(exported)
     expect(score.tracks).toHaveLength(1)
     expect(score.masterBars).toHaveLength(8)
+    // Incoming links from before the excerpt are cut.
+    const firstNotes = score.tracks[0]!.staves.flatMap(staff =>
+      staff.bars[0]!.voices.flatMap(voice => voice.beats.flatMap(beat => beat.notes)),
+    )
+    expect(firstNotes.every(note => !note.tieOrigin && !note.isTieDestination)).toBe(true)
+    // Outgoing links past the end are cut: the last bar holds no forward tie.
+    const lastNotes = score.tracks[0]!.staves.flatMap(staff =>
+      staff.bars[7]!.voices.flatMap(voice => voice.beats.flatMap(beat => beat.notes)),
+    )
+    expect(lastNotes.every(note => !note.tieDestination)).toBe(true)
   })
 
   it('a range that cuts the repeat re-imports and still generates MIDI', async () => {
