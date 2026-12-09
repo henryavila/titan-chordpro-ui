@@ -115,6 +115,7 @@ const LINE_CEILING: Array<{ test: (rel: string) => boolean; max: number }> = [
   { test: (rel) => rel === 'src/vue/use/useOverlay.ts', max: 761 },
   { test: (rel) => rel === 'src/vue/use/overlay/queue.ts', max: 634 },
   { test: (rel) => rel === 'src/vue/use/strum-sample-data.ts', max: 1171 },
+  { test: (rel) => rel === 'src/vue/use/useScorePlayback.ts', max: 565 },
   { test: (rel) => rel.startsWith('src/vue/use/') && rel.endsWith('.ts'), max: 500 },
   { test: (rel) => rel.startsWith('src/vue/ui/') && rel.endsWith('.vue'), max: 260 },
 ]

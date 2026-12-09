@@ -55,6 +55,8 @@ test('ouvir bar plays a fixture solo only after ▶, then closes cleanly', async
 
   const tickOf = () => bar.getAttribute('data-listen-tick').then((v) => Number(v))
   await expect.poll(tickOf, { timeout: 15000 }).toBeGreaterThan(0)
+  // Playing is already the confirmed state (playing + advancing time), so
+  // progress from here is one more advancing tick, not a fixed sleep.
   const first = await tickOf()
   // The tick advances with the sounding engine; under a parallel gate the
   // worker can stall, so poll instead of a fixed wait.

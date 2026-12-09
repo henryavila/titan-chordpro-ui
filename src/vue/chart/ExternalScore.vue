@@ -4,7 +4,7 @@ import { isAlphaTexScore, isScoreReference, readAlphaTexScore, readScoreReferenc
 import type { model } from '@coderline/alphatab'
 import type { ScoreReference } from '@henryavila/titan-chordpro-ui'
 import { drawNotation, type NotationSystem } from './notation-renderer'
-import { excerptTrack, hasTab, loadAlphaTex, loadNotation, playOrder } from './notation-loader'
+import { excerptTrack, hasTab, loadAlphaTex, loadNotation, playOrder, scoreHasRecording } from './notation-loader'
 import type { ScoreTrack } from './body/score-host'
 import { useTabRhythm } from '../use/useTabRhythm'
 import { useNoteNames } from '../use/useNoteNames'
@@ -373,6 +373,8 @@ const audioExport = useScoreAudioExport({
   getName: () => label.value,
 })
 const rhythm = computed(() => preference.value.value ?? 'default')
+/** The loaded file carries its own recording with sync points (Gravação). */
+const hasRecording = computed(() => hasScore.value && score !== null && scoreHasRecording(score))
 const playback = useScorePlayback(
   {
     getScore: () => score,
@@ -380,6 +382,7 @@ const playback = useScorePlayback(
     getStart: () => reference?.start ?? 1,
     getEnd: () => reference?.end,
     getTranspose: () => props.transpose ?? 0,
+    getHasRecording: () => hasRecording.value,
   },
   { wholeSong: props.lockScore },
 )
@@ -615,6 +618,10 @@ defineExpose({
       :count-in="playback.countIn.value"
       :state="playback.state.value"
       :bar="playback.cursorBar.value"
+      :source="playback.soundSource.value"
+      :engine="playback.soundEngine.value"
+      :has-recording="hasRecording"
+      :transposed="(props.transpose ?? 0) !== 0"
       :set-bar-el="playback.setBarEl"
       :label="lockScore ? 'Ouvir a partitura' : 'Ouvir o solo'"
       :tracks="lockScore ? trackList : undefined"
@@ -626,6 +633,7 @@ defineExpose({
       @speed="playback.setSpeed"
       @loop="playback.setLoop"
       @count-in="playback.setCountIn"
+      @source="playback.setSoundSource"
       @track-mute="playback.setTrackMute"
       @track-solo="playback.setTrackSolo"
       @solo-reading="playback.soloReadingTrack"

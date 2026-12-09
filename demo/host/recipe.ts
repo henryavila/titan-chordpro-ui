@@ -212,6 +212,19 @@ export const DEMOS: readonly DemoEntry[] = [
 />`,
   },
   {
+    id: 'novidade-gravacao',
+    href: '/standalone.html?novidade=gravacao',
+    group: 'alphatab',
+    kicker: 'Solo',
+    title: 'Partitura seguindo a gravação',
+    blurb: 'Abra o solo e toque em ⋯ → Ouvir → Gravação: a barra toca a gravação do próprio arquivo, do primeiro ao quarto compasso, e a linha fina segue a gravação pelos pontos de sincronia. A Contagem fica desligada e, com a cifra transposta, a barra avisa que a gravação toca no tom original.',
+    call: `<TitanChordpro
+  :source="novidade"
+  song-id="novidade-gravacao"
+  edit-mode="local"
+/>`,
+  },
+  {
     id: 'novidade-ouvir-partitura',
     href: '/standalone.html?novidade=ouvir-partitura',
     group: 'alphatab',

@@ -111,6 +111,12 @@ export function computePlaybackRange(
  * A private rendering/playback copy of the score holding the excerpt bars:
  * the caller's score is never modified. Validates the reference first, so a
  * bad track or bar range fails before any asset loads.
+ *
+ * The Json round-trip drops the embedded recording (`BackingTrack.rawAudioFile`
+ * is `@json_ignore`); the sync-point automations survive it. Re-attaching the
+ * backing track here keeps the Gravação player on the same isolated excerpt
+ * as the Sintetizador one, so bar indexes (and the cursor keys built on them)
+ * need no re-basing.
  */
 export function copyScoreForExcerpt(
   alpha: typeof import('@coderline/alphatab'),
@@ -127,6 +133,9 @@ export function copyScoreForExcerpt(
     start,
     end,
   )
+  if (score.backingTrack?.rawAudioFile?.length) {
+    copy.backingTrack = score.backingTrack
+  }
   const targetTrack = copy.tracks[track - 1]
   if (!targetTrack) throw new Error('A faixa escolhida não existe neste arquivo.')
   return copy
@@ -145,12 +154,24 @@ export type ExcerptApiSettings = {
   transpose?: number
   /** Optional SoundFont URL override (defaults to sonivox.sf3 next to the bundle). */
   soundFontUrl?: string
+  /**
+   * `'synth'` plays the excerpt on the MIDI synthesizer; `'recording'` plays
+   * the file's own embedded audio (`score.backingTrack`) following its sync
+   * points (`MasterBar.syncPoints`, via `api.updateSyncPoints`). Recording
+   * ignores transposition: the audio is fixed, so the pitch stays original.
+   */
+  mode?: 'synth' | 'recording'
 }
 
 /**
  * The hidden-player settings shared by Ouvir and the audio download: the SVG
  * engine draws into a hidden host, the excerpt bars stay visible, the chart
  * transposition moves the pitch, and the bundled SoundFont sounds the synth.
+ * In recording mode the player runs `PlayerMode.EnabledBackingTrack` instead:
+ * no SoundFont is needed (the backing-track output fakes it as loaded), the
+ * excerpt range still comes from `api.playbackRange`, and `playbackSpeed`
+ * still applies — the alphaTab backing-track output forwards it to the audio
+ * element's `playbackRate`.
  */
 export function buildExcerptApiSettings(
   alpha: typeof import('@coderline/alphatab'),
@@ -166,7 +187,8 @@ export function buildExcerptApiSettings(
   settings.display.barCount =
     options.end === undefined ? -1 : options.end - options.start + 1
 
-  const semis = options.transpose ?? 0
+  const recording = options.mode === 'recording'
+  const semis = recording ? 0 : (options.transpose ?? 0)
   if (semis !== 0) {
     settings.notation.transpositionPitches = Array.from(
       { length: Math.max(options.trackCount, options.track) },
@@ -174,7 +196,9 @@ export function buildExcerptApiSettings(
     )
   }
 
-  settings.player.playerMode = alpha.PlayerMode.EnabledSynthesizer
+  settings.player.playerMode = recording
+    ? alpha.PlayerMode.EnabledBackingTrack
+    : alpha.PlayerMode.EnabledSynthesizer
   settings.player.enablePlayer = true
   settings.player.enableCursor = false
   settings.player.enableAnimatedBeatCursor = false

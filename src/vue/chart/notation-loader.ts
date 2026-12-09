@@ -82,6 +82,22 @@ export function hasTab(track: model.Track): boolean {
       beat.notes.some(note => note.isStringed)))))
 }
 
+/**
+ * Whether the loaded score carries its own recording with sync points: a
+ * Guitar Pro 8 file with embedded audio (`score.backingTrack.rawAudioFile`)
+ * plus the sync-point automations the player uses to follow it
+ * (`score.exportFlatSyncPoints()`). Real fields only — never the file name.
+ * Host audio tracks (Cantado, Playback…) have no sync points and stay out.
+ */
+export function scoreHasRecording(score: model.Score): boolean {
+  if (!score.backingTrack?.rawAudioFile?.length) return false
+  try {
+    return score.exportFlatSyncPoints().length > 0
+  } catch {
+    return false
+  }
+}
+
 /** Remove incoming connections whose origin has no renderer in this excerpt.
  * Only call on a private rendering copy. Connections within the excerpt, note
  * pitches, durations and the original imported document remain intact.

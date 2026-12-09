@@ -1,7 +1,8 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import type { ScorePlayer, ScorePlayerOptions } from '../chart/score-player'
+import type { ScorePlayer, ScorePlayerEngine, ScorePlayerOptions, ScorePlayerSource } from '../chart/score-player'
 import { beatStartTick } from '../chart/score-player'
 import { barOfBeatKey, beatKeyOf, firstBeatKeyOfTrack, type ScoreBeatKey } from '../chart/score-beat-map'
+import { clearPlaybackSnapshot, installPlaybackSnapshot, publishPlaybackDebug, type ScorePlaybackDebug } from './score-playback-debug'
 import { createPlaybackConfirm } from './playbackConfirm'
 import { useScoreTrackMix } from './useScoreTrackMix'
 
@@ -19,6 +20,7 @@ let sounding: { pause: () => void } | null = null
 export function resetScorePlaybackSession(): void {
   scorePlaybackUnsupported.value = false
   sounding = null
+  clearPlaybackSnapshot()
 }
 
 export type ScorePlaybackSource = {
@@ -27,6 +29,8 @@ export type ScorePlaybackSource = {
   getStart: () => number
   getEnd: () => number | undefined
   getTranspose: () => number
+  /** Whether the loaded score carries its own recording with sync points. */
+  getHasRecording?: () => boolean
 }
 
 /**
@@ -49,6 +53,10 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
   const speed = ref(1)
   const loop = ref(false)
   const countIn = ref(false)
+  /** Synth by default, the file's own recording when offered. */
+  const soundSource = ref<ScorePlayerSource>('synth')
+  /** Live alphaTab engine (null without a player); rendered as data-listen-engine. */
+  const soundEngine = ref<ScorePlayerEngine | null>(null)
   let player: ScorePlayer | null = null
   const mix = useScoreTrackMix(source, { wholeSong, getPlayer: () => player })
   const { muted, soloed } = mix
@@ -95,6 +103,16 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
     cursorBar.value = key ? barOfBeatKey(key) : 0
   }
 
+  function stopAndDestroy(): void {
+    if (!player) return
+    try {
+      player.stop()
+    } catch {
+      // Ignore teardown errors after a blocked start.
+    }
+    player.destroy()
+    player = null
+  }
   function dropPlayer(): void {
     ticket++
     pendingAutoplay = false
@@ -104,20 +122,32 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
     // task sees the ticket bump and drops its own player.
     ensureInFlight = null
     loading.value = false
+    soundEngine.value = null
     confirm.reset()
     cursorKey.value = null
     cursorBar.value = 0
-    if (player) {
-      try {
-        player.stop()
-      } catch {
-        // Ignore teardown errors after a blocked start.
-      }
-      player.destroy()
-      player = null
-    }
+    stopAndDestroy()
     if (sounding === self) sounding = null
     playing.value = false
+    publishPlaybackDebug(null, soundSource.value, null, state.value)
+    clearPlaybackSnapshot()
+  }
+  /** Switch Sintetizador/Gravação: stops playback but keeps the cursor. */
+  function setSoundSource(next: ScorePlayerSource): void {
+    if (destroyed || soundSource.value === next) return
+    if (next === 'recording' && !source.getHasRecording?.()) return
+    ticket++
+    pendingAutoplay = false
+    pendingTap = null
+    ensureInFlight = null
+    loading.value = false
+    soundEngine.value = null
+    confirm.reset()
+    stopAndDestroy()
+    if (sounding === self) sounding = null
+    playing.value = false
+    soundSource.value = next
+    publishPlaybackDebug(player, soundSource.value, soundEngine.value, state.value)
   }
 
   function fail(): void {
@@ -157,6 +187,7 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
       loading.value = false
       return
     }
+    if (soundSource.value === 'recording' && !source.getHasRecording?.()) soundSource.value = 'synth'
     loading.value = true
     try {
       // The engine (worker, worklet, SoundFont) loads here, on the first ▶ —
@@ -175,12 +206,29 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
         end: source.getEnd(),
         transpose: source.getTranspose(),
         isolateTrack: !wholeSong,
+        source: soundSource.value,
       })
       if (my !== ticket || destroyed || !barOpen.value) {
         next.destroy()
         return
       }
       player = next
+      installPlaybackSnapshot((): ScorePlaybackDebug | null => {
+        if (destroyed || !player) return null
+        try {
+          const snap = player.debug
+          return {
+            source: soundSource.value, engine: soundEngine.value, state: state.value,
+            timePosition: snap.timePosition, tickPosition: snap.tickPosition,
+            playbackSpeed: snap.playbackSpeed, isLooping: snap.isLooping,
+            rangeStart: snap.rangeStart, rangeEnd: snap.rangeEnd,
+            audioTime: snap.audioTime, audioRate: snap.audioRate,
+          }
+        } catch {
+          return null
+        }
+      })
+      publishPlaybackDebug(player, soundSource.value, soundEngine.value, state.value)
       player.onState((nextState) => {
         if (destroyed) return
         if (nextState === 'playing') {
@@ -192,10 +240,22 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
           if (owned) sounding = null
           confirm.notePaused(owned)
         }
+        publishPlaybackDebug(player, soundSource.value, soundEngine.value, state.value)
       })
       player.onPosition(({ ms, tick }) => {
         barEl?.setAttribute('data-listen-tick', String(tick))
-        confirm.notePosition(ms, tick)
+        // Gravação confirms on backing-track media time, not the synth clock.
+        let confirmMs = ms
+        if (soundSource.value === 'recording') {
+          try {
+            const audioMs = player?.debug?.audioTime
+            if (audioMs !== null && audioMs !== undefined && audioMs > 0) confirmMs = audioMs
+          } catch {
+            // Fall back to the engine position when the audio element is gone.
+          }
+        }
+        confirm.notePosition(confirmMs, tick)
+        publishPlaybackDebug(player, soundSource.value, soundEngine.value, state.value)
       })
       player.onBeat((beat) => {
         if (destroyed) return
@@ -236,6 +296,11 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
         return
       }
       loading.value = false
+      try {
+        soundEngine.value = (next as { engineMode?: ScorePlayerEngine | null }).engineMode ?? null
+      } catch {
+        soundEngine.value = null
+      }
       // A tap that landed while the engine was loading wins over the excerpt
       // start; otherwise playback (re)starts at the excerpt start and the
       // beat events take over from the first beat on.
@@ -265,6 +330,7 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
         confirm.requestPlay()
         player.play()
       }
+      publishPlaybackDebug(player, soundSource.value, soundEngine.value, state.value)
     } catch {
       if (my !== ticket || destroyed) return
       fail()
@@ -361,11 +427,13 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
   function setSpeed(ratio: number): void {
     speed.value = ratio
     player?.setSpeed(ratio)
+    publishPlaybackDebug(player, soundSource.value, soundEngine.value, state.value)
   }
 
   function setLoop(on: boolean): void {
     loop.value = on
     player?.setLoop(on)
+    publishPlaybackDebug(player, soundSource.value, soundEngine.value, state.value)
   }
 
   function setCountIn(on: boolean): void {
@@ -424,6 +492,7 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
     loop.value = false
     countIn.value = false
     mix.resetMix()
+    soundSource.value = 'synth'
     barOpen.value = false
   }
 
@@ -466,6 +535,8 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
     speed,
     loop,
     countIn,
+    soundSource,
+    soundEngine,
     state,
     cursorKey,
     cursorBar,
@@ -486,6 +557,7 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
     setTrackSolo,
     soloReadingTrack,
     muteReadingTrack,
+    setSoundSource,
     close,
   }
 }

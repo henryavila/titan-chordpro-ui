@@ -3,6 +3,7 @@ import chordsUrl from '../../fixtures/notation/chords.gp?url'
 import fullSongUrl from '../../fixtures/notation/full-song.gp?url'
 import notesUrl from '../../fixtures/notation/notes.gp?url'
 import repeatUrl from '../../fixtures/notation/repeat-alternate-endings.gp?url'
+import syncpointsUrl from '../../fixtures/notation/syncpoints.gp?url'
 
 /**
  * Novidades do alphaTab: one card per new Guitar Pro / MusicXML feature.
@@ -12,7 +13,7 @@ import repeatUrl from '../../fixtures/notation/repeat-alternate-endings.gp?url'
  * `criar-cifra` is the exception: an empty chart, so the musician starts
  * from the empty screen and builds the chart from a file.
  */
-export type NovidadeId = 'ritornelo' | 'trecho' | 'transpor' | 'compasso' | 'exibicao' | 'exibicao-layouts' | 'criar-cifra' | 'alphatex' | 'ouvir' | 'ouvir-partitura'
+export type NovidadeId = 'ritornelo' | 'trecho' | 'transpor' | 'compasso' | 'exibicao' | 'exibicao-layouts' | 'criar-cifra' | 'alphatex' | 'ouvir' | 'gravacao' | 'ouvir-partitura'
 
 /** Stable score refs used inside the novidade charts, served from bundled fixtures. */
 export const NOVIDADE_SCORES: Record<string, string> = {
@@ -22,6 +23,7 @@ export const NOVIDADE_SCORES: Record<string, string> = {
   'novidade/ouvir-partitura.gp': fullSongUrl,
   'novidade/notes.gp': notesUrl,
   'novidade/chords.gp': chordsUrl,
+  'novidade/syncpoints.gp': syncpointsUrl,
 }
 
 export function resolveNovidadeScore(src: string): string | undefined {
@@ -91,6 +93,14 @@ export function novidadeChart(novidade: string | null): string | null {
     // download as WAV from Baixar áudio do trecho.
     return withScore(
       '{x_titan_score: src="novidade/ouvir-solo.gp" track=5 start=46 end=49 name="Ouvir o solo"}',
+    )
+  }
+  if (novidade === 'gravacao') {
+    // A Steel Guitar excerpt whose file carries its own recording with sync
+    // points: in Ouvir the bar offers Gravação next to Sintetizador, and the
+    // cursor follows the recording through the sync points.
+    return withScore(
+      '{x_titan_score: src="novidade/syncpoints.gp" track=1 start=1 end=4 name="Partitura seguindo a gravação"}',
     )
   }
   if (novidade === 'ouvir-partitura') {
