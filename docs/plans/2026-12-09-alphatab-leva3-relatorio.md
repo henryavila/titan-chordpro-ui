@@ -80,6 +80,5 @@ repetições (`--repeat-each`) sob carga. Tratei como defeito, não como ruído:
 
 ## Pendências pequenas (não bloqueiam)
 
-- `playbackConfirm.ts:169`: na Gravação, o ramo de seek grava tempo da partitura numa variável de tempo do áudio (sobrescrita no caminho normal; sem efeito visível encontrado).
-- Falta teste do re-ancoramento da confirmação na Gravação (pausa tarde → toque numa nota anterior → ▶).
+- ~~Base de tempo da Gravação e teste do re-ancoramento~~ — resolvido no CL4 (Flash, revisão Sonnet), integrado.
 - Cota: Gemini volta 14/12, Codex 11/12.
