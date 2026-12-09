@@ -32,4 +32,10 @@ export type ScoreHost = {
   canListen: boolean
   /** Open the Ouvir bar under the card title. */
   openListen: () => void
+  /** Offline audio render in progress. */
+  audioBusy?: boolean
+  /** Offline audio render failure (one line in the menu, nothing downloaded). */
+  audioError?: string
+  /** Render the excerpt to WAV with the Ouvir sound at a speed ratio. */
+  downloadExcerptAudio?: (speed: number) => void
 }

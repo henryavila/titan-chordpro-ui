@@ -43,6 +43,8 @@ const emit = defineEmits<{
     :can-edit="!!canEdit"
     :can-delete="!!canDelete"
     :can-listen="host?.canListen ?? false"
+    :audio-busy="host?.audioBusy ?? false"
+    :audio-error="host?.audioError ?? ''"
     @view="view => { if (host) host.view = view }"
     @rhythm="value => host?.setRhythm(value)"
     @notes="value => host?.setNoteNames(value)"
@@ -55,5 +57,6 @@ const emit = defineEmits<{
     @remove="emit('remove')"
     @read-song="emit('readSong')"
     @listen="host?.openListen()"
+    @download-audio="host?.downloadExcerptAudio?.($event)"
   />
 </template>
