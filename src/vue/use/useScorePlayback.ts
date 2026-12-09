@@ -1,6 +1,7 @@
 import { beatStartTick, type ScorePlayer, type ScorePlayerEngine, type ScorePlayerSource } from '../chart/score-player'
 import { barOfBeatKey, beatKeyOf, type ScoreBeatKey } from '../chart/score-beat-map'
 import { installPlaybackSnapshot, publishPlaybackDebug, clearPlaybackSnapshot, type ScorePlaybackDebug } from './score-playback-debug'
+import { advancePlaybackConfirm } from './playbackConfirm'
 import {
   bindScorePlaybackLifecycle,
   createScorePlaybackCore,
@@ -106,6 +107,7 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
     ensureInFlight = null
     loading.value = false
     soundEngine.value = null
+    confirm.setRecording(next === 'recording')
     confirm.reset()
     stopAndDestroy()
     releaseSounding(self)
@@ -206,17 +208,7 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
       })
       player.onPosition((pos) => {
         barElBox.current?.setAttribute('data-listen-tick', String(pos.tick))
-        // Gravação confirms on backing-track media time, not the synth clock.
-        let confirmMs = pos.ms
-        if (soundSource.value === 'recording') {
-          try {
-            const audioMs = player?.debug?.audioTime
-            if (audioMs !== null && audioMs !== undefined && audioMs > 0) confirmMs = audioMs
-          } catch {
-            // Fall back to the engine position when the audio element is gone.
-          }
-        }
-        confirm.notePosition(confirmMs, pos.tick, pos.isSeek)
+        advancePlaybackConfirm(confirm, soundSource.value === 'recording', pos, () => player?.debug?.audioTime)
         publishPlaybackDebug(player, soundSource.value, soundEngine.value, state.value)
       })
       player.onBeat((beat) => {
@@ -288,6 +280,7 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
       if (pauseEpoch !== pauseAtStart) return // ❚❚ won while loading: stay paused.
       if (shouldPlay && player) {
         takeSounding(self)
+        confirm.setRecording(soundSource.value === 'recording')
         confirm.requestPlay()
         player.play()
       }
@@ -357,6 +350,7 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
       return
     }
     takeSounding(self)
+    confirm.setRecording(soundSource.value === 'recording')
     confirm.requestPlay()
     player.play()
   }

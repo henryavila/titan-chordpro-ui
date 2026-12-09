@@ -341,7 +341,15 @@ export async function scorePlayerAvailable(): Promise<boolean> {
   }
 }
 
-function waitForAudibleProgress(api: AlphaTabApi, timeoutMs: number): Promise<boolean> {
+/**
+ * Audible-start probe shared by the Ouvir check and (indirectly) the WAV
+ * export: resolves true once non-seek position time advances past zero.
+ * A seek (repositioning to the range start) is not audible progress.
+ *
+ * Exported for tests: proves the seek guard, so removing `!args.isSeek`
+ * fails the seek-only case below instead of silently passing.
+ */
+export function waitForAudibleProgress(api: AlphaTabApi, timeoutMs: number): Promise<boolean> {
   if (timeoutMs <= 0) return Promise.resolve(false)
   return new Promise<boolean>((resolve) => {
     let settled = false

@@ -17,9 +17,12 @@ let sounding: { pause: () => void } | null = null
 
 /** This card takes the session, pausing whoever sounded before. */
 export function takeSounding(self: { pause: () => void }): void {
-  // Claim the session before pausing the previous card: its engine answers
-  // pause() synchronously, so pausing first would still see the old owner
-  // and keep a `starting` confirmation stuck on "Carregando som…".
+  // Claim the session before pausing the previous card: the Gravação
+  // backing track answers pause() synchronously (its local player flips the
+  // state inside the call), so pausing first would still see the old owner
+  // and keep a `starting` confirmation stuck on "Carregando som…". The
+  // synthesizer posts to its worker and answers later, after the session
+  // already moved — claiming first keeps both paths from sticking.
   const prev = sounding
   sounding = self
   if (prev && prev !== self) prev.pause()
@@ -128,6 +131,7 @@ export function createScorePlaybackCore(
     countIn.value = false
     mix.resetMix()
     soundSource.value = 'synth'
+    confirm.setRecording(false)
     barOpen.value = false
   }
 

@@ -42,6 +42,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Aba escondida pausa o Ouvir:** trocar de aba ou minimizar o navegador com a música tocando pausa o som na hora; voltar não retoma sozinho.
 - **Voltar à aba não corta o começo do Ouvir:** mostrar a aba de novo no meio do carregamento do play não cancela mais o começo — antes a barra podia ficar parada no pausado com o som tocando. Esconder continua pausando na hora.
 - **Faixas some na Gravação:** com a fonte **Gravação** na partitura inteira, o botão **Faixas** some — a gravação do arquivo não obedece Solo e Mudo, então mostrar seria enganar. Voltando para **Sintetizador**, as Faixas voltam com a escolha guardada.
+- **Abrir um segundo Ouvir não prende o primeiro no carregando:** com um solo ainda mostrando **Carregando som…**, apertar o play de outro solo agora solta o primeiro de volta para o play parado — antes ele ficava preso no carregando com o botão desligado até fechar a barra.
+- **Tocar na nota enquanto carrega não finge que está tocando:** apertar notas com a barra ainda em **Carregando som…** não acende mais a pausa (❚❚) em silêncio — a barra segue carregando até o som engatar de verdade, e só então mostra tocando com o cursor andando. Na **Gravação**, onde o toque só move o cursor, dois toques seguidos também não adiantam mais a confirmação sem som.
+- **Cada Gravação acompanha o próprio áudio:** com duas barras em **Gravação** abertas, cada uma lê o tempo do próprio áudio — antes a segunda podia ler o tempo parado da primeira e ficar presa no **Carregando som…** mesmo com o som pronto.
 
 ## [1.0.0] - 2026-12-05
 
