@@ -47,11 +47,25 @@ function clampSpeed(ratio: number | undefined): number {
  * never a tempo scale. So the isolated copy itself plays slower at a lower
  * tempo — the same pitch stretched in time, like Ouvir at that speed.
  */
-function applySpeedToTempo(score: model.Score, speed: number): void {
-  const writable = score as { tempo: number }
-  writable.tempo *= speed
+function applySpeedToTempo(
+  alpha: typeof import('@coderline/alphatab'),
+  score: model.Score,
+  speed: number,
+): void {
+  // Score.tempo is a derived getter (the first tempo automation, or 120),
+  // so only the automations are scaled — same pitch stretched in time.
+  const initial = score.tempo > 0 ? score.tempo : 120
   for (const bar of score.masterBars) {
     for (const automation of bar.tempoAutomations) automation.value *= speed
+  }
+  const first = score.masterBars[0]
+  if (first && !first.tempoAutomations.some((automation) => automation.ratioPosition === 0)) {
+    // No explicit tempo at the downbeat: pin the carried tempo, scaled.
+    const automation = new alpha.model.Automation()
+    automation.type = alpha.model.AutomationType.Tempo
+    automation.value = initial * speed
+    automation.ratioPosition = 0
+    first.tempoAutomations.unshift(automation)
   }
 }
 
@@ -143,7 +157,7 @@ export async function exportExcerptAudio(
   const { alpha, assets } = await loadScoreEngine()
   // Private isolated copy: the caller's score keeps its tempo and links.
   const copy = copyScoreForExcerpt(alpha, options.score, options.track, options.start, options.end)
-  applySpeedToTempo(copy, speed)
+  applySpeedToTempo(alpha, copy, speed)
 
   const settings = buildExcerptApiSettings(alpha, assets, {
     start: options.start,

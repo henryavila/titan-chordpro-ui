@@ -148,7 +148,7 @@ describe('Baixar áudio do trecho', () => {
     const gate = new Promise<unknown>((resolve) => {
       resolveLoad = resolve
     })
-    vi.mocked(loadNotation).mockImplementationOnce(() => gate)
+    ;(loadNotation as unknown as ReturnType<typeof vi.fn>).mockImplementationOnce(() => gate)
     const wrapper = mountCard()
     await wrapper.get('button.titan-chordpro-score-more-trigger').trigger('click')
     await flushPromises()

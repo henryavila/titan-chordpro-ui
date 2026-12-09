@@ -62,7 +62,7 @@ Query legado `?modes=` ainda funciona (`content`→`persisted`, `both`→`local`
 | `/standalone.html?novidade=exibicao-layouts` | Exibição no solo: um trecho de 8 compassos da guitarra de `full-song.gp`. Nos três pontinhos, abra Exibição e experimente Mais faixas, Uma linha só e Quebra do arquivo |
 | `/standalone.html?novidade=criar-cifra` | Criar cifra do arquivo: cifra nova; na tela vazia, Guitar Pro / MusicXML → Criar cifra deste arquivo monta o rascunho direto. O cartão também baixa `beat-lyrics.gp` para testar |
 | `/standalone.html?novidade=alphatex` | Notação alphaTex na cifra: cifra com um bloco `{x_titan_start_of_score: format=alphatex}` (bend e slide). Desenha em TAB/Partitura sem arquivo externo e acompanha transposição e PDF |
-| `/standalone.html?novidade=ouvir` | Ouvir o solo: um trecho de 4 compassos da guitarra de `full-song.gp`. Nos três pontinhos, toque em Ouvir: a barra toca o trecho, com velocidade, repetição e contagem |
+| `/standalone.html?novidade=ouvir` | Ouvir o solo: um trecho de 4 compassos da guitarra de `full-song.gp`. Nos três pontinhos, toque em Ouvir: a barra toca o trecho, com velocidade, repetição e contagem; em Baixar áudio do trecho, o mesmo som sai em WAV |
 
 **Áudio de referência (lab)**
 

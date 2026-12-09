@@ -86,7 +86,8 @@ export function novidadeChart(novidade: string | null): string | null {
   }
   if (novidade === 'ouvir') {
     // A 4-bar chorus excerpt on the distortion guitar (track 5): short enough
-    // to audition, long enough to feel speed, loop and count-in.
+    // to audition, long enough to feel speed, loop and count-in — and to
+    // download as WAV from Baixar áudio do trecho.
     return withScore(
       '{x_titan_score: src="novidade/ouvir-solo.gp" track=5 start=46 end=49 name="Ouvir o solo"}',
     )
