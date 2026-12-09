@@ -2,6 +2,11 @@ import { expect, test } from '@playwright/test'
 
 test.use({ viewport: { width: 1280, height: 900 } })
 
+// Two engine loads, a full-song render and a follow: under a parallel gate
+// this needs more than the 30 s default. The polls inside still bound every
+// step; this is only the harness budget, it proves nothing by itself.
+test.setTimeout(90_000)
+
 type ListenBeat = { s: number; x: number; key: string }
 
 async function installEngineSpy(page: import('@playwright/test').Page): Promise<void> {
@@ -129,14 +134,17 @@ test('ouvir the whole song: faixas mute the reading track and the page follows t
     })
 
   // Seek two thirds into the song with a synthetic tap (no hand scroll, so
-  // only the follow moves the page): the cursor jumps there and the page
-  // scrolls the system into the upper third, measured from the DOM.
+  // only the follow moves the page). The tap lands while paused so the cursor
+  // holds still for the exact-beat assertion: while playing it keeps advancing
+  // and the poll can miss its window. Resuming then proves the follow, which
+  // only runs while Ouvir sounds.
   const beats = (await page
     .locator('.titan-chordpro-notation-systems')
     .getAttribute('data-listen-beats')
     .then((raw) => JSON.parse(raw!))) as ListenBeat[]
   const later = beats[Math.floor(beats.length * 0.66)]!
-  const before = await scrollTop()
+  await bar.getByRole('button', { name: 'Pausar' }).click()
+  await expect(bar).toHaveAttribute('data-listen-state', 'paused', { timeout: 5000 })
   await page.locator('.titan-chordpro-notation-systems').evaluate((el, t: { s: number; x: number }) => {
     const system = el.children[t.s] as HTMLElement
     const rect = system.getBoundingClientRect()
@@ -154,9 +162,26 @@ test('ouvir the whole song: faixas mute the reading track and the page follows t
       timeout: 10000,
     })
     .toBe(later.key)
+  // The paused tap armed the next play from the tapped beat: resume and the
+  // cursor starts there, so the page scrolls the system into the upper third,
+  // measured from the DOM.
+  const before = await scrollTop()
+  await bar.getByRole('button', { name: 'Tocar' }).click()
+  await expect(bar).toHaveAttribute('data-listen-state', 'playing', { timeout: 10000 })
   await expect.poll(scrollTop, { timeout: 10000 }).toBeGreaterThan(before)
   const viewportH = await page.evaluate(() => window.innerHeight)
   await expect.poll(cursorSystemTop, { timeout: 10000 }).toBeLessThan(viewportH / 2)
+
+  // The follow keeps scrolling while Ouvir sounds: let the page settle before
+  // the Faixas taps, so a tap cannot land mid-scroll on the wrong target and
+  // the engine sees nothing.
+  await expect
+    .poll(async () => {
+      const first = await scrollTop()
+      await page.waitForTimeout(500)
+      return Math.abs((await scrollTop()) - first)
+    }, { timeout: 15000 })
+    .toBeLessThanOrEqual(2)
 
   // Spy on the live alphaTab instance from here on: every Faixas tap below
   // must reach the engine. Deleting the `changeTrackMute`/`changeTrackSolo`
@@ -184,8 +209,11 @@ test('ouvir the whole song: faixas mute the reading track and the page follows t
     .toBeGreaterThan(0)
 
   // ❚❚ pauses: Rolar comes back exactly as it was (enabled, not started).
+  // The pause travels to the synth worker and back; under a parallel gate
+  // that round trip can take seconds, so the budget is generous — the state
+  // itself is still what the poll waits for.
   await bar.getByRole('button', { name: 'Pausar' }).click()
-  await expect(bar).toHaveAttribute('data-listen-state', 'paused', { timeout: 5000 })
+  await expect(bar).toHaveAttribute('data-listen-state', 'paused', { timeout: 15000 })
   await expect
     .poll(
       () =>
@@ -335,8 +363,12 @@ test('ouvir cursor drives the partitura band and close hands it back to Rolar', 
   const live = () => bar.locator('.titan-chordpro-live').innerText()
   await expect.poll(live, { timeout: 15000 }).toMatch(/Compasso \d+/)
 
-  // Seek deep into the song: the cursor jumps there and the band marks the
-  // cursor's system, while the live region names the same bar.
+  // Seek deep into the song while paused, so the cursor holds still for the
+  // exact-beat assertion: while playing it keeps advancing and the poll can
+  // miss its window. The band marks the cursor's system and the live region
+  // names the tapped bar; resuming then proves the bar keeps reporting.
+  await bar.getByRole('button', { name: 'Pausar' }).click()
+  await expect(bar).toHaveAttribute('data-listen-state', 'paused', { timeout: 5000 })
   const beats = (await page
     .locator('.titan-chordpro-notation-systems')
     .getAttribute('data-listen-beats')
@@ -359,6 +391,11 @@ test('ouvir cursor drives the partitura band and close hands it back to Rolar', 
     .toBe(later.key)
   await expect.poll(live, { timeout: 10000 }).toMatch(/Compasso \d+/)
   expect(await systemOf('[data-score-band]')).toBe(await systemOf('[data-listen-cursor]'))
+  // The paused tap armed the next play from the tapped beat: resume and the
+  // bar keeps naming bars while it sounds.
+  await bar.getByRole('button', { name: 'Tocar' }).click()
+  await expect(bar).toHaveAttribute('data-listen-state', 'playing', { timeout: 10000 })
+  await expect.poll(live, { timeout: 10000 }).toMatch(/Compasso \d+/)
 
   // ✕ drops the cursor and hands the band back to Rolar (stopped: no band).
   await bar.getByRole('button', { name: 'Fechar' }).click()

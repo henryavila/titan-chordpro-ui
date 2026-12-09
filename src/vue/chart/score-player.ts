@@ -191,8 +191,12 @@ function getWorkerFromPlayer(player: unknown): Worker | undefined {
  * In WebKit, calling pause/stop/destroy before alphaTab's async audioWorklet.addModule
  * resolves calls AudioBufferSourceNode.stop(0) before start(0) and throws InvalidStateError.
  * Defer output pause until the pending source has started.
+ *
+ * Exported for tests: the browser suite cannot drive alphaTab's worklet
+ * timing, so the unit tests below pin the overlapping-play behaviour with
+ * a fake output.
  */
-function guardWorkletPauseRace(player: unknown): void {
+export function guardWorkletPauseRace(player: unknown): void {
   const output = (player as { output?: unknown } | null | undefined)?.output as
     | {
         play?: () => void
@@ -210,6 +214,14 @@ function guardWorkletPauseRace(player: unknown): void {
   let pendingStart = false
   let pauseDeferred = false
   let outputDestroyed = false
+  /**
+   * Nodes already started. Every output.play() schedules its own async
+   * worklet creation, and every pending creation starts the CURRENT node —
+   * so a pause (or a paused tap) followed by play while the worklet still
+   * spins up starts the same node twice and throws "Cannot call start more
+   * than once". The first start wins; the stale continuations stay silent.
+   */
+  const started = new WeakSet<AudioBufferSourceNode>()
 
   output.play = () => {
     pauseDeferred = false
@@ -223,7 +235,9 @@ function guardWorkletPauseRace(player: unknown): void {
     const origStart = src.start.bind(src)
     src.start = (...args: Parameters<AudioBufferSourceNode['start']>) => {
       pendingStart = false
+      if (started.has(src)) return
       const res = origStart(...args)
+      started.add(src)
       if (pauseDeferred || outputDestroyed) {
         pauseDeferred = false
         queueMicrotask(() => {
@@ -840,12 +854,21 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
       if (!destroyed && api) api.countInVolume = desiredCountIn ? 1 : 0
     },
     setTrackMute(track: number, mute: boolean) {
-      desiredMute.set(track, Boolean(mute))
-      if (!destroyed && api && isReady && copy) applyTrackMix(api, copy)
+      const next = Boolean(mute)
+      desiredMute.set(track, next)
+      // One track only: re-applying the whole map here turns every Faixas tap
+      // into O(tracks²) engine calls (hundreds of worker messages that jank
+      // the follow). The full map is applied once, when the engine is ready.
+      if (!destroyed && api && isReady && copy) {
+        applyTrackMixToEngine(api, copy, new Map([[track, next]]), new Map())
+      }
     },
     setTrackSolo(track: number, solo: boolean) {
-      desiredSolo.set(track, Boolean(solo))
-      if (!destroyed && api && isReady && copy) applyTrackMix(api, copy)
+      const next = Boolean(solo)
+      desiredSolo.set(track, next)
+      if (!destroyed && api && isReady && copy) {
+        applyTrackMixToEngine(api, copy, new Map(), new Map([[track, next]]))
+      }
     },
     onState(cb) {
       stateListeners.add(cb)

@@ -9,6 +9,7 @@ import {
   beatStartTick,
   computePlaybackRange,
   createScorePlayer,
+  guardWorkletPauseRace,
   scorePlayerAvailable,
   type MasterBarTick,
 } from '../../src/vue/chart/score-player'
@@ -202,5 +203,67 @@ describe('applyTrackMixToEngine', () => {
     applyTrackMixToEngine(live, score, new Map([[99, true]]), new Map([[99, true]]))
     expect(live.changeTrackMute).not.toHaveBeenCalled()
     expect(live.changeTrackSolo).not.toHaveBeenCalled()
+  })
+})
+
+describe('guardWorkletPauseRace', () => {
+  /**
+   * Fake alphaTab output with alphaTab's async worklet semantics: every
+   * play() schedules its own creation, and each pending creation starts the
+   * CURRENT node when it lands. A real node throws when started twice, like
+   * WebKit's AudioBufferSourceNode.
+   */
+  function overlappingOutput() {
+    const starts: string[] = []
+    let pending: Array<() => void> = []
+    let nodes = 0
+    const box: { source: { start: () => void } | null; pauseCalls: number } = {
+      source: null,
+      pauseCalls: 0,
+    }
+    const output = {
+      get source() {
+        return box.source
+      },
+      play() {
+        nodes += 1
+        const id = `node-${nodes}`
+        box.source = {
+          start: () => {
+            starts.push(id)
+            if (starts.filter((s) => s === id).length > 1) {
+              throw new Error('Cannot call start more than once.')
+            }
+          },
+        }
+        pending.push(() => box.source?.start())
+      },
+      pause() {
+        box.pauseCalls += 1
+      },
+    }
+    return { output, starts, pauseCalls: () => box.pauseCalls, flush: () => pending.splice(0).forEach((fn) => fn()) }
+  }
+
+  it('starts the current node only once when play calls overlap', () => {
+    const { output, starts, flush } = overlappingOutput()
+    guardWorkletPauseRace({ output })
+    output.play()
+    output.pause()
+    output.play()
+    expect(() => flush()).not.toThrow()
+    expect(starts).toHaveLength(1)
+  })
+
+  it('still starts a fresh node after a settled play', () => {
+    const { output, starts, pauseCalls, flush } = overlappingOutput()
+    guardWorkletPauseRace({ output })
+    output.play()
+    flush()
+    output.pause()
+    output.play()
+    flush()
+    expect(starts).toHaveLength(2)
+    expect(pauseCalls()).toBe(1)
   })
 })

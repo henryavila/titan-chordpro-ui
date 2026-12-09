@@ -413,6 +413,9 @@ function onNotationTap(event: MouseEvent): void {
 
 let lastUserScroll = 0
 let programmaticUntil = 0
+/** Last target the follow asked for: the cursor advances every beat, so a
+ * target that barely moved must not restart the in-flight smooth scroll. */
+let followTarget = -1
 function markUserScroll(): void {
   if (Date.now() < programmaticUntil) return
   lastUserScroll = Date.now()
@@ -449,10 +452,16 @@ function followCursor(): void {
 /** Whole-song reading: keep the cursor's system in view while Ouvir plays. */
 function followPage(): void {
   const pos = cursorPos.value
-  if (!props.lockScore || !pos || !playback.playing.value) return
+  if (!props.lockScore || !pos || !playback.playing.value) {
+    followTarget = -1
+    return
+  }
   if (typeof document === 'undefined' || document.hidden) return
   // The musician just scrolled by hand: hold the follow for 3 s.
-  if (Date.now() - lastUserScroll < 3000) return
+  if (Date.now() - lastUserScroll < 3000) {
+    followTarget = -1
+    return
+  }
   const scroller = host.value?.closest('.titan-chordpro-scroll') as HTMLElement | null
   const systemEl = host.value?.children[pos.system] as HTMLElement | undefined
   if (!scroller || !systemEl) return
@@ -463,7 +472,16 @@ function followPage(): void {
     0,
     scroller.scrollTop + (systemRect.top - scrollerRect.top) - scroller.clientHeight * 0.25,
   )
-  if (Math.abs(target - scroller.scrollTop) < 8) return
+  if (Math.abs(target - scroller.scrollTop) < 8) {
+    followTarget = target
+    return
+  }
+  // The cursor advances every beat: restarting the smooth scroll for a target
+  // that barely moved keeps the page in perpetual motion (and starves the
+  // taps that land while it sounds). Let the in-flight animation land; a new
+  // scroll starts once the target really moved, e.g. at a system crossing.
+  if (followTarget >= 0 && Math.abs(target - followTarget) < 8) return
+  followTarget = target
   programmaticUntil = Date.now() + 1500
   try {
     scroller.scrollTo({ top: target, behavior: 'smooth' })
