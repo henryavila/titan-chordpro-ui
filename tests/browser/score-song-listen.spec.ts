@@ -87,8 +87,11 @@ test('ouvir the whole song: faixas mute the reading track and the page follows t
     ;(window as unknown as Record<string, unknown>).__TITAN_SCORE_ENGINE_HOOK__ = true
   })
 
-  await page.goto('/?chart=song-full')
+  await page.goto('/?chart=song-full&strum=1')
   await expect(page.getByText('Linha da cifra com acordes')).toBeVisible()
+  // Chart transposition the whole-song engine must carry to every track.
+  await page.locator('[data-transpose-up]').click()
+  await page.locator('[data-transpose-up]').click()
   await page.getByRole('button', { name: 'Partitura da música' }).click()
   await expect(page.locator('[data-titan-chordpro-reading]')).toHaveAttribute(
     'data-titan-chordpro-reading',
@@ -105,6 +108,15 @@ test('ouvir the whole song: faixas mute the reading track and the page follows t
   const bar = page.getByRole('toolbar', { name: 'Ouvir a partitura' })
   await expect(bar).toBeVisible()
 
+  // Spy on the live alphaTab instance from here on — before ▶, so the
+  // initial whole-song setup (every track rendered, no solo isolation) is
+  // captured too: installing only after playback would hide an
+  // isolated-track regression. The install polls for the engine the first ▶
+  // creates, so start it now and await it after ▶. Deleting the
+  // `changeTrackMute`/`changeTrackSolo` call in `applyTrackMixToEngine` (or
+  // its call site) leaves these empty.
+  const spyReady = installEngineSpy(page)
+
   // No isolation: the bar offers Faixas with Solo/Mudo per file track.
   await bar.getByRole('button', { name: 'Faixas' }).click()
   const faixas = page.getByRole('group', { name: 'Faixas' })
@@ -115,7 +127,30 @@ test('ouvir the whole song: faixas mute the reading track and the page follows t
   await expect(leitura).toHaveCount(1)
 
   await bar.getByRole('button', { name: 'Tocar' }).click()
+  await spyReady
   await expect(bar).toHaveAttribute('data-listen-state', 'playing', { timeout: 30000 })
+
+  // Whole-song engine, proven on the live instance: every track renders and
+  // the chart transposition (+2 above) reaches every one of them. Rendering
+  // only the reading track, or moving only its pitch, fails these polls.
+  const engineSetup = () =>
+    page.locator('[data-titan-chordpro-score-player]').evaluate((host) => {
+      const api = (host as unknown as Record<string, unknown>).__titanScoreApi as
+        | { score?: { tracks?: unknown[] }; settings?: { notation?: { transpositionPitches?: unknown } } }
+        | undefined
+      if (!api?.score || !api?.settings) return null
+      const tracks = Array.isArray(api.score.tracks) ? api.score.tracks.length : -1
+      const pitches = Array.isArray(api.settings?.notation?.transpositionPitches)
+        ? (api.settings.notation.transpositionPitches as number[])
+        : null
+      return { tracks, pitches }
+    })
+  await expect.poll(engineSetup, { timeout: 15000 }).not.toBeNull()
+  const setup = (await engineSetup())!
+  expect(setup.tracks).toBeGreaterThan(1)
+  expect(setup.pitches).not.toBeNull()
+  expect(setup.pitches).toHaveLength(setup.tracks)
+  for (const pitch of setup.pitches!) expect(pitch).toBe(2)
 
   // While Ouvir plays, Rolar is parked with the reason in its accessible label.
   const parkedOff = () =>
@@ -190,11 +225,6 @@ test('ouvir the whole song: faixas mute the reading track and the page follows t
     }, { timeout: 15000 })
     .toBeLessThanOrEqual(2)
 
-  // Spy on the live alphaTab instance from here on: every Faixas tap below
-  // must reach the engine. Deleting the `changeTrackMute`/`changeTrackSolo`
-  // call in `applyTrackMixToEngine` (or its call site) leaves these empty.
-  await installEngineSpy(page)
-
   // "Tudo menos esta faixa" mutes the reading track (file track 5) on the
   // engine itself, and unmutes the rest so the band is really heard again.
   await expect(bar).toHaveAttribute('data-listen-state', 'playing', { timeout: 5000 })
@@ -219,10 +249,12 @@ test('ouvir the whole song: faixas mute the reading track and the page follows t
   // The pause travels to the synth worker and back; under a parallel gate
   // that round trip can take seconds, so the budget is generous — the state
   // itself is still what the poll waits for.
-  // ALPHATAB-L4 fix 5: while the page follows the cursor the sticky bar sits
-  // just below the top chrome, so the tap must land on ❚❚ itself — never on
-  // the header parked above it. Hit-test with elementFromPoint, then a real
-  // pointer click (no evaluate(el.click()) bypass) proves a finger pauses.
+  // ALPHATAB-L4 fix 6: with the batida strip open the sticky bar parks below
+  // it, so the tap must land on ❚❚ itself — never on the strip covering it.
+  // Hit-test with elementFromPoint, then a real pointer click (no
+  // evaluate(el.click()) bypass) proves a finger pauses with a batida visible.
+  await page.locator('[data-strum-btn]').click()
+  await expect(page.locator('[data-strum-dock]')).toBeVisible()
   const pauseBtn = bar.getByRole('button', { name: 'Pausar' })
   await expect(pauseBtn).toBeVisible()
   await expect
@@ -231,12 +263,17 @@ test('ouvir the whole song: faixas mute the reading track and the page follows t
   const stack = await page.evaluate(() => {
     const toolbar = document.querySelector('[role="toolbar"][aria-label="Ouvir a partitura"]') as HTMLElement | null
     const chrome = document.querySelector('.titan-chordpro-chrome') as HTMLElement | null
+    const dock = document.querySelector('[data-strum-dock]') as HTMLElement | null
     const barRect = toolbar?.getBoundingClientRect()
     const chromeRect = chrome?.getBoundingClientRect()
-    return { barTop: barRect?.top ?? -1, chromeBottom: chromeRect?.bottom ?? -1 }
+    const dockRect = dock?.getBoundingClientRect()
+    return { barTop: barRect?.top ?? -1, chromeBottom: chromeRect?.bottom ?? -1, dockBottom: dockRect?.bottom ?? -1 }
   })
   expect(stack.barTop, `bar top ${stack.barTop} must clear the chrome bottom ${stack.chromeBottom}`).toBeGreaterThanOrEqual(
     stack.chromeBottom - 2,
+  )
+  expect(stack.barTop, `bar top ${stack.barTop} must clear the batida dock bottom ${stack.dockBottom}`).toBeGreaterThanOrEqual(
+    stack.dockBottom - 2,
   )
   const hit = await pauseBtn.evaluate((el) => {
     const r = el.getBoundingClientRect()
@@ -450,11 +487,14 @@ test('ouvir cursor drives the partitura band and close hands it back to Rolar', 
   await expect(page.locator('[data-score-band]')).toHaveCount(0)
 
   // Rolar raises the band again from its own playhead, proving the handoff.
+  // ALPHATAB-L4 fix 6: the Rolar clock runs on timers the harness fakes, so
+  // the band can land after the fixed 2.5 s under a parallel gate — poll for
+  // it (1 failure in 54 runs) instead of asserting it right after the run.
   await page.clock.install()
   await page.getByRole('button', { name: 'Rolar', exact: true }).first().evaluate((el: HTMLButtonElement) => el.click())
   await page.clock.runFor(2500)
-  await expect(page.getByRole('button', { name: 'Parar', exact: true }).first()).toBeVisible()
-  await expect(page.locator('[data-score-band]')).toHaveCount(1)
+  await expect(page.getByRole('button', { name: 'Parar', exact: true }).first()).toBeVisible({ timeout: 10000 })
+  await expect.poll(async () => page.locator('[data-score-band]').count(), { timeout: 15000 }).toBe(1)
 
   expect(errors).toEqual([])
 })

@@ -5,11 +5,13 @@ import { loadNotation } from '../../src/vue/chart/notation-loader'
 import { beatKeyOf, findScoreBeat } from '../../src/vue/chart/score-beat-map'
 import {
   applyTrackMixToEngine,
+  applyWholeSongTransposition,
   beatOnTrackAtTick,
   beatStartTick,
   computePlaybackRange,
   createScorePlayer,
   guardWorkletPauseRace,
+  playbackTrackIndexes,
   scorePlayerAvailable,
   type MasterBarTick,
 } from '../../src/vue/chart/score-player'
@@ -203,6 +205,72 @@ describe('applyTrackMixToEngine', () => {
     applyTrackMixToEngine(live, score, new Map([[99, true]]), new Map([[99, true]]))
     expect(live.changeTrackMute).not.toHaveBeenCalled()
     expect(live.changeTrackSolo).not.toHaveBeenCalled()
+  })
+})
+
+describe('whole-song engine setup', () => {
+  /**
+   * ALPHATAB-L4 fix 6 (F03/F04): the whole-song Partitura player renders
+   * every track and the chart transposition reaches every track — with the
+   * real fixture and the real setup helpers, not a mocked player. An
+   * isolated-track regression (rendering only the reading track, or moving
+   * only its pitch) fails here.
+   */
+  it('renders every track of the full song instead of isolating one', async () => {
+    const score = await loadFixture('full-song.gp')
+    const trackCount = score.tracks.length
+    expect(trackCount).toBeGreaterThan(1)
+    // Solo excerpts isolate the reading track (0-based index for the engine).
+    expect(playbackTrackIndexes(trackCount, 4, true)).toEqual([4])
+    // The whole-song reading renders the whole band.
+    expect(playbackTrackIndexes(trackCount, 4, false)).toEqual(
+      Array.from({ length: trackCount }, (_, i) => i),
+    )
+    // The private playback copy keeps every track of the file.
+    const alpha = await import('@coderline/alphatab')
+    const { copyScoreForExcerpt } = await import('../../src/vue/chart/score-engine')
+    const copy = copyScoreForExcerpt(alpha, score, 5, 1)
+    expect(copy.tracks).toHaveLength(trackCount)
+  })
+
+  it('applies the chart transposition to every track of the whole song', async () => {
+    const score = await loadFixture('full-song.gp')
+    const trackCount = score.tracks.length
+    const alpha = await import('@coderline/alphatab')
+    const { buildExcerptApiSettings } = await import('../../src/vue/chart/score-engine')
+    const assets = { bravura: 'bravura.woff2', sonivox: 'sonivox.sf3' }
+    // Solo excerpt: only the reading track moves with the chart.
+    const solo = buildExcerptApiSettings(alpha, assets, {
+      start: 1,
+      track: 5,
+      trackCount,
+      transpose: -2,
+    })
+    expect(solo.notation.transpositionPitches).toHaveLength(trackCount)
+    expect(solo.notation.transpositionPitches[4]).toBe(-2)
+    // Whole-song reading: the same chart transposition reaches every track.
+    const song = buildExcerptApiSettings(alpha, assets, {
+      start: 1,
+      track: 5,
+      trackCount,
+      transpose: -2,
+    })
+    applyWholeSongTransposition(song, trackCount, -2, false)
+    expect(song.notation.transpositionPitches).toEqual(Array.from({ length: trackCount }, () => -2))
+    // Untouched paths: solo excerpts and untransposed charts keep the helper output.
+    const untouchedSolo = buildExcerptApiSettings(alpha, assets, {
+      start: 1,
+      track: 5,
+      trackCount,
+      transpose: -2,
+    })
+    const beforeSolo = [...untouchedSolo.notation.transpositionPitches]
+    applyWholeSongTransposition(untouchedSolo, trackCount, -2, true)
+    expect(untouchedSolo.notation.transpositionPitches).toEqual(beforeSolo)
+    const untouchedPlain = buildExcerptApiSettings(alpha, assets, { start: 1, track: 5, trackCount })
+    const beforePlain = [...untouchedPlain.notation.transpositionPitches]
+    applyWholeSongTransposition(untouchedPlain, trackCount, 0, false)
+    expect(untouchedPlain.notation.transpositionPitches).toEqual(beforePlain)
   })
 })
 

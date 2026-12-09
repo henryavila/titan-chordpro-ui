@@ -703,25 +703,6 @@ const isLoading = computed(() => props.loading)
 const isEmpty = computed(() => !isLoading.value && !liveSource.value.trim())
 const isPopulated = computed(() => !isLoading.value && !isEmpty.value && !fatal.value)
 /**
- * Zen only fades the chrome. The page pad stays put — reclaiming the band
- * used to shove the line under the eye. Idle auto-hide follows the same rule.
- */
-const {
-  phone,
-  compact,
-  bp,
-  pageMax,
-  padX,
-  chromePad,
-  chromeTop,
-  padBottom,
-  countLeft,
-  countTop, listenTop,
-  dockCtrlH,
-  dockTypeW,
-  dockPlayLabeled,
-} = useChromeLayout({ width, fs, scrolling, visibleDockBottom, headH })
-/**
  * Hard gate: no `{duration:}`, no auto-scroll. A BPM and unmarked chords are
  * not a duration. A chart that fits the frame also has nowhere to go. The
  * button stays live while the scroll runs — that is the only way to stop it.
@@ -769,6 +750,21 @@ const strumH = ref(0)
 let strumRo: ResizeObserver | null = null
 const hasStrum = computed(() => !!strumPattern.value?.slots.length)
 const strumVisible = computed(() => strumOn.value && !!strumPattern.value && !isEdit.value)
+/** Zen only fades the chrome. The page pad stays put — reclaiming the band
+ * used to shove the line under the eye. Idle auto-hide follows the same rule. */
+const {
+  phone,
+  compact,
+  bp,
+  pageMax,
+  padX,
+  chromePad,
+  chromeTop,
+  padBottom,
+  countLeft,
+  countTop, listenTop,
+  dockCtrlH, dockTypeW, dockPlayLabeled,
+} = useChromeLayout({ width, fs, scrolling, visibleDockBottom, headH, strumVisible, strumH })
 watch(hasStrum, (ok) => {
   if (!ok) {
     strumOn.value = false

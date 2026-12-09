@@ -1,37 +1,18 @@
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import type { ScorePlayer, ScorePlayerEngine, ScorePlayerOptions, ScorePlayerSource } from '../chart/score-player'
-import { beatStartTick } from '../chart/score-player'
-import { barOfBeatKey, beatKeyOf, firstBeatKeyOfTrack, type ScoreBeatKey } from '../chart/score-beat-map'
-import { clearPlaybackSnapshot, installPlaybackSnapshot, publishPlaybackDebug, type ScorePlaybackDebug } from './score-playback-debug'
-import { createPlaybackConfirm } from './playbackConfirm'
-import { useScoreTrackMix } from './useScoreTrackMix'
+import { beatStartTick, type ScorePlayer, type ScorePlayerEngine, type ScorePlayerSource } from '../chart/score-player'
+import { barOfBeatKey, beatKeyOf, type ScoreBeatKey } from '../chart/score-beat-map'
+import { installPlaybackSnapshot, publishPlaybackDebug, clearPlaybackSnapshot, type ScorePlaybackDebug } from './score-playback-debug'
+import {
+  bindScorePlaybackLifecycle,
+  createScorePlaybackCore,
+  releaseSounding,
+  resetScorePlaybackSession,
+  scorePlaybackUnsupported,
+  takeSounding,
+  type ScorePlaybackSource,
+} from './score-playback-state'
 
-/**
- * Session-wide: sound cannot start on this device (no bundler plugin, or the
- * worker/worklet failed its first start). Ouvir hides on every card from then on.
- * Decided on the first ▶ tap only — importing this module requests nothing.
- */
-export const scorePlaybackUnsupported = ref(false)
-
-/** The card currently sounding, so a second ▶ pauses the first. */
-let sounding: { pause: () => void } | null = null
-
-/** @internal Test-only: drop the session flags between mounts. */
-export function resetScorePlaybackSession(): void {
-  scorePlaybackUnsupported.value = false
-  sounding = null
-  clearPlaybackSnapshot()
-}
-
-export type ScorePlaybackSource = {
-  getScore: () => ScorePlayerOptions['score'] | null
-  getTrack: () => number
-  getStart: () => number
-  getEnd: () => number | undefined
-  getTranspose: () => number
-  /** Whether the loaded score carries its own recording with sync points. */
-  getHasRecording?: () => boolean
-}
+export { resetScorePlaybackSession, scorePlaybackUnsupported }
+export type { ScorePlaybackSource } from './score-playback-state'
 
 /**
  * One solo card's Ouvir bar. Nothing loads when the bar opens: the first ▶
@@ -41,47 +22,38 @@ export type ScorePlaybackSource = {
  * The whole-song Partitura reading reuses the same bar: `wholeSong` plays
  * every track (the reading track is the one the cursor follows) and adds the
  * Faixas mix below.
+ *
+ * ALPHATAB-L4 fix 6: bar flags, the Faixas mix and the cursor live in
+ * `score-playback-state.ts` (`createScorePlaybackCore`); this facade keeps
+ * the engine creation, controls and taps.
  */
 export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong?: boolean }) {
-  const wholeSong = opts?.wholeSong === true
-  const barOpen = ref(false)
-  const loading = ref(false)
-  const playing = ref(false)
-  /** Busy-until-audible confirmation: ❚❚ waits for real playback. */
-  const confirm = createPlaybackConfirm(playing)
-  const failed = ref(false)
-  const speed = ref(1)
-  const loop = ref(false)
-  const countIn = ref(false)
-  /** Synth by default, the file's own recording when offered. */
-  const soundSource = ref<ScorePlayerSource>('synth')
-  /** Live alphaTab engine (null without a player); rendered as data-listen-engine. */
-  const soundEngine = ref<ScorePlayerEngine | null>(null)
   let player: ScorePlayer | null = null
-  const mix = useScoreTrackMix(source, { wholeSong, getPlayer: () => player })
-  const { muted, soloed } = mix
-  /**
-   * Beat under the cursor, as a musical position (master:voice:beat) shared
-   * with the drawn systems. Null while the bar is closed: nothing changes
-   * by default, the cursor only exists with the bar open.
-   */
-  const cursorKey = ref<ScoreBeatKey | null>(null)
-  /** 1-based master bar of the cursor (the bar's live text; per bar, not per beat). */
-  const cursorBar = ref(0)
-  const state = computed(() =>
-    failed.value
-      ? 'failed'
-      : loading.value || confirm.starting.value
-        ? 'loading'
-        : playing.value
-          ? 'playing'
-          : 'paused',
-  )
-  /** The rendered toolbar; position ticks land on it as an attribute (no re-render). */
-  let barEl: HTMLElement | null = null
-  function setBarEl(el: HTMLElement | null): void {
-    barEl = el
-  }
+  const core = createScorePlaybackCore(source, opts ?? {}, () => player)
+  const {
+    wholeSong,
+    barOpen,
+    loading,
+    playing,
+    confirm,
+    failed,
+    speed,
+    loop,
+    countIn,
+    soundSource,
+    soundEngine,
+    mix,
+    muted,
+    soloed,
+    cursorKey,
+    cursorBar,
+    state,
+    barElBox,
+    setBarEl,
+    cursorToFirst,
+    openBar,
+    resetBar,
+  } = core
 
   let ticket = 0
   let destroyed = false
@@ -94,14 +66,6 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
   /** ❚❚ cancels any armed resume, so a creation/reload in flight lands paused. */
   let pauseEpoch = 0
   const self = { pause: () => player?.pause() }
-
-  /** The cursor sits on the first beat of the excerpt (before the first ▶). */
-  function cursorToFirst(): void {
-    const score = source.getScore()
-    const key = score ? firstBeatKeyOfTrack(score, source.getTrack(), source.getStart() - 1) : null
-    cursorKey.value = key
-    cursorBar.value = key ? barOfBeatKey(key) : 0
-  }
 
   function stopAndDestroy(): void {
     if (!player) return
@@ -127,7 +91,7 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
     cursorKey.value = null
     cursorBar.value = 0
     stopAndDestroy()
-    if (sounding === self) sounding = null
+    releaseSounding(self)
     playing.value = false
     publishPlaybackDebug(null, soundSource.value, null, state.value)
     clearPlaybackSnapshot()
@@ -144,7 +108,7 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
     soundEngine.value = null
     confirm.reset()
     stopAndDestroy()
-    if (sounding === self) sounding = null
+    releaseSounding(self)
     playing.value = false
     soundSource.value = next
     publishPlaybackDebug(player, soundSource.value, soundEngine.value, state.value)
@@ -233,17 +197,15 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
         if (destroyed) return
         if (nextState === 'playing') {
           confirm.notePlaying()
-          if (sounding && sounding !== self) sounding.pause()
-          sounding = self
+          takeSounding(self)
         } else {
-          const owned = sounding === self
-          if (owned) sounding = null
+          const owned = releaseSounding(self)
           confirm.notePaused(owned)
         }
         publishPlaybackDebug(player, soundSource.value, soundEngine.value, state.value)
       })
       player.onPosition(({ ms, tick }) => {
-        barEl?.setAttribute('data-listen-tick', String(tick))
+        barElBox.current?.setAttribute('data-listen-tick', String(tick))
         // Gravação confirms on backing-track media time, not the synth clock.
         let confirmMs = ms
         if (soundSource.value === 'recording') {
@@ -325,8 +287,7 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
       pendingAutoplay = false
       if (pauseEpoch !== pauseAtStart) return // ❚❚ won while loading: stay paused.
       if (shouldPlay && player) {
-        if (sounding && sounding !== self) sounding.pause()
-        sounding = self
+        takeSounding(self)
         confirm.requestPlay()
         player.play()
       }
@@ -338,10 +299,8 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
   }
 
   function open(): void {
-    if (barOpen.value || destroyed) return
-    barOpen.value = true
-    failed.value = false
-    cursorToFirst()
+    if (destroyed) return
+    openBar()
   }
 
   /** Reloading drops the old player; an active bar holds ▶ busy till the fresh score lands. */
@@ -397,8 +356,7 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
       await ensure(true)
       return
     }
-    if (sounding && sounding !== self) sounding.pause()
-    sounding = self
+    takeSounding(self)
     confirm.requestPlay()
     player.play()
   }
@@ -486,44 +444,21 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
 
   function close(): void {
     dropPlayer()
-    loading.value = false
-    failed.value = false
-    speed.value = 1
-    loop.value = false
-    countIn.value = false
-    mix.resetMix()
-    soundSource.value = 'synth'
-    barOpen.value = false
+    resetBar()
   }
 
-  // A new key needs a new player (stopped): the next ▶ plays transposed.
-  watch(
-    () => source.getTranspose(),
-    (next, prev) => {
-      if (next === prev || destroyed || !barOpen.value || failed.value || !player) return
+  bindScorePlaybackLifecycle(core, source, {
+    isDestroyed: () => destroyed,
+    canReloadOnTranspose: () => barOpen.value && !failed.value && player !== null,
+    reloadForTranspose: () => {
       dropPlayer()
       void ensure(false)
     },
-  )
-
-  function onVisibility(): void {
-    if (typeof document !== 'undefined' && document.hidden) pause()
-    // A hidden tab pauses the engine: a pending confirmation would stall
-    // forever, so drop it — the bar truthfully shows paused.
-    confirm.cancel()
-  }
-
-  onMounted(() => {
-    if (typeof document !== 'undefined') {
-      document.addEventListener('visibilitychange', onVisibility)
-    }
-  })
-  onUnmounted(() => {
-    if (typeof document !== 'undefined') {
-      document.removeEventListener('visibilitychange', onVisibility)
-    }
-    destroyed = true
-    dropPlayer()
+    pause,
+    teardown: () => {
+      destroyed = true
+      dropPlayer()
+    },
   })
 
   return {

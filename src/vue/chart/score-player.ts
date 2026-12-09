@@ -135,8 +135,13 @@ export type ScorePlayer = {
   setLoop(on: boolean): void
   setCountIn(on: boolean): void
   /**
-   * Whole-song Faixas (no-op on a solo excerpt, which isolates one track).
-   * 1-based file track index; stored while the engine loads, applied live after.
+   * Whole-song Faixas: 1-based file track index → flag, both true and false
+   * so the band is really heard again. Solo-card excerpts still render and
+   * sound only the reading track (the whole-song reading passes
+   * `isolateTrack:false`); direct calls are still stored while the engine
+   * loads and forwarded to the live engine once ready, even when the player
+   * was created with isolation. The Ouvir bar shows no Faixas on a solo
+   * excerpt, so the isolated sound is unchanged from the musician's side.
    * Wraps `AlphaTabApi.changeTrackMute` / `changeTrackSolo` (alphaTab 1.8.4).
    */
   setTrackMute(track: number, mute: boolean): void
@@ -441,6 +446,33 @@ export function applyTrackMixToEngine(
 }
 
 /**
+ * Whole-song track selection: a solo excerpt renders and sounds only its
+ * reading track; the whole-song Partitura reading renders every track.
+ * Exported for tests: proves the live player gets the whole band, so an
+ * isolated-track regression (rendering only the reading track) fails.
+ */
+export function playbackTrackIndexes(trackCount: number, trackIndex: number, isolate: boolean): number[] {
+  if (isolate) return [trackIndex]
+  return Array.from({ length: trackCount }, (_, i) => i)
+}
+
+/**
+ * Whole-song Partitura: every track sounds, so the chart transposition moves
+ * all of them (the shared `buildExcerptApiSettings` helper only moves the
+ * reading track). No-op for solo excerpts and for an untransposed chart.
+ * Exported for tests: proves the transposition reaches every track.
+ */
+export function applyWholeSongTransposition(
+  settings: { notation: { transpositionPitches: number[] } },
+  trackCount: number,
+  semis: number,
+  isolate: boolean,
+): void {
+  if (!isolate && semis !== 0) {
+    settings.notation.transpositionPitches = Array.from({ length: trackCount }, () => semis)
+  }
+}
+/**
  * Browser-harness hook (opt-in only, never part of the public package): when
  * the harness sets `globalThis.__TITAN_SCORE_ENGINE_HOOK__ = true` before
  * load, the live AlphaTabApi instance is reachable from the hidden host as
@@ -531,10 +563,7 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
 
     // Whole-song Partitura: every track sounds, so the chart transposition
     // moves all of them (the shared helper only moves the reading track).
-    if (!isolate && (options.transpose ?? 0) !== 0) {
-      const semis = options.transpose ?? 0
-      settings.notation.transpositionPitches = excerpt.tracks.map(() => semis)
-    }
+    applyWholeSongTransposition(settings, excerpt.tracks.length, options.transpose ?? 0, isolate)
 
     container = createHiddenScoreHost()
     api = new alpha.AlphaTabApi(container, settings)
@@ -635,10 +664,7 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
         for (const cb of beatListeners) cb(out)
       })
 
-      api!.renderScore(
-        excerpt,
-        isolate ? [trackIndex] : excerpt.tracks.map((_, i) => i),
-      )
+      api!.renderScore(excerpt, playbackTrackIndexes(excerpt.tracks.length, trackIndex, isolate))
 
       if (api!.isReadyForPlayback) {
         isReady = true

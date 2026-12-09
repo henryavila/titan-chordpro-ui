@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { ref } from 'vue'
+import { useChromeLayout } from '../../src/vue/use/useChromeLayout'
 
 const css = readFileSync('src/vue/titan-chordpro.css', 'utf8')
 const vue = readFileSync('src/vue/TitanChordpro.vue', 'utf8')
@@ -51,5 +53,22 @@ describe('ALPHATAB-L4 fix5: Ouvir bar sticks just below the top chrome', () => {
     expect(top!.trim()).not.toBe('0')
     expect(layout).toContain('listenTop')
     expect(vue).toContain('--titan-chordpro-listen-top')
+  })
+
+  it('ALPHATAB-L4 fix6: the bar stacks below the batida dock, never under it', () => {
+    const width = ref(1280)
+    const fs = ref(false)
+    const scrolling = ref(false)
+    const visibleDockBottom = ref(0)
+    const headH = ref(56)
+    const strumVisible = ref(false)
+    const strumH = ref(0)
+    const chrome = useChromeLayout({ width, fs, scrolling, visibleDockBottom, headH, strumVisible, strumH })
+    const base = Number.parseFloat(chrome.countTop.value)
+    expect(chrome.listenTop.value).toBe(`${base}px`)
+    // With the batida strip open the bar clears it (dock height + gap).
+    strumVisible.value = true
+    strumH.value = 64
+    expect(Number.parseFloat(chrome.listenTop.value)).toBe(base + 72)
   })
 })

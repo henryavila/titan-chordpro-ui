@@ -530,24 +530,50 @@ describe('Ouvir in the whole-song Partitura reading', () => {
     await confirmPlaying(player)
 
     // The cursor lands on a later system: the page scrolls it into the upper third.
-    player.fireBeat(fakeBeat(5, 0, 2))
-    await nextTick()
-    expect(scroller.scrollTop).toBe(400)
+    // ALPHATAB-L4 fix 6: the card-scroller follow shares the same 3 s hold,
+    // so spy the page-level jump (`scrollIntoView`) too — a 2 s bypass moves
+    // the page at 2.5 s even while the outer `scrollTop` still holds.
+    const intoView = vi.fn()
+    ;(window.HTMLElement.prototype as unknown as { scrollIntoView?: unknown }).scrollIntoView = intoView
+    try {
+      player.fireBeat(fakeBeat(5, 0, 2))
+      await nextTick()
+      expect(scroller.scrollTop).toBe(400)
+      intoView.mockClear()
+      // Keep the cursor below the viewport so the page-level follow wants to
+      // jump on every beat; the hold is the only thing stopping it.
+      const cursorEl = () =>
+        (wrapper.element as HTMLElement).querySelector('[data-listen-cursor]') as HTMLElement | null
+      const pinCursorBelow = () => {
+        const el = cursorEl()
+        if (el) {
+          el.getBoundingClientRect = () =>
+            ({ top: 2000, left: 0, bottom: 2010, right: 800, width: 800, height: 10 }) as DOMRect
+        }
+      }
+      pinCursorBelow()
 
-    // The musician scrolls by hand after the smooth follow settles: the
-    // follow holds for 3 s (wheel/touch are always the hand, never a follow).
-    now += 1600
-    scroller.dispatchEvent(new Event('wheel', { bubbles: true }))
-    player.fireBeat(fakeBeat(5, 0, 3))
-    await nextTick()
-    expect(scroller.scrollTop).toBe(400)
+      // The musician scrolls by hand after the smooth follow settles: the
+      // follow holds for 3 s (wheel/touch are always the hand, never a follow).
+      // Sample inside (2.5 s, must hold) and outside (3.1 s, follows) the
+      // window, so a 2 s bypass fails.
+      scroller.dispatchEvent(new Event('wheel', { bubbles: true }))
+      now += 2500
+      player.fireBeat(fakeBeat(5, 0, 3))
+      await nextTick()
+      pinCursorBelow()
+      expect(scroller.scrollTop).toBe(400)
+      expect(intoView).not.toHaveBeenCalled()
 
-    // After the pause the page follows again.
-    now += 3100
-    player.fireBeat(fakeBeat(5, 0, 9))
-    await nextTick()
-    expect(scroller.scrollTop).toBe(800)
-    restoreNow.mockRestore()
-    scroller.remove()
+      // After the pause the page follows again.
+      now += 600
+      player.fireBeat(fakeBeat(5, 0, 9))
+      await nextTick()
+      expect(scroller.scrollTop).toBe(800)
+    } finally {
+      restoreNow.mockRestore()
+      scroller.remove()
+      delete (window.HTMLElement.prototype as unknown as { scrollIntoView?: unknown }).scrollIntoView
+    }
   })
 })

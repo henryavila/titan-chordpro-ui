@@ -63,6 +63,7 @@ const SPLIT = [
   'src/vue/use/block-edit/session.ts',
   'src/vue/use/block-edit/source-commands.ts',
   'src/vue/use/block-edit/types.ts',
+  'src/vue/use/score-playback-state.ts',
 ] as const
 
 const FACADE_IMPORTS: Array<[string, string[]]> = [
@@ -82,6 +83,7 @@ const FACADE_IMPORTS: Array<[string, string[]]> = [
     ],
   ],
   ['src/vue/use/overlay/queue.ts', ['./codec']],
+  ['src/vue/use/useScorePlayback.ts', ['./score-playback-state']],
 ]
 
 const DOCK_MODELS: Array<[string, string]> = [
@@ -115,7 +117,6 @@ const LINE_CEILING: Array<{ test: (rel: string) => boolean; max: number }> = [
   { test: (rel) => rel === 'src/vue/use/useOverlay.ts', max: 761 },
   { test: (rel) => rel === 'src/vue/use/overlay/queue.ts', max: 634 },
   { test: (rel) => rel === 'src/vue/use/strum-sample-data.ts', max: 1171 },
-  { test: (rel) => rel === 'src/vue/use/useScorePlayback.ts', max: 565 },
   { test: (rel) => rel.startsWith('src/vue/use/') && rel.endsWith('.ts'), max: 500 },
   { test: (rel) => rel.startsWith('src/vue/ui/') && rel.endsWith('.vue'), max: 260 },
 ]

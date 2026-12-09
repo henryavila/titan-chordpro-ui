@@ -425,6 +425,12 @@ function onNotationTap(event: MouseEvent): void {
 
 let lastUserScroll = 0
 let programmaticUntil = 0
+/**
+ * ALPHATAB-L4 fix 6: one 3 s hand-scroll hold for every follow path.
+ * `followCursor` (card scroller) and `followPage` (whole-song page) share
+ * this constant, so a cursor change at 2.5 s still holds while 3.1 s follows.
+ */
+const FOLLOW_HOLD_MS = 3000
 /** Last target the follow asked for: the cursor advances every beat, so a
  * target that barely moved must not restart the in-flight smooth scroll. */
 let followTarget = -1
@@ -456,7 +462,7 @@ function followCursor(): void {
   }
   const rect = cursorEl.getBoundingClientRect()
   const outside = rect.bottom < 0 || rect.top > window.innerHeight
-  if (outside && Date.now() - lastUserScroll > 2000) {
+  if (outside && Date.now() - lastUserScroll > FOLLOW_HOLD_MS) {
     programmaticUntil = Date.now() + 500
     cursorEl.scrollIntoView({ block: 'nearest' })
   }
@@ -470,7 +476,7 @@ function followPage(): void {
   }
   if (typeof document === 'undefined' || document.hidden) return
   // The musician just scrolled by hand: hold the follow for 3 s.
-  if (Date.now() - lastUserScroll < 3000) {
+  if (Date.now() - lastUserScroll < FOLLOW_HOLD_MS) {
     followTarget = -1
     return
   }

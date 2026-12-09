@@ -1,6 +1,6 @@
 import { ref } from 'vue'
 import type { ScorePlayer } from '../chart/score-player'
-import type { ScorePlaybackSource } from './useScorePlayback'
+import type { ScorePlaybackSource } from './score-playback-state'
 
 /**
  * Whole-song Faixas mix (Partitura reading only): 1-based file track index
