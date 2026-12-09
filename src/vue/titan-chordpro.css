@@ -4770,11 +4770,15 @@ div.titan-chordpro-head-id {
 /* Ouvir bar: compact toolbar under the solo title. It wraps instead of scrolling.
  * Whole-song reading: sticky at the top of the page scroller, so the page
  * follow (which smooth-scrolls the systems under it) never moves ❚❚ from
- * under the musician's finger while Ouvir sounds. */
+ * under the musician's finger while Ouvir sounds. It paints above the
+ * absolute identity chrome (z-12) and the song head control (z-13), and
+ * above the beat-count strip (z-15), so at the followed scroll position the
+ * header title cannot cover ❚❚/▶ and swallow the tap. Still below the
+ * placing bar / queue chip (z-22) and the sheets. */
 .titan-chordpro-listen {
   position: sticky;
   top: 0;
-  z-index: 5;
+  z-index: 16;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
