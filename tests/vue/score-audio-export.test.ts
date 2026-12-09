@@ -30,6 +30,7 @@ vi.mock('../../src/vue/chart/notation-loader', () => ({
   loadAlphaTex: vi.fn(async () => ({})),
   hasTab: vi.fn(() => true),
   excerptTrack: vi.fn(() => ({})),
+  scoreHasRecording: vi.fn(() => false),
   playOrder: vi.fn(async () => []),
 }))
 vi.mock('../../src/vue/chart/notation-renderer', () => ({

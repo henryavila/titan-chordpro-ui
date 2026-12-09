@@ -13,6 +13,10 @@ export function useChromeLayout(opts: {
   /** Phone dock bottom, measured. The last row must clear it. */
   visibleDockBottom: Ref<number>
   headH: Ref<number>
+  /** Batida dock visibility (the Ouvir bar parks below it, never under it). */
+  strumVisible?: Ref<boolean>
+  /** Measured batida dock height, so the bar clears it. */
+  strumH?: Ref<number>
 }) {
   const phone = computed(() => opts.width.value < 640)
   const compact = computed(() => phone.value)
@@ -60,6 +64,19 @@ export function useChromeLayout(opts: {
   const countTop = computed(
     () => `${chromeTop.value + Math.max(40, opts.headH.value || 56) + 8}px`,
   )
+  /**
+   * ALPHATAB-L4 fix 6: the sticky Ouvir bar parks just below the top chrome,
+   * never under it — and below the batida dock when it is open, so the strip
+   * never covers ❚❚. Same measure the page and the beat-count strip already
+   * use (chrome pad + measured head + gap), plus the measured dock height,
+   * exposed as `--titan-chordpro-listen-top` on the root. It never feeds the
+   * head's own height, so no ResizeObserver loop.
+   */
+  const listenTop = computed(() => {
+    const dock = opts.strumVisible?.value === true ? Math.max(0, opts.strumH?.value ?? 0) + 8 : 0
+    const top = parseFloat(countTop.value) || 0
+    return `${top + dock}px`
+  })
   /** Phone dock targets stay 44. The word on Rolar drops only at 320. */
   const dockCtrlH = computed(() => '44px')
   const dockTypeW = computed(() => '38px')
@@ -76,6 +93,7 @@ export function useChromeLayout(opts: {
     padBottom,
     countLeft,
     countTop,
+    listenTop,
     dockCtrlH,
     dockTypeW,
     dockPlayLabeled,

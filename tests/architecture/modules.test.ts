@@ -63,6 +63,7 @@ const SPLIT = [
   'src/vue/use/block-edit/session.ts',
   'src/vue/use/block-edit/source-commands.ts',
   'src/vue/use/block-edit/types.ts',
+  'src/vue/use/score-playback-state.ts',
 ] as const
 
 const FACADE_IMPORTS: Array<[string, string[]]> = [
@@ -82,6 +83,7 @@ const FACADE_IMPORTS: Array<[string, string[]]> = [
     ],
   ],
   ['src/vue/use/overlay/queue.ts', ['./codec']],
+  ['src/vue/use/useScorePlayback.ts', ['./score-playback-state']],
 ]
 
 const DOCK_MODELS: Array<[string, string]> = [

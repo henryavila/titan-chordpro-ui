@@ -130,7 +130,7 @@ import { useChromeLayout } from './use/useChromeLayout'
 import { useEditSession } from './use/useEditSession'
 import { useExport } from './use/useExport'
 import { useNotationPrefs } from './use/useNotationPrefs'
-import { useScoreReading } from './use/useScoreReading'
+import { useScoreReading, songListenPlaying, SONG_LISTEN_OFF_LABEL } from './use/useScoreReading'
 import { mediaSessionArtwork, useMediaSession } from './use/useMediaSession'
 import { defaultArt } from './assets/default-art'
 import type { TitanChordproProps, EditMode, RehearsalFocus, WriteMode } from './public'
@@ -703,35 +703,18 @@ const isLoading = computed(() => props.loading)
 const isEmpty = computed(() => !isLoading.value && !liveSource.value.trim())
 const isPopulated = computed(() => !isLoading.value && !isEmpty.value && !fatal.value)
 /**
- * Zen only fades the chrome. The page pad stays put — reclaiming the band
- * used to shove the line under the eye. Idle auto-hide follows the same rule.
- */
-const {
-  phone,
-  compact,
-  bp,
-  pageMax,
-  padX,
-  chromePad,
-  chromeTop,
-  padBottom,
-  countLeft,
-  countTop,
-  dockCtrlH,
-  dockTypeW,
-  dockPlayLabeled,
-} = useChromeLayout({ width, fs, scrolling, visibleDockBottom, headH })
-/**
  * Hard gate: no `{duration:}`, no auto-scroll. A BPM and unmarked chords are
  * not a duration. A chart that fits the frame also has nowhere to go. The
  * button stays live while the scroll runs — that is the only way to stop it.
  */
 const hasDuration = computed(() => hasSongDuration(parsed.value.meta.duration))
 const canScroll = computed(() => {
+  if (songListenPlaying.value) return false
   if (scoreReadingFlag.value) return scoreClockReady.value && scrollRoom.value > 1
   return hasDuration.value && scrollRoom.value > 1
 })
 canScrollNow = () => canScroll.value
+watch(songListenPlaying, (on) => { if (on && scrolling.value) stopScroll() })
 const scrollOff = computed(() => !canScroll.value && !scrolling.value)
 const meta = computed(() => parsed.value.meta)
 applyChartTone = (tune) => {
@@ -767,6 +750,21 @@ const strumH = ref(0)
 let strumRo: ResizeObserver | null = null
 const hasStrum = computed(() => !!strumPattern.value?.slots.length)
 const strumVisible = computed(() => strumOn.value && !!strumPattern.value && !isEdit.value)
+/** Zen only fades the chrome. The page pad stays put — reclaiming the band
+ * used to shove the line under the eye. Idle auto-hide follows the same rule. */
+const {
+  phone,
+  compact,
+  bp,
+  pageMax,
+  padX,
+  chromePad,
+  chromeTop,
+  padBottom,
+  countLeft,
+  countTop, listenTop,
+  dockCtrlH, dockTypeW, dockPlayLabeled,
+} = useChromeLayout({ width, fs, scrolling, visibleDockBottom, headH, strumVisible, strumH })
 watch(hasStrum, (ok) => {
   if (!ok) {
     strumOn.value = false
@@ -1477,7 +1475,7 @@ const scrollTitle = computed(() => {
   if (scrollOff.value) {
     if (scoreReading.value && !scoreClockReady.value) return 'Abrindo a partitura — a rolagem espera o tempo da música'
     if (!scoreReading.value && !hasDuration.value) return 'Sem duração na cifra — a rolagem precisa de {duration:}'
-    return scoreReading.value ? 'A partitura cabe na tela — não há o que rolar' : 'A cifra inteira cabe na tela — não há o que rolar'
+    return songListenPlaying.value ? SONG_LISTEN_OFF_LABEL : scoreReading.value ? 'A partitura cabe na tela — não há o que rolar' : 'A cifra inteira cabe na tela — não há o que rolar'
   }
   if (
     met.follow.value &&
@@ -1588,7 +1586,7 @@ const rootHitClass = computed(() => {
   return metHit.value === '1' ? 'titan-chordpro-met-hit-1' : 'titan-chordpro-met-hit-n'
 })
 const dockPlayLabel = computed(() => (dockPlayLabeled.value ? (rollLive.value ? 'Parar' : 'Rolar') : ''))
-const dockPlayName = computed(() => (rollLive.value ? 'Parar' : 'Rolar'))
+const dockPlayName = computed(() => (songListenPlaying.value ? SONG_LISTEN_OFF_LABEL : rollLive.value ? 'Parar' : 'Rolar'))
 const metPulseTitle = computed(() =>
   met.follow.value && rollLive.value ? 'Parar o metrônomo e a rolagem (M)' : 'Parar o metrônomo (M)',
 )
@@ -2916,7 +2914,7 @@ defineExpose({
       '--titan-chordpro-met-hit': metHitMs,
       '--titan-chordpro-swipe-edge': `${SWIPE_EDGE_PX}px`,
       '--titan-chordpro-swipe-rail': `${swipeRailPx(width)}px`,
-      '--titan-chordpro-swipe-rail-bottom': `${swipeRailBottom}px`,
+      '--titan-chordpro-swipe-rail-bottom': `${swipeRailBottom}px`, '--titan-chordpro-listen-top': listenTop,
     }"
     @pointerdown="songSwipe.onDown"
   >

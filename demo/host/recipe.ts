@@ -225,6 +225,19 @@ export const DEMOS: readonly DemoEntry[] = [
 />`,
   },
   {
+    id: 'novidade-ouvir-partitura',
+    href: '/standalone.html?novidade=ouvir-partitura',
+    group: 'alphatab',
+    kicker: 'Partitura',
+    title: 'Ouvir a música na leitura Partitura',
+    blurb: 'Toque em Partitura para ler a música inteira e, nos três pontinhos, em Ouvir: a música toda toca com Faixas (solo e mudo por faixa) e a página acompanha o cursor. O Rolar volta quando a música pausa.',
+    call: `<TitanChordpro
+  :source="novidade"
+  song-id="novidade-ouvir-partitura"
+  edit-mode="local"
+/>`,
+  },
+  {
     id: 'standalone',
     href: '/standalone.html',
     group: 'incorporar',

@@ -77,6 +77,12 @@ export type ScorePlayerOptions = {
   end?: number
   /** Partitura transposition in semitones (pitch follows Partitura; frets do not change pitch). */
   transpose?: number
+  /**
+   * Solo-card excerpts isolate one track (default). The whole-song Partitura
+   * reading passes false: every track renders and sounds, and the chart
+   * transposition applies to all of them.
+   */
+  isolateTrack?: boolean
   /** Optional SoundFont URL override (defaults to sonivox.sf3 next to the bundle). */
   soundFontUrl?: string
   /**
@@ -128,6 +134,18 @@ export type ScorePlayer = {
   setSpeed(ratio: number): void
   setLoop(on: boolean): void
   setCountIn(on: boolean): void
+  /**
+   * Whole-song Faixas: 1-based file track index → flag, both true and false
+   * so the band is really heard again. Solo-card excerpts still render and
+   * sound only the reading track (the whole-song reading passes
+   * `isolateTrack:false`); direct calls are still stored while the engine
+   * loads and forwarded to the live engine once ready, even when the player
+   * was created with isolation. The Ouvir bar shows no Faixas on a solo
+   * excerpt, so the isolated sound is unchanged from the musician's side.
+   * Wraps `AlphaTabApi.changeTrackMute` / `changeTrackSolo` (alphaTab 1.8.4).
+   */
+  setTrackMute(track: number, mute: boolean): void
+  setTrackSolo(track: number, solo: boolean): void
   onState(cb: (state: ScorePlayerState) => void): () => void
   onPosition(cb: (position: ScorePlayerPosition) => void): () => void
   onBeat(cb: (beat: model.Beat) => void): () => void
@@ -156,8 +174,12 @@ function hasBrowserAudioSupport(): boolean {
  * In WebKit, calling pause/stop/destroy before alphaTab's async audioWorklet.addModule
  * resolves calls AudioBufferSourceNode.stop(0) before start(0) and throws InvalidStateError.
  * Defer output pause until the pending source has started.
+ *
+ * Exported for tests: the browser suite cannot drive alphaTab's worklet
+ * timing, so the unit tests below pin the overlapping-play behaviour with
+ * a fake output.
  */
-function guardWorkletPauseRace(player: unknown): void {
+export function guardWorkletPauseRace(player: unknown): void {
   const output = (player as { output?: unknown } | null | undefined)?.output as
     | {
         play?: () => void
@@ -175,6 +197,14 @@ function guardWorkletPauseRace(player: unknown): void {
   let pendingStart = false
   let pauseDeferred = false
   let outputDestroyed = false
+  /**
+   * Nodes already started. Every output.play() schedules its own async
+   * worklet creation, and every pending creation starts the CURRENT node —
+   * so a pause (or a paused tap) followed by play while the worklet still
+   * spins up starts the same node twice and throws "Cannot call start more
+   * than once". The first start wins; the stale continuations stay silent.
+   */
+  const started = new WeakSet<AudioBufferSourceNode>()
 
   output.play = () => {
     pauseDeferred = false
@@ -188,7 +218,9 @@ function guardWorkletPauseRace(player: unknown): void {
     const origStart = src.start.bind(src)
     src.start = (...args: Parameters<AudioBufferSourceNode['start']>) => {
       pendingStart = false
+      if (started.has(src)) return
       const res = origStart(...args)
+      started.add(src)
       if (pauseDeferred || outputDestroyed) {
         pauseDeferred = false
         queueMicrotask(() => {
@@ -343,6 +375,127 @@ export function beatStartTick(
   return Number.isFinite(tick) ? tick : null
 }
 
+/**
+ * Whole-song cursor: alphaTab's `playedBeatChanged` reports a beat of the
+ * rendered tracks while the Partitura reading draws the reading track, so a
+ * raw key (`master:voice:beat`) only coincides at bar starts and the cursor
+ * vanished for the rest of each bar. Map the incoming beat's tick to the
+ * reading track's sounding beat: the latest one at or before the tick (the
+ * first beat when the tick precedes it). Returns null for an unknown track
+ * or tick, letting the caller keep the incoming beat.
+ */
+export function beatOnTrackAtTick(
+  score: model.Score,
+  tickCache: midi.MidiTickLookup,
+  track: number,
+  tick: number,
+): model.Beat | null {
+  const target = score.tracks[track - 1]
+  if (!target || !Number.isFinite(tick)) return null
+  let best: model.Beat | null = null
+  let bestStart = -Infinity
+  let first: model.Beat | null = null
+  let firstStart = Infinity
+  for (const staff of target.staves)
+    for (const bar of staff.bars)
+      for (const voice of bar.voices)
+        for (const beat of voice.beats) {
+          let start: number | null = null
+          try {
+            const at = tickCache.getBeatStart(beat)
+            if (Number.isFinite(at)) start = at
+          } catch {
+            // Beats outside the lookup keep the caller-side fallback.
+          }
+          if (start === null) continue
+          if (start < firstStart) {
+            firstStart = start
+            first = beat
+          }
+          if (start <= tick && start > bestStart) {
+            bestStart = start
+            best = beat
+          }
+        }
+  return best ?? first
+}
+
+/**
+ * Whole-song Faixas: forwards the mute/solo maps (1-based file track index
+ * → flag, both true and false so the band is really heard again) to
+ * alphaTab 1.8.4's track API. Exported for tests: proves the file's Track
+ * objects reach the engine, not just the bar's Vue state.
+ */
+export function applyTrackMixToEngine(
+  live: {
+    changeTrackMute(tracks: model.Track[], mute: boolean): void
+    changeTrackSolo(tracks: model.Track[], solo: boolean): void
+  },
+  song: model.Score,
+  muted: ReadonlyMap<number, boolean>,
+  soloed: ReadonlyMap<number, boolean>,
+): void {
+  for (const [track, mute] of muted) {
+    const target = song.tracks[track - 1]
+    if (target) live.changeTrackMute([target], mute)
+  }
+  for (const [track, solo] of soloed) {
+    const target = song.tracks[track - 1]
+    if (target) live.changeTrackSolo([target], solo)
+  }
+}
+
+/**
+ * Whole-song track selection: a solo excerpt renders and sounds only its
+ * reading track; the whole-song Partitura reading renders every track.
+ * Exported for tests: proves the live player gets the whole band, so an
+ * isolated-track regression (rendering only the reading track) fails.
+ */
+export function playbackTrackIndexes(trackCount: number, trackIndex: number, isolate: boolean): number[] {
+  if (isolate) return [trackIndex]
+  return Array.from({ length: trackCount }, (_, i) => i)
+}
+
+/**
+ * Whole-song Partitura: every track sounds, so the chart transposition moves
+ * all of them (the shared `buildExcerptApiSettings` helper only moves the
+ * reading track). No-op for solo excerpts and for an untransposed chart.
+ * Exported for tests: proves the transposition reaches every track.
+ */
+export function applyWholeSongTransposition(
+  settings: { notation: { transpositionPitches: number[] } },
+  trackCount: number,
+  semis: number,
+  isolate: boolean,
+): void {
+  if (!isolate && semis !== 0) {
+    settings.notation.transpositionPitches = Array.from({ length: trackCount }, () => semis)
+  }
+}
+/**
+ * Browser-harness hook (opt-in only, never part of the public package): when
+ * the harness sets `globalThis.__TITAN_SCORE_ENGINE_HOOK__ = true` before
+ * load, the live AlphaTabApi instance is reachable from the hidden host as
+ * `(host as any).__titanScoreApi` (and in `__TITAN_SCORE_ENGINES__`). The
+ * unit tests keep using the pure `applyTrackMixToEngine` helper; the browser
+ * spec spies on this live instance to prove the Faixas mix really reached
+ * alphaTab 1.8.4 (`changeTrackMute`/`changeTrackSolo` post channel
+ * mute/solo to the synth worker and leave `playbackInfo` untouched, so the
+ * spec records the calls instead of reading `playbackInfo`).
+ */
+function exposeEngineForHarness(api: AlphaTabApi, host: HTMLDivElement): void {
+  try {
+    const g = globalThis as unknown as Record<string, unknown>
+    if (g['__TITAN_SCORE_ENGINE_HOOK__'] !== true) return
+    ;(host as unknown as Record<string, unknown>).__titanScoreApi = api
+    const list = (g['__TITAN_SCORE_ENGINES__'] as AlphaTabApi[] | undefined) ?? []
+    list.push(api)
+    g['__TITAN_SCORE_ENGINES__'] = list
+  } catch {
+    // Test hook only — never break playback.
+  }
+}
+
 export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
   if (!Number.isInteger(options.start) || options.start < 1) {
     throw new Error('O compasso inicial deve ser um número inteiro a partir de 1.')
@@ -360,6 +513,12 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
   let desiredSpeed = 1
   let desiredLoop = false
   let desiredCountIn = false
+  /** Whole-song Faixas: 1-based file track index → muted/soloed. Stored while
+   * the engine loads, applied once the private copy exists (and live after). */
+  const desiredMute = new Map<number, boolean>()
+  const desiredSolo = new Map<number, boolean>()
+  /** Solo-card excerpts isolate one track; the whole-song reading plays them all. */
+  const isolate = options.isolateTrack !== false
   /** Last position armed by a paused tap: consumed by the next ▶, so a later
    * pause → ▶ resumes where it paused unless a new tap re-arms it. */
   let armedTick: number | null = null
@@ -402,8 +561,13 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
       mode: recording ? 'recording' : 'synth',
     })
 
+    // Whole-song Partitura: every track sounds, so the chart transposition
+    // moves all of them (the shared helper only moves the reading track).
+    applyWholeSongTransposition(settings, excerpt.tracks.length, options.transpose ?? 0, isolate)
+
     container = createHiddenScoreHost()
     api = new alpha.AlphaTabApi(container, settings)
+    exposeEngineForHarness(api, container)
     const alphaPlayer = api.player
     if (!alphaPlayer) {
       throw new Error('Tocador indisponível neste navegador.')
@@ -439,8 +603,12 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
           const range = computePlaybackRange(ticks, options.start, options.end)
           if (range) api.playbackRange = range
         }
-        if (!recording && excerpt.tracks.length > 1) {
-          api.changeTrackSolo([targetTrack], true)
+        if (isolate) {
+          if (!recording && excerpt.tracks.length > 1) {
+            api.changeTrackSolo([targetTrack], true)
+          }
+        } else {
+          applyTrackMix(api, excerpt)
         }
         api.playbackSpeed = desiredSpeed
         api.isLooping = desiredLoop
@@ -482,10 +650,21 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
 
       api!.playedBeatChanged.on((beat) => {
         if (destroyed) return
-        for (const cb of beatListeners) cb(beat)
+        // Whole-song: the engine reports a beat of the rendered tracks, so
+        // translate its tick to the reading track before the cursor looks it
+        // up among the drawn systems (solo excerpts isolate one track: as-is).
+        let out = beat
+        if (!isolate && copy) {
+          const cache = api!.tickCache
+          if (cache) {
+            const tick = beatStartTick(cache, beat)
+            if (tick !== null) out = beatOnTrackAtTick(copy, cache, trackIndex + 1, tick) ?? beat
+          }
+        }
+        for (const cb of beatListeners) cb(out)
       })
 
-      api!.renderScore(excerpt, [trackIndex])
+      api!.renderScore(excerpt, playbackTrackIndexes(excerpt.tracks.length, trackIndex, isolate))
 
       if (api!.isReadyForPlayback) {
         isReady = true
@@ -497,6 +676,11 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
 
   // Prevent unhandled rejection when caller destroys early without awaiting ready.
   ready.catch(() => {})
+
+  /** Forward the stored Faixas mix to the live engine (alphaTab 1.8.4 track API). */
+  function applyTrackMix(live: AlphaTabApi, song: model.Score): void {
+    applyTrackMixToEngine(live, song, desiredMute, desiredSolo)
+  }
 
   /**
    * Musical position → the player's own beat and its tick, clamped into the
@@ -662,6 +846,23 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
     setCountIn(on: boolean) {
       desiredCountIn = Boolean(on)
       if (!destroyed && api) api.countInVolume = !recording && desiredCountIn ? 1 : 0
+    },
+    setTrackMute(track: number, mute: boolean) {
+      const next = Boolean(mute)
+      desiredMute.set(track, next)
+      // One track only: re-applying the whole map here turns every Faixas tap
+      // into O(tracks²) engine calls (hundreds of worker messages that jank
+      // the follow). The full map is applied once, when the engine is ready.
+      if (!destroyed && api && isReady && copy) {
+        applyTrackMixToEngine(api, copy, new Map([[track, next]]), new Map())
+      }
+    },
+    setTrackSolo(track: number, solo: boolean) {
+      const next = Boolean(solo)
+      desiredSolo.set(track, next)
+      if (!destroyed && api && isReady && copy) {
+        applyTrackMixToEngine(api, copy, new Map(), new Map([[track, next]]))
+      }
     },
     onState(cb) {
       stateListeners.add(cb)

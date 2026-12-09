@@ -58,10 +58,32 @@ test('ouvir bar plays a fixture solo only after ▶, then closes cleanly', async
   // Playing is already the confirmed state (playing + advancing time), so
   // progress from here is one more advancing tick, not a fixed sleep.
   const first = await tickOf()
+  // The tick advances with the sounding engine; under a parallel gate the
+  // worker can stall, so poll instead of a fixed wait.
   await expect.poll(tickOf, { timeout: 15000 }).toBeGreaterThan(first)
 
   // ❚❚ pauses, ✕ stops and removes the bar and the hidden player host.
-  await bar.getByRole('button', { name: 'Pausar' }).click()
+  // ALPHATAB-L4 fix 5: the sticky bar keeps ❚❚ under the finger, so the tap
+  // must land on the button itself. Hit-test with elementFromPoint, then a
+  // real pointer click (no evaluate(el.click()) bypass) proves it pauses.
+  const pauseBtn = bar.getByRole('button', { name: 'Pausar' })
+  await expect(pauseBtn).toBeVisible()
+  const soloHit = await pauseBtn.evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    const x = r.left + r.width / 2
+    const y = r.top + r.height / 2
+    const t = document.elementFromPoint(x, y) as HTMLElement | null
+    const btn = t?.closest?.('button')
+    return {
+      label: btn?.getAttribute('aria-label') ?? null,
+      same: btn === el || (el as HTMLElement).contains(t),
+      tag: t?.tagName ?? null,
+      cls: String((t as HTMLElement | null)?.className ?? '').slice(0, 120),
+    }
+  })
+  expect(soloHit.same, `❚❚ covered by ${soloHit.tag}.${soloHit.cls}`).toBe(true)
+  expect(soloHit.label).toBe('Pausar')
+  await pauseBtn.click()
   await expect(bar).toHaveAttribute('data-listen-state', 'paused', { timeout: 5000 })
   await bar.getByRole('button', { name: 'Fechar' }).click()
   await expect(bar).toHaveCount(0)

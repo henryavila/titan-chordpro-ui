@@ -97,6 +97,11 @@ function stampAudio(cho: string, slot = 0): string {
   return setAudioArt(next, { url: refArt, width: AUDIO_ART_MEDIA_PX, height: AUDIO_ART_MEDIA_PX })
 }
 const source = stampAudio(pickSource())
+/** `?strum=1` appends a reader batida so the dock can cover the Ouvir bar. */
+const sourceWithStrum =
+  q.get('strum') === '1' && !source.includes('x_titan_strum')
+    ? `${source}\n{x_titan_strum:bpm=75; meter=6/8; grid=12; label=Padrão; pat=DdUu DdUu DdUu}\n`
+    : source
 const fitDefault = q.get('fit') !== '0'
 const capoQ = q.get('capo')
 const initialCapo = capoQ != null && capoQ !== '' ? Math.max(0, Math.min(9, Number(capoQ))) : undefined
@@ -206,7 +211,7 @@ const zonas = q.get('zonas') === '1'
         : 'flex:1;min-height:0;position:relative'"
     >
       <TitanChordpro
-        :source="source"
+        :source="sourceWithStrum"
         :songs="songs"
         :theme="theme"
         :theme-control="themeControl"
