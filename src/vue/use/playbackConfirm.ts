@@ -20,8 +20,13 @@ export type PlaybackConfirm = {
   setRecording(on: boolean): void
   /**
    * ▶ requested: hold the bar busy until the engine reports `playing` AND
-   * position time advances twice past the pre-play baseline. One lone tick
-   * can precede a worklet stall, so a single event is not real playback.
+   * position time advances twice past the baseline where playback really
+   * starts. The baseline starts at the last event before the request (a plain
+   * resume with no seek) and every seek while busy re-anchors it — the tap
+   * preview sounds without emitting position events, so a tap on an earlier
+   * note then ▶ must confirm once audio advances from there, not from the
+   * stale paused point. One lone tick can precede a worklet stall, so a
+   * single event is not real playback.
    */
   requestPlay(): void
   /**
@@ -41,9 +46,10 @@ export type PlaybackConfirm = {
   notePaused(ownSession: boolean): void
   /**
    * A position event arrived: advance the confirmation when time moves.
-   * Seeks (alphaTab `positionChanged` with `isSeek`, from note taps during
-   * warm-up) only refresh the clock — they never count as audible advance,
-   * and they drop any partial advance so two taps cannot stack into a
+   * Seeks (alphaTab `positionChanged` with `isSeek`, from taps and from the
+   * stop()-rewind inside play()) re-anchor the baseline and the cursor floor
+   * to where playback really starts — they never count as audible advance,
+   * and they drop any partial advance, so two taps cannot stack into a
    * confirmation. In Gravação mode this never advances: the file's own
    * audio clock (`noteAudioTime`) is the only witness, so the synth echoes
    * that follow a seek cannot confirm silent playback.
@@ -52,9 +58,9 @@ export type PlaybackConfirm = {
   /**
    * The Gravação media time advanced (the backing-track `<audio>` element
    * owned by this bar, in milliseconds). Only counts in Gravação mode, only
-   * past the pre-play media baseline and only twice: one lone tick can
-   * precede a stall. Seeks only refresh the clock and drop any partial
-   * advance — a tap that repositions the playhead is not sounding.
+   * past the media baseline where playback really starts and only twice: one
+   * lone tick can precede a stall. Seeks re-anchor that baseline and drop any
+   * partial advance — a tap that repositions the playhead is not sounding.
    */
   noteAudioTime(ms: number, isSeek?: boolean): void
   /**
@@ -155,23 +161,36 @@ export function createPlaybackConfirm(playing: Ref<boolean>): PlaybackConfirm {
         // Gravação never confirms from the synth clock: the seek itself is
         // followed by non-seek echoes at the seek target (backing-track
         // timeUpdate re-emits with isSeek false), so any echo must not
-        // advance either. A seek drops partial media progress so two taps
-        // cannot stack into a silent confirmation.
-        if (isSeek) firstAudioAdvanceMs = null
+        // advance either. A seek re-anchors the media baseline and the cursor
+        // floor to where playback really starts and drops partial media
+        // progress so two taps cannot stack into a silent confirmation.
+        if (isSeek) {
+          if (starting.value) {
+            confirmBaseAudioMs = ms
+            floorTick = tick
+          }
+          firstAudioAdvanceMs = null
+        }
         return
       }
-      // A seek repositions the playhead (a tap preview arms it) without
-      // sounding: it refreshes the clock above but never advances the
-      // confirmation, or taps during warm-up would confirm "playing" silent.
-      // It also drops partial progress so a seek plus one echo cannot stack.
+      // A seek repositions the playhead (a tap preview arms it, then play()
+      // rewinds through stop() before jumping to the armed tick) without
+      // sounding: it re-anchors the baseline and the cursor floor to where
+      // playback really starts but never advances the confirmation, or taps
+      // during warm-up would confirm "playing" silent. It also drops partial
+      // progress so a seek plus one echo cannot stack.
       if (isSeek) {
+        if (starting.value) {
+          confirmBaseMs = ms
+          floorTick = tick
+        }
         firstAdvanceMs = null
         return
       }
       if (!starting.value) return
       const base = confirmBaseMs
       if (!(base === null ? ms > 0 : ms > base)) return
-      // Time advanced past the pre-play baseline: hold for one more
+      // Time advanced past the start-from baseline: hold for one more
       // advancing event (a lone tick can precede a worklet stall), then
       // confirm once the playing state has arrived too.
       if (firstAdvanceMs === null) firstAdvanceMs = ms
@@ -181,10 +200,12 @@ export function createPlaybackConfirm(playing: Ref<boolean>): PlaybackConfirm {
       if (!Number.isFinite(ms)) return
       lastAudioMs = ms
       if (!recording) return
-      // A seek repositions the media without sounding: refresh the clock
-      // but never advance, and drop partial progress so two taps to later
-      // positions cannot stack into a silent confirmation.
+      // A seek repositions the media without sounding: re-anchor the media
+      // baseline to where playback really starts but never advance, and drop
+      // partial progress so two taps to later positions cannot stack into a
+      // silent confirmation.
       if (isSeek) {
+        if (starting.value) confirmBaseAudioMs = ms
         firstAudioAdvanceMs = null
         return
       }

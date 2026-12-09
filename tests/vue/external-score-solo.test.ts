@@ -6,7 +6,7 @@ import ExternalScore from '../../src/vue/chart/ExternalScore.vue'
 import { drawNotation } from '../../src/vue/chart/notation-renderer'
 
 vi.mock('../../src/vue/chart/notation-renderer', () => ({
-  drawNotation: vi.fn(async () => []),
+  drawNotation: vi.fn(),
 }))
 
 function stubEnv() {
@@ -25,6 +25,22 @@ describe('external solo cards', () => {
 
   it('a solo card with a repeat does not show play captions or the band', async () => {
     const bytes = new Uint8Array(readFileSync('fixtures/notation/repeat-alternate-endings.gp'))
+    vi.mocked(drawNotation).mockResolvedValue([
+      {
+        content: '<svg></svg>',
+        width: 800,
+        height: 120,
+        first: 1,
+        last: 5,
+        noteNames: [],
+        bars: [
+          { index: 1, x: 0, w: 120 },
+          { index: 2, x: 120, w: 120 },
+        ],
+        markers: [],
+        beats: [{ key: '1:0:0', bar: 1, x: 10 }],
+      },
+    ] as never)
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: true,
       headers: { get: () => 'application/octet-stream' },
@@ -63,6 +79,19 @@ describe('external solo cards', () => {
   })
 
   it('alphaTex without strings forces TAB off with its own message', async () => {
+    vi.mocked(drawNotation).mockResolvedValue([
+      {
+        content: '<svg></svg>',
+        width: 800,
+        height: 120,
+        first: 1,
+        last: 1,
+        noteNames: [],
+        bars: [{ index: 1, x: 0, w: 120 }],
+        markers: [],
+        beats: [{ key: '1:0:0', bar: 1, x: 10 }],
+      },
+    ] as never)
     stubEnv()
     const text = [
       '{x_titan_start_of_score: format=alphatex name="Solo sem cordas"}',

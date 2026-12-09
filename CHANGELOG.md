@@ -46,6 +46,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Tocar na nota enquanto carrega não finge que está tocando:** apertar notas com a barra ainda em **Carregando som…** não acende mais a pausa (❚❚) em silêncio — a barra segue carregando até o som engatar de verdade, e só então mostra tocando com o cursor andando. Na **Gravação**, onde o toque só move o cursor, dois toques seguidos também não adiantam mais a confirmação sem som.
 - **Cada Gravação acompanha o próprio áudio:** com duas barras em **Gravação** abertas, cada uma lê o tempo do próprio áudio — antes a segunda podia ler o tempo parado da primeira e ficar presa no **Carregando som…** mesmo com o som pronto.
 - **Erro do trecho some ao fechar o menu:** se **Baixar só o trecho (.gp)** ou **Baixar MIDI do trecho** falhava, a mensagem ficava presa no menu dos três pontos. Agora, fechar e abrir de novo mostra o menu limpo, sem precisar recarregar a cifra.
+- **Tocar numa nota anterior antes do play não prende no carregando:** ao pausar no fim do solo, tocar numa nota do começo e apertar o play, a barra sai do **Carregando som…** assim que o som engata dali — antes ela podia ficar presa no carregando com o som tocando.
+- **Exportar com trecho de partitura pede TAB, Partitura ou Nenhum:** o Documento só baixa direto quando a cifra não tem solo nem trecho de partitura; com Guitar Pro, MusicXML ou alphaTex, o painel mostra **Solos e trechos de partitura no PDF** e só baixa em **Gerar PDF**.
 
 ## [1.0.0] - 2026-12-05
 

@@ -342,9 +342,10 @@ export async function scorePlayerAvailable(): Promise<boolean> {
 }
 
 /**
- * Audible-start probe shared by the Ouvir check and (indirectly) the WAV
- * export: resolves true once non-seek position time advances past zero.
- * A seek (repositioning to the range start) is not audible progress.
+ * Audible-start probe for the Ouvir availability check: resolves true once
+ * non-seek position time advances past zero. A seek (repositioning to the
+ * range start) is not audible progress. (The WAV export never calls it; the
+ * two share only `SCORE_WORKER_TIMEOUT_MS` via `score-engine.ts`.)
  *
  * Exported for tests: proves the seek guard, so removing `!args.isSeek`
  * fails the seek-only case below instead of silently passing.
