@@ -55,10 +55,10 @@ test('ouvir bar plays a fixture solo only after ▶, then closes cleanly', async
 
   const tickOf = () => bar.getAttribute('data-listen-tick').then((v) => Number(v))
   await expect.poll(tickOf, { timeout: 15000 }).toBeGreaterThan(0)
+  // Playing is already the confirmed state (playing + advancing time), so
+  // progress from here is one more advancing tick, not a fixed sleep.
   const first = await tickOf()
-  await page.waitForTimeout(750)
-  const second = await tickOf()
-  expect(second).toBeGreaterThan(first)
+  await expect.poll(tickOf, { timeout: 15000 }).toBeGreaterThan(first)
 
   // ❚❚ pauses, ✕ stops and removes the bar and the hidden player host.
   await bar.getByRole('button', { name: 'Pausar' }).click()

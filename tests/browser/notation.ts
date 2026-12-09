@@ -11,12 +11,13 @@ import bendsUrl from '../../fixtures/notation/bends.gp?url'
 import pianoUrl from '../../fixtures/notation/piano.musicxml?url'
 import chordsUrl from '../../fixtures/notation/chords.gp?url'
 import fullSongUrl from '../../fixtures/notation/full-song.gp?url'
+import syncpointsUrl from '../../fixtures/notation/syncpoints.gp?url'
 const params = new URLSearchParams(location.search)
 const dark = ref(params.has('dark'))
 const noteNameFormat = ref<'letter' | 'solfege'>(params.get('format') === 'solfege' ? 'solfege' : 'letter')
 const file = new URLSearchParams(location.search).get('file') || 'notes.gp'
 const blockName = params.get('name')
-const sourceUrl = ({ 'chords.gp': chordsUrl, 'piano.musicxml': pianoUrl, 'bends.gp': bendsUrl, 'notes.gp': gpUrl, 'notes.gp5': gp5Url, 'bends.musicxml': xmlUrl, 'full-song.gp': fullSongUrl }[file] || gpUrl)
+const sourceUrl = ({ 'chords.gp': chordsUrl, 'piano.musicxml': pianoUrl, 'bends.gp': bendsUrl, 'notes.gp': gpUrl, 'notes.gp5': gp5Url, 'bends.musicxml': xmlUrl, 'full-song.gp': fullSongUrl, 'syncpoints.gp': syncpointsUrl }[file] || gpUrl)
 const text = writeScoreReference({ src: sourceUrl, track: Number(params.get('track')) || 1, start: Number(params.get('start')) || 1, ...(params.has('end') ? { end: Number(params.get('end')) } : {}), ...(file === 'piano.musicxml' ? { end: 2 } : {}), ...(blockName ? { name: blockName } : {}) })
 const stored = new Map<string, string>()
 const uploadScore = async (file: File) => {

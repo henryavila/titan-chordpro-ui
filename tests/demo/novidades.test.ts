@@ -20,6 +20,7 @@ describe('novidades do alphaTab', () => {
       'novidade-criar-cifra',
       'novidade-alphatex',
       'novidade-ouvir',
+      'novidade-gravacao',
     ])
     const w = mount(Hub)
     const groups = w.findAll('[data-group]').map((g) => g.attributes('data-group'))
@@ -34,6 +35,7 @@ describe('novidades do alphaTab', () => {
     expect(hrefs).toContain('/standalone.html?novidade=criar-cifra')
     expect(hrefs).toContain('/standalone.html?novidade=alphatex')
     expect(hrefs).toContain('/standalone.html?novidade=ouvir')
+    expect(hrefs).toContain('/standalone.html?novidade=gravacao')
     for (const demo of demosOf('alphatab')) {
       expect(DEMOS).toContainEqual(expect.objectContaining({ id: demo.id }))
       expect(w.get(`[data-demo="${demo.id}"]`).text()).toBeTruthy()
@@ -51,6 +53,7 @@ describe('novidades do alphaTab', () => {
     expect(labQuery('?novidade=criar-cifra').novidade).toBe('criar-cifra')
     expect(labQuery('?novidade=alphatex').novidade).toBe('alphatex')
     expect(labQuery('?novidade=ouvir').novidade).toBe('ouvir')
+    expect(labQuery('?novidade=gravacao').novidade).toBe('gravacao')
     expect(labQuery('').novidade).toBeNull()
   })
 
@@ -67,6 +70,7 @@ describe('novidades do alphaTab', () => {
     ['exibicao', 'chords.gp'],
     ['exibicao-layouts', 'full-song.gp'],
     ['ouvir', 'ouvir-solo.gp'],
+    ['gravacao', 'syncpoints.gp'],
   ])('?novidade=%s resolves to a chart with the %s score', (novidade, file) => {
     const source = novidadeChart(novidade)
     expect(source).toContain('{x_titan_score:')
@@ -81,6 +85,7 @@ describe('novidades do alphaTab', () => {
     ['exibicao', 'chords.gp'],
     ['exibicao-layouts', 'full-song.gp'],
     ['ouvir', 'ouvir-solo.gp'],
+    ['gravacao', 'syncpoints.gp'],
   ])('standalone opens ?novidade=%s on its chart', (novidade, file) => {
     const prev = window.location.search
     window.history.replaceState({}, '', `?novidade=${novidade}`)
@@ -150,6 +155,27 @@ describe('novidades do alphaTab', () => {
       const viewer = w.getComponent({ name: 'TitanChordpro' })
       expect(String(viewer.props('source'))).toContain('name="Ouvir o solo"')
       expect(viewer.props('songId')).toBe('novidade-ouvir')
+      w.unmount()
+    } finally {
+      window.history.replaceState({}, '', prev || '/')
+    }
+  })
+
+  it('standalone opens ?novidade=gravacao on a recording excerpt named Partitura seguindo a gravação', () => {
+    const source = novidadeChart('gravacao')
+    expect(source).toContain(
+      '{x_titan_score: src="novidade/syncpoints.gp" track=1 start=1 end=4 name="Partitura seguindo a gravação"}',
+    )
+    const prev = window.location.search
+    window.history.replaceState({}, '', '?novidade=gravacao')
+    try {
+      const w = mount(CifraDemo, {
+        props: { surface: 'standalone', lista: false },
+        global: { stubs: stub },
+      })
+      const viewer = w.getComponent({ name: 'TitanChordpro' })
+      expect(String(viewer.props('source'))).toContain('novidade/syncpoints.gp')
+      expect(viewer.props('songId')).toBe('novidade-gravacao')
       w.unmount()
     } finally {
       window.history.replaceState({}, '', prev || '/')

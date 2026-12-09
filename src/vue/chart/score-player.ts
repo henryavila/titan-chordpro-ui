@@ -20,9 +20,51 @@ import { beatKeyOf, findScoreBeat, type ScoreBeatKey } from './score-beat-map'
 
 export type ScorePlayerState = 'paused' | 'playing'
 
+/**
+ * What the Ouvir bar plays: the MIDI synthesizer (`'synth'`, default) or the
+ * file's own embedded recording with its sync points (`'recording'`,
+ * `PlayerMode.EnabledBackingTrack`). Recording only exists for a Guitar Pro 8
+ * file carrying both — see `scoreHasRecording`.
+ */
+export type ScorePlayerSource = 'synth' | 'recording'
+
+/**
+ * The live alphaTab engine behind the player (`api.actualPlayerMode`):
+ * the file's own audio (`'backing-track'`, `PlayerMode.EnabledBackingTrack`)
+ * or the MIDI synthesizer (`'synthesizer'`, `PlayerMode.EnabledSynthesizer`).
+ * Read from the player, never from the requested source, so the bar can
+ * prove which engine is really sounding.
+ */
+export type ScorePlayerEngine = 'backing-track' | 'synthesizer'
+
 export type ScorePlayerPosition = {
   ms: number
   tick: number
+}
+
+/**
+ * Harness-only snapshot of the live alphaTab player behind the Ouvir bar:
+ * `timePosition`/`tickPosition` come straight from the live `AlphaTabApi`,
+ * `audioTime`/`audioRate` from the backing-track `<audio>` element alphaTab
+ * drives (blob URL), so browser tests can prove the excerpt range, speed and
+ * loop instead of asserting that buttons are enabled.
+ */
+export type ScorePlayerDebug = {
+  timePosition: number
+  tickPosition: number
+  playbackSpeed: number
+  isLooping: boolean
+  rangeStart: number | null
+  rangeEnd: number | null
+  audioTime: number | null
+  audioRate: number | null
+}
+
+/** The backing-track output plays the embedded file through a blob-URL `<audio>`. */
+function backingTrackAudio(): HTMLAudioElement | null {
+  if (typeof document === 'undefined') return null
+  const els = Array.from(document.querySelectorAll('audio'))
+  return els.find((el) => el.src.startsWith('blob:')) ?? null
 }
 
 export type ScorePlayerOptions = {
@@ -37,6 +79,14 @@ export type ScorePlayerOptions = {
   transpose?: number
   /** Optional SoundFont URL override (defaults to sonivox.sf3 next to the bundle). */
   soundFontUrl?: string
+  /**
+   * `'synth'` (default) sounds the excerpt on the MIDI synthesizer;
+   * `'recording'` plays the file's own embedded audio from the excerpt's
+   * start bar to its end bar (as mapped by the sync points) with the cursor
+   * following the recording. The recording ignores transposition. The caller
+   * should only offer it when `scoreHasRecording(score)` is true.
+   */
+  source?: ScorePlayerSource
 }
 
 export type ScorePlayer = {
@@ -48,6 +98,20 @@ export type ScorePlayer = {
   readonly playbackSpeed: number
   /** Whether looping the excerpt is currently on. */
   readonly isLooping: boolean
+  /** Which sound this player produces (chosen at creation). */
+  readonly soundSource: ScorePlayerSource
+  /**
+   * Harness-only snapshot of the live alphaTab player (see `ScorePlayerDebug`).
+   * Null-safe: -1/NaN-free so `page.evaluate` polling never throws.
+   */
+  readonly debug: ScorePlayerDebug
+  /**
+   * The engine alphaTab really runs (`api.actualPlayerMode`), or null before
+   * the player is ready. Reading the live mode — not the requested source —
+   * keeps a misconfigured player from reporting the recording while the
+   * synthesizer sounds.
+   */
+  readonly engineMode: ScorePlayerEngine | null
   play(): boolean
   pause(): void
   stop(): void
@@ -287,6 +351,8 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
     throw new Error('O último compasso deve vir depois do primeiro.')
   }
   excerptTrack(options.score, options.track, options.start, options.end)
+  /** Recording mode plays the file's own audio; the synth path is default. */
+  const recording = options.source === 'recording'
 
   let destroyed = false
   let readySettled = false
@@ -300,6 +366,9 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
   let api: AlphaTabApi | null = null
   let container: HTMLDivElement | null = null
   let worker: Worker | undefined
+  /** alphaTab enum values for the live mode check (set once the engine loads). */
+  let backingTrackMode: number | null = null
+  let synthesizerMode: number | null = null
   /** The player's private excerpt copy and its 0-based track, for beat lookup. */
   let copy: model.Score | null = null
   const trackIndex = options.track - 1
@@ -311,6 +380,8 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
   const ready = (async () => {
     const { alpha, assets } = await loadScoreEngine()
     const sfUrl = options.soundFontUrl ?? assets.sonivox
+    backingTrackMode = alpha.PlayerMode.EnabledBackingTrack as unknown as number
+    synthesizerMode = alpha.PlayerMode.EnabledSynthesizer as unknown as number
 
     if (destroyed) throw new Error('Tocador destruído antes de iniciar.')
 
@@ -328,6 +399,7 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
       trackCount: excerpt.tracks.length,
       transpose: options.transpose,
       soundFontUrl: sfUrl,
+      mode: recording ? 'recording' : 'synth',
     })
 
     container = createHiddenScoreHost()
@@ -367,12 +439,13 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
           const range = computePlaybackRange(ticks, options.start, options.end)
           if (range) api.playbackRange = range
         }
-        if (excerpt.tracks.length > 1) {
+        if (!recording && excerpt.tracks.length > 1) {
           api.changeTrackSolo([targetTrack], true)
         }
         api.playbackSpeed = desiredSpeed
         api.isLooping = desiredLoop
-        api.countInVolume = desiredCountIn ? 1 : 0
+        // The recording has no count-in: its time axis belongs to the file.
+        api.countInVolume = !recording && desiredCountIn ? 1 : 0
       }
 
       const unregReady = api!.playerReady.on(() => {
@@ -451,6 +524,18 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
 
   return {
     ready,
+    soundSource: recording ? 'recording' : 'synth',
+    get engineMode() {
+      try {
+        const mode = api?.actualPlayerMode as unknown as number | undefined
+        if (mode === undefined || mode === null) return null
+        if (backingTrackMode !== null && mode === backingTrackMode) return 'backing-track'
+        if (synthesizerMode !== null && mode === synthesizerMode) return 'synthesizer'
+        return null
+      } catch {
+        return null
+      }
+    },
     get tickCache() {
       return api?.tickCache ?? null
     },
@@ -463,6 +548,48 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
     },
     get isLooping() {
       return api ? api.isLooping : desiredLoop
+    },
+    get debug() {
+      let timePosition = -1
+      let tickPosition = -1
+      try {
+        if (api) {
+          timePosition = api.timePosition
+          tickPosition = api.tickPosition
+        }
+      } catch {
+        // Keep the harness snapshot null-safe while tearing down.
+      }
+      const range = (() => {
+        try {
+          return api?.playbackRange ?? null
+        } catch {
+          return null
+        }
+      })()
+      const audio = backingTrackAudio()
+      return {
+        timePosition,
+        tickPosition,
+        playbackSpeed: (() => {
+          try {
+            return api ? api.playbackSpeed : desiredSpeed
+          } catch {
+            return desiredSpeed
+          }
+        })(),
+        isLooping: (() => {
+          try {
+            return api ? api.isLooping : desiredLoop
+          } catch {
+            return desiredLoop
+          }
+        })(),
+        rangeStart: range ? range.startTick : null,
+        rangeEnd: range ? range.endTick : null,
+        audioTime: audio ? audio.currentTime * 1000 : null,
+        audioRate: audio ? audio.playbackRate : null,
+      }
     },
     play() {
       if (destroyed || !api || !isReady) return false
@@ -495,7 +622,12 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
       if (destroyed || !api || !isReady) return false
       const found = locate(key)
       if (!found) return false
-      api.playBeat(found.beat)
+      if (!recording) {
+        api.playBeat(found.beat)
+      }
+      // In recording mode there is no synth one-shot (the backing-track
+      // output fakes the SoundFont as loaded but sounds nothing): the tap
+      // only moves the playhead and arms the next ▶ from there.
       armedTick = found.tick
       try {
         api.tickPosition = found.tick
@@ -529,7 +661,7 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
     },
     setCountIn(on: boolean) {
       desiredCountIn = Boolean(on)
-      if (!destroyed && api) api.countInVolume = desiredCountIn ? 1 : 0
+      if (!destroyed && api) api.countInVolume = !recording && desiredCountIn ? 1 : 0
     },
     onState(cb) {
       stateListeners.add(cb)
