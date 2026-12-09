@@ -86,7 +86,7 @@ function publishedNames(): Set<string> {
       // Only count the re-export when the target file actually declares it,
       // so a missing (or stale) generated declaration fails instead of
       // staying green on the `export … from` names alone.
-      if (target.has(original) || target.has(exposed)) names.add(exposed)
+      if (target.has(original)) names.add(exposed)
     }
   }
   for (const match of index.matchAll(/export\s+(?:type\s+)?\*\s*from\s*['"](\.\/[^'"]+)['"]/g)) {
@@ -178,7 +178,7 @@ export { _audio, _component, _player, _range, _state }
         moduleResolution: ts.ModuleResolutionKind.Bundler,
         lib: ['lib.es2022.d.ts', 'lib.dom.d.ts', 'lib.dom.iterable.d.ts'],
         strict: true,
-        skipLibCheck: true,
+        skipLibCheck: false,
         noEmit: true,
         types: [],
         baseUrl: root,
