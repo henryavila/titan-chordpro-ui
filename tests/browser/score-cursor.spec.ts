@@ -134,14 +134,27 @@ test('ouvir cursor sits on the first beat, follows playback, and taps seek', asy
   expect(tappedAt).toBeGreaterThanOrEqual(0)
   expect(resumedAt).toBeGreaterThan(tappedAt)
 
-  // Tapping while playing seeks there and keeps playing.
+  // Tapping while playing seeks there and keeps playing. Seek backward so
+  // natural forward progress cannot satisfy the poll: a no-op seek would keep
+  // advancing forward and never land back on the earlier beat.
   const current = (await cursorKey())!
   const all = await beatsOf()
   const pos = all.findIndex((b) => b.key === current)
-  const sought = all[Math.min(all.length - 1, pos + 2)]!
+  expect(pos).toBeGreaterThan(0)
+  const soughtPos = Math.max(0, pos - 3)
+  const sought = all[soughtPos]!
+  expect(sought.key).not.toBe(current)
   await tapBeat(sought)
   await expect.poll(cursorKey, { timeout: 10000 }).toBe(sought.key)
   await expect(bar).toHaveAttribute('data-listen-state', 'playing', { timeout: 5000 })
+  // Playback continues from the sought beat: the next beat is its successor,
+  // not the successor of where it was. A no-op seek would show sought briefly
+  // (optimistic cursor) then advance to pos + 1.
+  await expect.poll(cursorKey, { timeout: 10000 }).not.toBe(sought.key)
+  const afterSeek = (await cursorKey())!
+  const afterSeekPos = all.findIndex((b) => b.key === afterSeek)
+  expect(afterSeekPos).toBeGreaterThan(soughtPos)
+  expect(afterSeekPos).toBeLessThanOrEqual(pos)
 
   // Pause → ▶ resumes where it paused: the first x after resuming equals
   // the paused x, and the excerpt start never appears.

@@ -17,7 +17,7 @@ import type { Plugin } from 'vite'
  */
 export const TITAN_SONIVOX_PATH = '/soundfont/sonivox.sf3'
 
-const SCORE_PLAYER_SUFFIX = 'src/vue/chart/score-player.ts'
+const SONIVOX_URL_SUFFIXES = ['src/vue/chart/score-player.ts', 'src/vue/chart/score-engine.ts']
 
 export function titanSonivox(): Plugin {
   const require = createRequire(import.meta.url)
@@ -26,7 +26,7 @@ export function titanSonivox(): Plugin {
   return {
     name: 'titan-sonivox',
     transform(code, id) {
-      if (!id.replace(/\\/g, '/').endsWith(SCORE_PLAYER_SUFFIX)) return
+      if (!SONIVOX_URL_SUFFIXES.some((suffix) => id.replace(/\\/g, '/').endsWith(suffix))) return
       if (!code.includes('__TITAN_SONIVOX_URL__')) return
       return { code: code.replaceAll('__TITAN_SONIVOX_URL__', replacement), map: null }
     },

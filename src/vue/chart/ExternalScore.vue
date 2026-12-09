@@ -10,6 +10,7 @@ import { useTabRhythm } from '../use/useTabRhythm'
 import { useNoteNames } from '../use/useNoteNames'
 import { useScoreDisplay, type ScoreDisplay } from '../use/useScoreDisplay'
 import { useScorePlayback, scorePlaybackUnsupported } from '../use/useScorePlayback'
+import { useScoreAudioExport } from './use-score-audio-export'
 import ScoreZoom from './ScoreZoom.vue'
 import ScoreOptionsMenu from './ScoreOptionsMenu.vue'
 import ScorePlayerBar from './ScorePlayerBar.vue'
@@ -354,6 +355,14 @@ onUnmounted(() => { disposed = true; cancelAnimationFrame(resizeFrame); generati
   }
 })
 
+const audioExport = useScoreAudioExport({
+  getScore: () => score,
+  getTrack: () => reference?.track ?? 1,
+  getStart: () => reference?.start ?? 1,
+  getEnd: () => reference?.end,
+  getTranspose: () => props.transpose ?? 0,
+  getName: () => label.value,
+})
 const rhythm = computed(() => preference.value.value ?? 'default')
 const playback = useScorePlayback({
   getScore: () => score,
@@ -473,6 +482,9 @@ defineExpose({
   setFileBreak,
   canListen: menuCanListen,
   openListen: playback.open,
+  audioBusy: audioExport.audioBusy,
+  audioError: audioExport.audioError,
+  downloadExcerptAudio: audioExport.downloadAudio,
 })
 </script>
 
@@ -499,6 +511,8 @@ defineExpose({
           :downloading="downloading"
           :can-edit="canEdit"
           :can-listen="menuCanListen"
+          :audio-busy="audioExport.audioBusy.value"
+          :audio-error="audioExport.audioError.value"
           :text="text"
           :resolve-score="resolveScore"
           :bytes="fileBytes"
@@ -513,6 +527,7 @@ defineExpose({
           @zoom="zoom = $event"
           @adjust="emit('editScore')"
           @listen="playback.open"
+          @download-audio="audioExport.downloadAudio"
         />
       </div>
       <div v-else class="titan-chordpro-score-controls">

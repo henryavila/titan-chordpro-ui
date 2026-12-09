@@ -17,7 +17,7 @@ const noteNameFormat = ref<'letter' | 'solfege'>(params.get('format') === 'solfe
 const file = new URLSearchParams(location.search).get('file') || 'notes.gp'
 const blockName = params.get('name')
 const sourceUrl = ({ 'chords.gp': chordsUrl, 'piano.musicxml': pianoUrl, 'bends.gp': bendsUrl, 'notes.gp': gpUrl, 'notes.gp5': gp5Url, 'bends.musicxml': xmlUrl, 'full-song.gp': fullSongUrl }[file] || gpUrl)
-const text = writeScoreReference({ src: sourceUrl, track: 1, start: Number(params.get('start')) || 1, ...(params.has('end') ? { end: Number(params.get('end')) } : {}), ...(file === 'piano.musicxml' ? { end: 2 } : {}), ...(blockName ? { name: blockName } : {}) })
+const text = writeScoreReference({ src: sourceUrl, track: Number(params.get('track')) || 1, start: Number(params.get('start')) || 1, ...(params.has('end') ? { end: Number(params.get('end')) } : {}), ...(file === 'piano.musicxml' ? { end: 2 } : {}), ...(blockName ? { name: blockName } : {}) })
 const stored = new Map<string, string>()
 const uploadScore = async (file: File) => {
   stored.set('stored/solo.gp', URL.createObjectURL(file))
