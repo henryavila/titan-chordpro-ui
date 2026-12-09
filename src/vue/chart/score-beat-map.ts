@@ -29,12 +29,24 @@ export function barOfBeatKey(key: ScoreBeatKey): number {
 }
 
 function beatsOfTrack(score: model.Score, track: number): model.Beat[] {
-  const target = score.tracks[track - 1]
-  if (!target) return []
+  const target = (score as unknown as { tracks?: unknown } | null | undefined)?.tracks as
+    | Array<{
+        staves?: Array<{
+          bars?: Array<{
+            voices?: Array<{ beats?: Array<model.Beat | null | undefined> | null | undefined } | null | undefined>
+          } | null | undefined>
+        } | null | undefined>
+      } | null | undefined>
+    | undefined
+  if (!Array.isArray(target)) return []
   const out: model.Beat[] = []
-  for (const staff of target.staves)
-    for (const bar of staff.bars)
-      for (const voice of bar.voices) for (const beat of voice.beats) out.push(beat)
+  for (const staff of target[track - 1]?.staves ?? []) {
+    for (const bar of staff?.bars ?? []) {
+      for (const voice of bar?.voices ?? []) {
+        for (const beat of voice?.beats ?? []) if (beat) out.push(beat)
+      }
+    }
+  }
   return out
 }
 
