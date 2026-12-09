@@ -61,6 +61,10 @@ export function useScorePlayback(source: ScorePlaybackSource) {
   let destroyed = false
   /** ▶ tapped while the excerpt is still loading: play as soon as it lands. */
   let pendingAutoplay = false
+  /** Engine is being created: concurrent ▶/taps join instead of starting another. */
+  let ensureInFlight: Promise<void> | null = null
+  /** Tap that landed while the engine was loading: applied once the player is ready. */
+  let pendingTap: ScoreBeatKey | null = null
   const self = { pause: () => player?.pause() }
 
   /** The cursor sits on the first beat of the excerpt (before the first ▶). */
@@ -74,6 +78,11 @@ export function useScorePlayback(source: ScorePlaybackSource) {
   function dropPlayer(): void {
     ticket++
     pendingAutoplay = false
+    pendingTap = null
+    // A new generation (transpose, reload, close) must not join the stale
+    // creation: clear the slot so the next ensure() starts fresh; the stale
+    // task sees the ticket bump and drops its own player.
+    ensureInFlight = null
     loading.value = false
     cursorKey.value = null
     cursorBar.value = 0
@@ -98,8 +107,22 @@ export function useScorePlayback(source: ScorePlaybackSource) {
   }
 
   async function ensure(autoplay: boolean): Promise<void> {
-    const my = ticket
     if (player || failed.value || destroyed || !barOpen.value) return
+    if (ensureInFlight) {
+      if (autoplay) pendingAutoplay = true
+      return ensureInFlight
+    }
+    const task = runEnsure(autoplay)
+    ensureInFlight = task
+    try {
+      await task
+    } finally {
+      if (ensureInFlight === task) ensureInFlight = null
+    }
+  }
+
+  async function runEnsure(initialAutoplay: boolean): Promise<void> {
+    const my = ticket
     const score = source.getScore()
     if (!score) {
       // The excerpt is still loading (or failed): stay out; whoever owns the
@@ -169,15 +192,33 @@ export function useScorePlayback(source: ScorePlaybackSource) {
         return
       }
       loading.value = false
-      // Playback (re)starts at the excerpt start, so the cursor does too;
-      // the beat events take over from the first beat on.
-      cursorToFirst()
-      if (autoplay && player) {
+      // A tap that landed while the engine was loading wins over the excerpt
+      // start; otherwise playback (re)starts at the excerpt start and the
+      // beat events take over from the first beat on.
+      const queuedTap = pendingTap
+      pendingTap = null
+      if (queuedTap && player) {
+        try {
+          if (player.previewBeat(queuedTap)) {
+            cursorKey.value = queuedTap
+            const bar = barOfBeatKey(queuedTap)
+            if (bar !== cursorBar.value) cursorBar.value = bar
+          } else {
+            cursorToFirst()
+          }
+        } catch {
+          cursorToFirst()
+        }
+      } else {
+        cursorToFirst()
+      }
+      const shouldPlay = initialAutoplay || pendingAutoplay
+      pendingAutoplay = false
+      if (shouldPlay && player) {
         if (sounding && sounding !== self) sounding.pause()
         sounding = self
         player.play()
       }
-      if (!autoplay) cursorToFirst()
     } catch {
       if (my !== ticket || destroyed) return
       fail()
@@ -200,6 +241,8 @@ export function useScorePlayback(source: ScorePlaybackSource) {
   function excerptReloading(): void {
     if (!barOpen.value || destroyed) {
       pendingAutoplay = false
+      pendingTap = null
+      ensureInFlight = null
       return
     }
     const wasActive = player !== null || pendingAutoplay || playing.value || loading.value
@@ -222,7 +265,13 @@ export function useScorePlayback(source: ScorePlaybackSource) {
   }
 
   async function togglePlay(): Promise<void> {
-    if (loading.value || failed.value || destroyed || !barOpen.value) return
+    if (failed.value || destroyed || !barOpen.value) return
+    if (loading.value || ensureInFlight) {
+      // ▶ tapped while the engine (or the excerpt) is still loading: hold ▶
+      // busy and play once it lands instead of starting a second player.
+      pendingAutoplay = true
+      return
+    }
     if (playing.value) {
       player?.pause()
       return
@@ -265,10 +314,27 @@ export function useScorePlayback(source: ScorePlaybackSource) {
    */
   async function tapBeat(key: ScoreBeatKey): Promise<void> {
     if (destroyed || !barOpen.value || failed.value) return
+    if (loading.value || ensureInFlight) {
+      // A tap while the engine is still loading never starts a second player:
+      // queue it (last wins) and let the in-flight creation apply it once ready.
+      if (!source.getScore()) return
+      pendingTap = key
+      if (ensureInFlight) {
+        try {
+          await ensureInFlight
+        } catch {
+          // ensure() reports failures through fail(); nothing to preview.
+        }
+        return
+      }
+      await ensure(false)
+      return
+    }
     if (!player) {
       if (!source.getScore()) return
+      pendingTap = key
       await ensure(false)
-      if (!player || destroyed || !barOpen.value || failed.value) return
+      return
     }
     const ok = playing.value ? player.seekBeat(key) : player.previewBeat(key)
     if (ok) {

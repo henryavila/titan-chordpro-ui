@@ -153,20 +153,39 @@ describe('ouvir tap and cursor', () => {
       position: new Set<(p: { ms: number; tick: number }) => void>(),
       beat: new Set<(b: model.Beat) => void>(),
     }
-    return {
+    let tickPosition = 0
+    let armedKey: string | null = null
+    const player = {
       ready: Promise.resolve(),
       tickCache: null,
       playbackRange: null,
       playbackSpeed: 1,
       isLooping: false,
+      get tickPosition(): number {
+        return tickPosition
+      },
+      set tickPosition(v: number) {
+        tickPosition = v
+      },
+      get armedKey(): string | null {
+        return armedKey
+      },
       play: vi.fn(() => true),
       pause: vi.fn(),
       stop: vi.fn(),
       setSpeed: vi.fn(),
       setLoop: vi.fn(),
       setCountIn: vi.fn(),
-      previewBeat: vi.fn(() => true),
-      seekBeat: vi.fn(() => true),
+      previewBeat: vi.fn((key: string) => {
+        armedKey = key
+        tickPosition = key.length * 1000 + key.charCodeAt(0)
+        return true
+      }),
+      seekBeat: vi.fn((key: string) => {
+        armedKey = key
+        tickPosition = key.length * 1000 + key.charCodeAt(0)
+        return true
+      }),
       onState: vi.fn((cb: (s: 'playing' | 'paused') => void) => {
         listeners.state.add(cb)
         return () => {
@@ -188,6 +207,7 @@ describe('ouvir tap and cursor', () => {
       destroy: vi.fn(),
       listeners,
     }
+    return player
   }
 
   function mountPlayback(score: model.Score | null) {
@@ -240,6 +260,15 @@ describe('ouvir tap and cursor', () => {
       expect(api.cursorKey.value).toBe(beatKeysOfTrack(score, 5)[2])
       // The next ▶ starts from the tapped beat: the player armed its tick.
       expect(player.seekBeat).not.toHaveBeenCalled()
+      // F03: the tap armed the player's tick at the tapped beat.
+      expect(player.armedKey).toBe(beatKeysOfTrack(score, 5)[2])
+      const armedTick = player.tickPosition
+      // F03: the next ▶ starts AT the tapped beat (cursor/tick there right after play).
+      await api.togglePlay()
+      expect(player.play).toHaveBeenCalledTimes(1)
+      expect(api.cursorKey.value).toBe(beatKeysOfTrack(score, 5)[2])
+      expect(player.tickPosition).toBe(armedTick)
+      expect(player.armedKey).toBe(beatKeysOfTrack(score, 5)[2])
 
       for (const cb of player.listeners.state) cb('playing')
       const later = beatKeysOfTrack(score, 5)[5]!
@@ -248,6 +277,37 @@ describe('ouvir tap and cursor', () => {
       expect(player.previewBeat).toHaveBeenCalledTimes(1)
       expect(api.cursorKey.value).toBe(later)
       expect(api.cursorBar.value).toBe(barOfBeatKey(later))
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('F01: a tap while the engine is still loading never starts a second player', async () => {
+    const score = await loadFixture('full-song.gp')
+    let resolveAvailable!: (ok: boolean) => void
+    scorePlayerAvailable.mockImplementationOnce(
+      () => new Promise<boolean>((resolve) => (resolveAvailable = resolve)),
+    )
+    const firstPlayer = fakePlayer()
+    const secondPlayer = fakePlayer()
+    createScorePlayer.mockReturnValueOnce(firstPlayer).mockReturnValueOnce(secondPlayer)
+    const { wrapper, api } = mountPlayback(score)
+    try {
+      api.open()
+      const first = api.togglePlay()
+      const { flushPromises } = await import('@vue/test-utils')
+      await flushPromises()
+      const tapKey = beatKeysOfTrack(score, 5)[3]!
+      const tap = api.tapBeat(tapKey)
+      await flushPromises()
+      // One engine probe in flight: the tap must not start a second one.
+      expect(scorePlayerAvailable).toHaveBeenCalledTimes(1)
+      resolveAvailable(true)
+      await first
+      await tap
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(createScorePlayer).toHaveBeenCalledTimes(1)
     } finally {
       wrapper.unmount()
     }

@@ -81,11 +81,12 @@ test('ouvir cursor sits on the first beat, follows playback, and taps seek', asy
   await expect.poll(cursorKey, { timeout: 10000 }).toBe(previewed.key)
   expect(Math.abs((await cursorLeft()) - previewed.x)).toBeLessThanOrEqual(2)
 
-  // ▶ resumes from the tapped beat; tapping while playing seeks and keeps playing.
+  // ▶ starts AT the tapped beat, then keeps playing; tapping while playing seeks.
   await bar.getByRole('button', { name: 'Tocar' }).click()
   await expect(bar).toHaveAttribute('data-listen-state', 'playing', { timeout: 10000 })
-  const resumed = await cursorKey()
-  await expect.poll(cursorKey, { timeout: 5000 }).not.toBe(resumed)
+  // F03: the next ▶ starts at the tapped beat (cursor there right after play).
+  await expect.poll(cursorKey, { timeout: 10000 }).toBe(previewed.key)
+  await expect.poll(cursorKey, { timeout: 5000 }).not.toBe(previewed.key)
   const sought = await tapTarget((await cursorKey())!, 2)
   await expect.poll(cursorKey, { timeout: 10000 }).toBe(sought.key)
   await expect(bar).toHaveAttribute('data-listen-state', 'playing', { timeout: 5000 })
