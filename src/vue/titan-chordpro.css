@@ -4620,6 +4620,18 @@ div.titan-chordpro-head-id {
 
 .titan-chordpro-notation-system { margin: 0 0 8px; }
 .titan-chordpro-notation-system svg { display: block; }
+/* While Ouvir is open the systems anchor the beat cursor (no layout change). */
+.titan-chordpro-notation-systems[data-listen-beats] .titan-chordpro-notation-system { position: relative; }
+.titan-chordpro-external-score .titan-chordpro-listen-cursor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--chord);
+  pointer-events: none;
+  z-index: 2;
+}
 .titan-chordpro-external-score .titan-chordpro-figure-kind { font-size: 12px; white-space: normal; letter-spacing: normal; text-transform: none; }
 
 /* A notation card retains its title when folded; its control never floats. */

@@ -185,6 +185,8 @@ let barSeconds: number[] = []
 let barPlays: number[] = []
 let published: ScoreTiming | null = null
 const systems = ref<NotationSystem[]>([])
+/** Paper scroller (sideways in "Uma linha só"); the cursor keeps it following. */
+const paper = ref<HTMLElement | null>(null)
 let drawing = 0
 function publishTiming() {
   if (published) emit('timing', published)
@@ -330,6 +332,10 @@ watch([() => props.preferredExtraTracks, () => props.preferredSingleLine, () => 
 }, { flush: 'post' })
 onMounted(() => {
   load()
+  if (typeof window !== 'undefined') {
+    window.addEventListener('scroll', markUserScroll, { capture: true, passive: true })
+    window.addEventListener('touchstart', markUserScroll, { capture: true, passive: true })
+  }
   observer = new ResizeObserver(() => {
     const width = host.value?.clientWidth ?? 0
     if (width === lastWidth) return
@@ -341,7 +347,12 @@ onMounted(() => {
   })
   if (host.value) observer.observe(host.value)
 })
-onUnmounted(() => { disposed = true; cancelAnimationFrame(resizeFrame); generation++; abort?.abort(); observer?.disconnect(); drawing++ })
+onUnmounted(() => { disposed = true; cancelAnimationFrame(resizeFrame); generation++; abort?.abort(); observer?.disconnect(); drawing++
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('scroll', markUserScroll, { capture: true })
+    window.removeEventListener('touchstart', markUserScroll, { capture: true })
+  }
+})
 
 const rhythm = computed(() => preference.value.value ?? 'default')
 const playback = useScorePlayback({
@@ -351,6 +362,75 @@ const playback = useScorePlayback({
   getEnd: () => reference?.end,
   getTranspose: () => props.transpose ?? 0,
 })
+/** Beat under the Ouvir cursor, resolved to its drawn system and x. */
+const cursorPos = computed(() => {
+  const key = playback.cursorKey.value
+  if (!playback.barOpen.value || !key) return null
+  for (let i = 0; i < systems.value.length; i++) {
+    const beat = systems.value[i]!.beats.find((entry) => entry.key === key)
+    if (beat) return { system: i, x: beat.x, key }
+  }
+  return null
+})
+/** Visible beat bounds while the bar is open, so taps and tests can find them. */
+const listenBeats = computed(() =>
+  playback.barOpen.value
+    ? JSON.stringify(
+        systems.value.flatMap((system, s) =>
+          system.beats.map((beat) => ({ s, x: Math.round(beat.x * 10) / 10, key: beat.key })),
+        ),
+      )
+    : undefined,
+)
+
+/** Tapping a drawn beat previews it (paused) or seeks to it (playing). */
+function onNotationTap(event: MouseEvent): void {
+  if (!playback.barOpen.value) return
+  const target = event.target as HTMLElement | null
+  const systemEl = target?.closest?.('.titan-chordpro-notation-system') as HTMLElement | null
+  const systemsEl = host.value
+  if (!systemEl || !systemsEl) return
+  const index = [...systemsEl.children].indexOf(systemEl)
+  const beats = systems.value[index]?.beats
+  if (!beats?.length) return
+  const x = event.clientX - systemEl.getBoundingClientRect().left
+  let best = beats[0]!
+  for (const beat of beats) if (Math.abs(beat.x - x) < Math.abs(best.x - x)) best = beat
+  void playback.tapBeat(best.key)
+}
+
+let lastUserScroll = 0
+let programmaticUntil = 0
+function markUserScroll(): void {
+  if (Date.now() < programmaticUntil) return
+  lastUserScroll = Date.now()
+}
+/** Keep the cursor visible: follow it in the card scroller; page-scroll only when it leaves the viewport. */
+function followCursor(): void {
+  const pos = cursorPos.value
+  const paperEl = paper.value
+  if (!pos || !paperEl || typeof document === 'undefined' || document.hidden) return
+  const cursorEl = paperEl.querySelector('[data-listen-cursor]')
+  const systemEl = host.value?.children[pos.system] as HTMLElement | undefined
+  if (!cursorEl || !systemEl) return
+  const margin = 24
+  const paperRect = paperEl.getBoundingClientRect()
+  const cursorX = systemEl.getBoundingClientRect().left + pos.x
+  if (cursorX < paperRect.left + margin || cursorX > paperRect.right - margin) {
+    programmaticUntil = Date.now() + 500
+    paperEl.scrollLeft +=
+      cursorX < paperRect.left + margin
+        ? cursorX - (paperRect.left + margin)
+        : cursorX - (paperRect.right - margin)
+  }
+  const rect = cursorEl.getBoundingClientRect()
+  const outside = rect.bottom < 0 || rect.top > window.innerHeight
+  if (outside && Date.now() - lastUserScroll > 2000) {
+    programmaticUntil = Date.now() + 500
+    cursorEl.scrollIntoView({ block: 'nearest' })
+  }
+}
+watch(cursorPos, () => followCursor(), { flush: 'post' })
 /** The ⋯ menu offers Ouvir only on a loaded excerpt in view mode. */
 const menuCanListen = computed(
   () =>
@@ -452,6 +532,7 @@ defineExpose({
       :loop="playback.loop.value"
       :count-in="playback.countIn.value"
       :state="playback.state.value"
+      :bar="playback.cursorBar.value"
       :set-bar-el="playback.setBarEl"
       @toggle="playback.togglePlay"
       @speed="playback.setSpeed"
@@ -464,12 +545,20 @@ defineExpose({
     <p v-if="downloadError" role="alert">{{ downloadError }}</p>
     <p v-else-if="!loading && !tabAvailable && !lockScore">{{ isAlphaTex ? 'Esta notação não traz posições nas cordas para exibir TAB.' : 'Este arquivo não traz posições nas cordas para exibir TAB.' }}</p>
     <p v-if="originalKeyNote">TAB no tom original</p>
-    <div class="titan-chordpro-notation-paper"><div ref="host" class="titan-chordpro-notation-systems" :data-layout="layoutName">
+    <div class="titan-chordpro-notation-paper" ref="paper"><div ref="host" class="titan-chordpro-notation-systems" :data-layout="layoutName" :data-listen-beats="listenBeats" @click="onNotationTap">
       <div v-for="(system, i) in systems" :key="i" class="titan-chordpro-notation-system"
         :data-first-bar="system.first" :data-last-bar="system.last"
         :data-score-system="lockScore ? '' : undefined"
         :data-score-seconds="lockScore && system.seconds ? system.seconds : undefined"
         :data-score-plays="lockScore && system.plays && system.plays > 1 ? system.plays : undefined" :style="{ width: `${system.width}px` }">
+        <div
+          v-if="cursorPos && cursorPos.system === i"
+          class="titan-chordpro-listen-cursor"
+          data-listen-cursor
+          :data-beat-key="cursorPos.key"
+          :style="{ left: `${cursorPos.x}px` }"
+          aria-hidden="true"
+        />
         <p v-if="lockScore && system.plays && system.plays > 1 && !system.markers.length" class="titan-chordpro-score-plays">Toca {{ system.plays }}×</p>
         <div v-else-if="lockScore && system.markers.length" class="titan-chordpro-score-captions"
           :style="{ width: `${system.width}px`, height: captionsFor(system)?.height ?? '20px' }">

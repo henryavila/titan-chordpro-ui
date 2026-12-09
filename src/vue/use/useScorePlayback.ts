@@ -1,5 +1,6 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import type { ScorePlayer, ScorePlayerOptions } from '../chart/score-player'
+import { barOfBeatKey, beatKeyOf, firstBeatKeyOfTrack, type ScoreBeatKey } from '../chart/score-beat-map'
 
 /**
  * Session-wide: sound cannot start on this device (no bundler plugin, or the
@@ -38,6 +39,14 @@ export function useScorePlayback(source: ScorePlaybackSource) {
   const speed = ref(1)
   const loop = ref(false)
   const countIn = ref(false)
+  /**
+   * Beat under the cursor, as a musical position (master:voice:beat) shared
+   * with the drawn systems. Null while the bar is closed: nothing changes
+   * by default, the cursor only exists with the bar open.
+   */
+  const cursorKey = ref<ScoreBeatKey | null>(null)
+  /** 1-based master bar of the cursor (the bar's live text; per bar, not per beat). */
+  const cursorBar = ref(0)
   const state = computed(() =>
     failed.value ? 'failed' : loading.value ? 'loading' : playing.value ? 'playing' : 'paused',
   )
@@ -54,10 +63,20 @@ export function useScorePlayback(source: ScorePlaybackSource) {
   let pendingAutoplay = false
   const self = { pause: () => player?.pause() }
 
+  /** The cursor sits on the first beat of the excerpt (before the first ▶). */
+  function cursorToFirst(): void {
+    const score = source.getScore()
+    const key = score ? firstBeatKeyOfTrack(score, source.getTrack(), source.getStart() - 1) : null
+    cursorKey.value = key
+    cursorBar.value = key ? barOfBeatKey(key) : 0
+  }
+
   function dropPlayer(): void {
     ticket++
     pendingAutoplay = false
     loading.value = false
+    cursorKey.value = null
+    cursorBar.value = 0
     if (player) {
       try {
         player.stop()
@@ -124,6 +143,13 @@ export function useScorePlayback(source: ScorePlaybackSource) {
       player.onPosition(({ tick }) => {
         barEl?.setAttribute('data-listen-tick', String(tick))
       })
+      player.onBeat((beat) => {
+        if (destroyed) return
+        // Repeats arrive in play order, so the cursor jumps back with them.
+        cursorKey.value = beatKeyOf(beat)
+        const bar = barOfBeatKey(cursorKey.value)
+        if (bar !== cursorBar.value) cursorBar.value = bar
+      })
       player.setSpeed(speed.value)
       player.setLoop(loop.value)
       player.setCountIn(countIn.value)
@@ -143,11 +169,15 @@ export function useScorePlayback(source: ScorePlaybackSource) {
         return
       }
       loading.value = false
+      // Playback (re)starts at the excerpt start, so the cursor does too;
+      // the beat events take over from the first beat on.
+      cursorToFirst()
       if (autoplay && player) {
         if (sounding && sounding !== self) sounding.pause()
         sounding = self
         player.play()
       }
+      if (!autoplay) cursorToFirst()
     } catch {
       if (my !== ticket || destroyed) return
       fail()
@@ -158,6 +188,7 @@ export function useScorePlayback(source: ScorePlaybackSource) {
     if (barOpen.value || destroyed) return
     barOpen.value = true
     failed.value = false
+    cursorToFirst()
   }
 
   /**
@@ -181,7 +212,11 @@ export function useScorePlayback(source: ScorePlaybackSource) {
 
   /** The card finished loading a fresh excerpt: play it if ▶ is waiting. */
   function excerptReady(): void {
-    if (!pendingAutoplay || destroyed || !barOpen.value || failed.value) return
+    if (destroyed || !barOpen.value || failed.value) return
+    // The excerpt changed under the open bar: the cursor restarts at its
+    // first beat even when ▶ was never tapped.
+    cursorToFirst()
+    if (!pendingAutoplay) return
     pendingAutoplay = false
     void ensure(true)
   }
@@ -221,6 +256,26 @@ export function useScorePlayback(source: ScorePlaybackSource) {
   function setCountIn(on: boolean): void {
     countIn.value = on
     player?.setCountIn(on)
+  }
+
+  /**
+   * Tapping a drawn beat: while paused it plays only that beat's notes and
+   * arms the next ▶ from there; while playing it seeks there and keeps
+   * playing. The first tap also loads the engine (like ▶, but stays paused).
+   */
+  async function tapBeat(key: ScoreBeatKey): Promise<void> {
+    if (destroyed || !barOpen.value || failed.value) return
+    if (!player) {
+      if (!source.getScore()) return
+      await ensure(false)
+      if (!player || destroyed || !barOpen.value || failed.value) return
+    }
+    const ok = playing.value ? player.seekBeat(key) : player.previewBeat(key)
+    if (ok) {
+      cursorKey.value = key
+      const bar = barOfBeatKey(key)
+      if (bar !== cursorBar.value) cursorBar.value = bar
+    }
   }
 
   function close(): void {
@@ -269,11 +324,14 @@ export function useScorePlayback(source: ScorePlaybackSource) {
     loop,
     countIn,
     state,
+    cursorKey,
+    cursorBar,
     setBarEl,
     open,
     excerptReloading,
     excerptReady,
     togglePlay,
+    tapBeat,
     setSpeed,
     setLoop,
     setCountIn,

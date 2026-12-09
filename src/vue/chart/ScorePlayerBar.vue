@@ -12,6 +12,8 @@ const props = defineProps<{
   loop: boolean
   countIn: boolean
   state: string
+  /** 1-based master bar under the cursor (0 while unknown). */
+  bar: number
   /** Lets the playback engine stamp position ticks without a re-render. */
   setBarEl: (el: HTMLElement | null) => void
 }>()
@@ -103,6 +105,7 @@ function speedLabel(value: number): string {
         <TitanChordproIcon name="metronome" :size="18" />
         <span>Contagem</span>
       </button>
+      <span class="titan-chordpro-live" aria-live="polite">{{ bar > 0 ? `Compasso ${bar}` : '' }}</span>
       <button
         type="button"
         class="titan-chordpro-listen-close"
