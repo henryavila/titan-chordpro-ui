@@ -12,6 +12,7 @@ import {
 } from '../../src/vue/use/useScorePlayback'
 
 type StateCb = (state: 'playing' | 'paused') => void
+type PositionCb = (position: { ms: number; tick: number }) => void
 
 type FakePlayer = {
   ready: Promise<void>
@@ -25,6 +26,7 @@ type FakePlayer = {
   setCountIn: ReturnType<typeof vi.fn>
   destroy: ReturnType<typeof vi.fn>
   emitState: (state: 'playing' | 'paused') => void
+  emitPosition: (ms: number, tick: number) => void
 }
 
 const session = vi.hoisted(() => ({
@@ -44,6 +46,7 @@ vi.mock('../../src/vue/chart/score-player', () => ({
   createScorePlayer: vi.fn((options: unknown) => {
     session.created.push(options)
     const stateCbs: StateCb[] = []
+    const positionCbs: PositionCb[] = []
     const player: FakePlayer = {
       ready: session.manualReady
         ? new Promise<void>((resolve) => {
@@ -62,6 +65,9 @@ vi.mock('../../src/vue/chart/score-player', () => ({
       emitState: (state) => {
         for (const cb of stateCbs) cb(state)
       },
+      emitPosition: (ms, tick) => {
+        for (const cb of positionCbs) cb({ ms, tick })
+      },
     }
     void player
     const withSubs = {
@@ -70,7 +76,10 @@ vi.mock('../../src/vue/chart/score-player', () => ({
         stateCbs.push(cb)
         return () => {}
       }),
-      onPosition: vi.fn(() => () => {}),
+      onPosition: vi.fn((cb: PositionCb) => {
+        positionCbs.push(cb)
+        return () => {}
+      }),
       onBeat: vi.fn(() => () => {}),
     }
     session.players.push(withSubs as unknown as FakePlayer)
@@ -230,11 +239,69 @@ describe('Ouvir bar on the solo card', () => {
 
     player.emitState('playing')
     await nextTick()
+    // The playing state alone is not real playback: the bar stays busy.
+    expect(toolbar()!.querySelector<HTMLElement>('button[aria-label="Carregando som…"]')).not.toBeNull()
+    player.emitPosition(120, 172801)
+    await nextTick()
+    // A lone tick can precede a worklet stall: still busy after the first.
+    expect(toolbar()!.querySelector<HTMLElement>('button[aria-label="Carregando som…"]')).not.toBeNull()
+    player.emitPosition(150, 172805)
+    await nextTick()
     expect(toolbar()!.querySelector<HTMLElement>('button[aria-label="Pausar"]')).not.toBeNull()
 
     tap(toolbar()!.querySelector<HTMLElement>('button[aria-label="Pausar"]')!)
     await flushPromises()
     expect(player.pause).toHaveBeenCalledTimes(1)
+  })
+
+  it('holds ▶ busy until the playing state and advancing time both arrive', async () => {
+    const wrapper = mountCard()
+    await openMenu(wrapper)
+    tap(sheetListenItem()!)
+    await flushPromises()
+    await nextTick()
+    const busy = () => toolbar()!.querySelector<HTMLElement>('button[aria-label="Carregando som…"]')
+    tap(toolbar()!.querySelector<HTMLElement>('button[aria-label="Tocar"]')!)
+    await flushPromises()
+    await nextTick()
+    const player = session.players[0]!
+    expect(busy()).not.toBeNull()
+
+    // The playing state alone is not real playback (the worklet may still
+    // be warming up with silence): the bar stays busy.
+    player.emitState('playing')
+    await nextTick()
+    expect(busy()).not.toBeNull()
+    expect(toolbar()!.dataset.listenState).toBe('loading')
+
+    // A lone position tick can precede a stall: still busy after the first.
+    player.emitPosition(120, 172801)
+    await nextTick()
+    expect(busy()).not.toBeNull()
+
+    // The second advancing event confirms real playback: ❚❚ appears.
+    player.emitPosition(150, 172805)
+    await nextTick()
+    expect(toolbar()!.querySelector<HTMLElement>('button[aria-label="Pausar"]')).not.toBeNull()
+    expect(toolbar()!.dataset.listenState).toBe('playing')
+
+    // Resume the other way round: time advances before the state arrives.
+    player.emitState('paused')
+    await nextTick()
+    tap(toolbar()!.querySelector<HTMLElement>('button[aria-label="Tocar"]')!)
+    await flushPromises()
+    await nextTick()
+    expect(busy()).not.toBeNull()
+    player.emitPosition(200, 172900)
+    await nextTick()
+    expect(busy()).not.toBeNull()
+    player.emitPosition(230, 172905)
+    await nextTick()
+    expect(busy()).not.toBeNull()
+    player.emitState('playing')
+    await nextTick()
+    expect(toolbar()!.querySelector<HTMLElement>('button[aria-label="Pausar"]')).not.toBeNull()
+    expect(busy()).toBeNull()
   })
 
   it('drives speed, loop and count-in without pausing playback', async () => {
@@ -246,6 +313,8 @@ describe('Ouvir bar on the solo card', () => {
     await flushPromises()
     const player = session.players[0]!
     player.emitState('playing')
+    player.emitPosition(120, 172801)
+    player.emitPosition(150, 172805)
     await nextTick()
 
     tap(toolbar()!.querySelector<HTMLElement>('button[aria-label="Velocidade 50%"]')!)
@@ -299,6 +368,8 @@ describe('Ouvir bar on the solo card', () => {
     await flushPromises()
     const playerA = session.players[0]!
     playerA.emitState('playing')
+    playerA.emitPosition(120, 172801)
+    playerA.emitPosition(150, 172805)
     await nextTick()
 
     const second = mountCard()
