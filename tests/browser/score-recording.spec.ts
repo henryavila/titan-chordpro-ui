@@ -28,10 +28,29 @@ function beatKeysWithinOneBeat(before: string | null, after: string | null): boo
   const b = before.split(':').map(Number)
   const a = after.split(':').map(Number)
   if (b.length !== 4 || a.length !== 4) return false
-  if ([...b, ...a].some((n) => !Number.isInteger(n) || n < 0)) return false
-  if (b[1] === a[1] && b[2] === a[2]) {
-    if (b[0] === a[0]) return Math.abs(b[3] - a[3]) <= 1
-    if (Math.abs(b[0] - a[0]) === 1) return true
+  const [bBar, bStaff, bVoice, bBeat] = b
+  const [aBar, aStaff, aVoice, aBeat] = a
+  if (
+    bBar === undefined ||
+    bStaff === undefined ||
+    bVoice === undefined ||
+    bBeat === undefined ||
+    aBar === undefined ||
+    aStaff === undefined ||
+    aVoice === undefined ||
+    aBeat === undefined
+  ) {
+    throw new Error(`beatKeysWithinOneBeat: expected 4 beat parts, got "${before}" -> "${after}"`)
+  }
+  if (
+    [bBar, bStaff, bVoice, bBeat, aBar, aStaff, aVoice, aBeat].some(
+      (n) => !Number.isInteger(n) || n < 0,
+    )
+  )
+    return false
+  if (bStaff === aStaff && bVoice === aVoice) {
+    if (bBar === aBar) return Math.abs(bBeat - aBeat) <= 1
+    if (Math.abs(bBar - aBar) === 1) return true
   }
   return false
 }
