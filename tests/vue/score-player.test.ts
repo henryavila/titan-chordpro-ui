@@ -1,8 +1,12 @@
 import { readFileSync } from 'node:fs'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { midi, model } from '@coderline/alphatab'
 import { loadNotation } from '../../src/vue/chart/notation-loader'
+import { beatKeyOf, findScoreBeat } from '../../src/vue/chart/score-beat-map'
 import {
+  applyTrackMixToEngine,
+  beatOnTrackAtTick,
+  beatStartTick,
   computePlaybackRange,
   createScorePlayer,
   scorePlayerAvailable,
@@ -117,5 +121,86 @@ describe('createScorePlayer validation', () => {
     expect(() => createScorePlayer({ score, track: 1, start: 999 })).toThrow()
     expect(() => createScorePlayer({ score, track: 1, start: 2, end: 1 })).toThrow()
     expect(model.JsonConverter.scoreToJson(score)).toBe(before)
+  })
+})
+
+describe('beatOnTrackAtTick', () => {
+  function tickLookup(score: model.Score): midi.MidiTickLookup {
+    const file = new midi.MidiFile()
+    const generator = new midi.MidiFileGenerator(
+      score,
+      null,
+      new midi.AlphaSynthMidiFileHandler(file),
+    )
+    generator.generate()
+    return generator.tickLookup
+  }
+
+  function voiceZeroBeats(score: model.Score, track: number): model.Beat[] {
+    const out: model.Beat[] = []
+    const target = score.tracks[track - 1]!
+    for (const staff of target.staves)
+      for (const bar of staff.bars)
+        for (const voice of bar.voices) {
+          if (voice.index !== 0) continue
+          for (const beat of voice.beats) out.push(beat)
+        }
+    return out
+  }
+
+  it('maps another track’s beat tick to the reading track’s sounding beat', async () => {
+    const score = await loadFixture('full-song.gp')
+    const cache = tickLookup(score)
+    // Track 1 subdivides 0-based master bar 5 while track 5 holds a single
+    // beat there: the whole-song cursor must stay on the reading track
+    // instead of vanishing between bar starts.
+    const incoming = voiceZeroBeats(score, 1).find((b) => beatKeyOf(b) === '5:0:2')!
+    expect(incoming).toBeDefined()
+    const tick = beatStartTick(cache, incoming)
+    expect(tick).not.toBeNull()
+    const translated = beatOnTrackAtTick(score, cache, 5, tick!)
+    expect(translated).not.toBeNull()
+    expect(beatKeyOf(translated!)).toBe('5:0:0')
+    // The translated key resolves on the reading track, like the drawn systems do.
+    expect(findScoreBeat(score, 5, beatKeyOf(translated!))).toBe(translated)
+  })
+
+  it('keeps bar starts on the bar-start beat and clamps the song start', async () => {
+    const score = await loadFixture('full-song.gp')
+    const cache = tickLookup(score)
+    const downbeat = voiceZeroBeats(score, 1).find((b) => beatKeyOf(b) === '6:0:0')!
+    expect(downbeat).toBeDefined()
+    const translated = beatOnTrackAtTick(score, cache, 5, beatStartTick(cache, downbeat)!)
+    expect(translated && beatKeyOf(translated)).toBe('6:0:0')
+    const first = beatOnTrackAtTick(score, cache, 5, 0)
+    expect(first && beatKeyOf(first)).toBe('0:0:0')
+  })
+
+  it('returns null for an unknown track or a non-finite tick', async () => {
+    const score = await loadFixture('full-song.gp')
+    const cache = tickLookup(score)
+    expect(beatOnTrackAtTick(score, cache, 99, 19200)).toBeNull()
+    expect(beatOnTrackAtTick(score, cache, 5, Number.NaN)).toBeNull()
+  })
+})
+
+describe('applyTrackMixToEngine', () => {
+  it('forwards mute/solo to alphaTab with the file track objects', async () => {
+    const score = await loadFixture('full-song.gp')
+    const live = { changeTrackMute: vi.fn(), changeTrackSolo: vi.fn() }
+    applyTrackMixToEngine(live, score, new Map([[5, true], [3, false]]), new Map([[2, true]]))
+    expect(live.changeTrackMute).toHaveBeenCalledWith([score.tracks[4]], true)
+    expect(live.changeTrackMute).toHaveBeenCalledWith([score.tracks[2]], false)
+    expect(live.changeTrackSolo).toHaveBeenCalledWith([score.tracks[1]], true)
+    expect(live.changeTrackMute).toHaveBeenCalledTimes(2)
+    expect(live.changeTrackSolo).toHaveBeenCalledTimes(1)
+  })
+
+  it('skips track indexes missing from the file', async () => {
+    const score = await loadFixture('notes.gp')
+    const live = { changeTrackMute: vi.fn(), changeTrackSolo: vi.fn() }
+    applyTrackMixToEngine(live, score, new Map([[99, true]]), new Map([[99, true]]))
+    expect(live.changeTrackMute).not.toHaveBeenCalled()
+    expect(live.changeTrackSolo).not.toHaveBeenCalled()
   })
 })

@@ -91,10 +91,19 @@ test('ouvir the whole song: faixas mute the reading track and the page follows t
   const viewportH = await page.evaluate(() => window.innerHeight)
   await expect.poll(cursorSystemTop, { timeout: 10000 }).toBeLessThan(viewportH / 2)
 
-  // Mute the visible track via Faixas: the player reports it muted.
+  // Mute the visible track via Faixas: the player engine itself reports it muted
+  // (its hidden host publishes the mix only after alphaTab was told).
   await expect(bar).toHaveAttribute('data-listen-state', 'playing', { timeout: 5000 })
   await leitura.getByRole('button', { name: /Mudo / }).click()
-  await expect.poll(() => bar.getAttribute('data-listen-muted'), { timeout: 5000 }).toBe('5')
+  await expect
+    .poll(
+      () =>
+        page
+          .locator('[data-titan-chordpro-score-player]')
+          .evaluate((el) => (el as HTMLElement).dataset.engineMuted ?? ''),
+      { timeout: 5000 },
+    )
+    .toBe('5')
 
   // ❚❚ pauses: Rolar comes back exactly as it was (enabled, not started).
   await bar.getByRole('button', { name: 'Pausar' }).click()
