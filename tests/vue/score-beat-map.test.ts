@@ -155,6 +155,8 @@ describe('ouvir tap and cursor', () => {
     }
     let tickPosition = 0
     let armedKey: string | null = null
+    let armedTick: number | null = null
+    let startedTick: number | null = null
     const player = {
       ready: Promise.resolve(),
       tickCache: null,
@@ -170,7 +172,28 @@ describe('ouvir tap and cursor', () => {
       get armedKey(): string | null {
         return armedKey
       },
-      play: vi.fn(() => true),
+      get armedTick(): number | null {
+        return armedTick
+      },
+      get startedTick(): number | null {
+        return startedTick
+      },
+      // Mirrors score-player play(): an armed tap is consumed once — the
+      // tapped tick becomes the start position, then the arm is gone so a
+      // later pause → ▶ resumes where it paused. A trivial `() => true`
+      // double would leave every state assertion passing no matter where
+      // playback starts, so the start position is recorded here.
+      play: vi.fn(() => {
+        if (armedTick !== null) {
+          tickPosition = armedTick
+          startedTick = armedTick
+          armedTick = null
+          armedKey = null
+          return true
+        }
+        startedTick = tickPosition
+        return true
+      }),
       pause: vi.fn(),
       stop: vi.fn(),
       setSpeed: vi.fn(),
@@ -178,11 +201,12 @@ describe('ouvir tap and cursor', () => {
       setCountIn: vi.fn(),
       previewBeat: vi.fn((key: string) => {
         armedKey = key
-        tickPosition = key.length * 1000 + key.charCodeAt(0)
+        const tick = key.length * 1000 + key.charCodeAt(0)
+        armedTick = tick
+        tickPosition = tick
         return true
       }),
       seekBeat: vi.fn((key: string) => {
-        armedKey = key
         tickPosition = key.length * 1000 + key.charCodeAt(0)
         return true
       }),
@@ -251,27 +275,45 @@ describe('ouvir tap and cursor', () => {
     const player = fakePlayer()
     createScorePlayer.mockReturnValue(player)
     const { wrapper, api } = mountPlayback(score)
+    const keys = beatKeysOfTrack(score, 5)
     try {
       api.open()
-      await api.tapBeat(beatKeysOfTrack(score, 5)[2]!)
+      await api.tapBeat(keys[2]!)
       expect(createScorePlayer).toHaveBeenCalledTimes(1)
       expect(player.previewBeat).toHaveBeenCalledTimes(1)
-      expect(player.previewBeat).toHaveBeenCalledWith(beatKeysOfTrack(score, 5)[2])
-      expect(api.cursorKey.value).toBe(beatKeysOfTrack(score, 5)[2])
+      expect(player.previewBeat).toHaveBeenCalledWith(keys[2])
+      expect(api.cursorKey.value).toBe(keys[2])
       // The next ▶ starts from the tapped beat: the player armed its tick.
       expect(player.seekBeat).not.toHaveBeenCalled()
       // F03: the tap armed the player's tick at the tapped beat.
-      expect(player.armedKey).toBe(beatKeysOfTrack(score, 5)[2])
+      expect(player.armedKey).toBe(keys[2])
       const armedTick = player.tickPosition
-      // F03: the next ▶ starts AT the tapped beat (cursor/tick there right after play).
+      // F03: the next ▶ starts AT the tapped beat (consuming the arm), so a
+      // restart at the excerpt start would record a different start tick.
       await api.togglePlay()
       expect(player.play).toHaveBeenCalledTimes(1)
-      expect(api.cursorKey.value).toBe(beatKeysOfTrack(score, 5)[2])
+      expect(player.startedTick).toBe(armedTick)
       expect(player.tickPosition).toBe(armedTick)
-      expect(player.armedKey).toBe(beatKeysOfTrack(score, 5)[2])
+      expect(player.armedKey).toBeNull()
+      expect(api.cursorKey.value).toBe(keys[2])
+
+      // Pause → ▶ resumes where it paused, not from the tapped beat: the
+      // arm was consumed, so the second start records the paused position.
+      for (const cb of player.listeners.state) cb('playing')
+      player.tickPosition = armedTick + 480
+      await api.togglePlay()
+      expect(player.pause).toHaveBeenCalledTimes(1)
+      for (const cb of player.listeners.state) cb('paused')
+      const pausedTick = player.tickPosition
+      await api.togglePlay()
+      expect(player.play).toHaveBeenCalledTimes(2)
+      expect(player.startedTick).toBe(pausedTick)
+      expect(player.startedTick).not.toBe(armedTick)
+      expect(player.tickPosition).toBe(pausedTick)
 
       for (const cb of player.listeners.state) cb('playing')
-      const later = beatKeysOfTrack(score, 5)[5]!
+      const later = keys[5]!
+      await api.tapBeat(later)
       await api.tapBeat(later)
       expect(player.seekBeat).toHaveBeenCalledWith(later)
       expect(player.previewBeat).toHaveBeenCalledTimes(1)

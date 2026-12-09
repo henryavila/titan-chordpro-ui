@@ -84,9 +84,17 @@ test('ouvir cursor sits on the first beat, follows playback, and taps seek', asy
   // ▶ starts AT the tapped beat, then keeps playing; tapping while playing seeks.
   await bar.getByRole('button', { name: 'Tocar' }).click()
   await expect(bar).toHaveAttribute('data-listen-state', 'playing', { timeout: 10000 })
-  // F03: the next ▶ starts at the tapped beat (cursor there right after play).
-  await expect.poll(cursorKey, { timeout: 10000 }).toBe(previewed.key)
-  await expect.poll(cursorKey, { timeout: 5000 }).not.toBe(previewed.key)
+  // F03: the next ▶ starts at the tapped beat. The cursor already shows the
+  // tapped beat from the preview, so asserting it right after ▶ would also
+  // pass when playback restarts at the excerpt start. Instead wait for
+  // playback to advance and prove the next beat follows the tap.
+  await expect.poll(cursorKey, { timeout: 10000 }).not.toBe(previewed.key)
+  const afterTap = (await cursorKey())!
+  const ordered = await beatsOf()
+  const tappedAt = ordered.findIndex((b) => b.key === previewed.key)
+  const resumedAt = ordered.findIndex((b) => b.key === afterTap)
+  expect(tappedAt).toBeGreaterThanOrEqual(0)
+  expect(resumedAt).toBeGreaterThan(tappedAt)
   const sought = await tapTarget((await cursorKey())!, 2)
   await expect.poll(cursorKey, { timeout: 10000 }).toBe(sought.key)
   await expect(bar).toHaveAttribute('data-listen-state', 'playing', { timeout: 5000 })
