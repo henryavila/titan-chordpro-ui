@@ -1,6 +1,32 @@
 import type { AlphaTabApi, midi, model } from '@coderline/alphatab'
-import bravuraUrl from '@coderline/alphatab/font/Bravura.woff2?url'
-import sonivoxUrl from '@coderline/alphatab/soundfont/sonivox.sf3?url'
+
+/**
+ * Font and SoundFont URLs resolve lazily: importing this module (e.g.
+ * through the Vue entry) fetches nothing — they load on the first ▶ tap.
+ *
+ * The SoundFont ships as its own file next to the built bundle
+ * (`dist/vue/sonivox.sf3`, copied there by scripts/pack-vue.ts): resolving
+ * it with `new URL(..., import.meta.url)` keeps a 1 MB download out of
+ * `dist/vue/index.js`, and Vite and webpack 5 hosts treat that sibling file
+ * as an asset. First-party builds (demo, browser harness) override it with a
+ * `transform` hook to a served path — see scripts/vite-sonivox.ts.
+ * `soundFontUrl` still overrides it.
+ */
+declare const __TITAN_SONIVOX_URL__: string | undefined
+
+function defaultSonivoxUrl(): string {
+  if (typeof __TITAN_SONIVOX_URL__ === 'string' && __TITAN_SONIVOX_URL__) {
+    return __TITAN_SONIVOX_URL__
+  }
+  return new URL(/* @vite-ignore */ './sonivox.sf3', import.meta.url).href
+}
+
+async function engineAssets(): Promise<{ bravura: string; sonivox: string }> {
+  const [bravura] = await Promise.all([
+    import('@coderline/alphatab/font/Bravura.woff2?url'),
+  ])
+  return { bravura: bravura.default, sonivox: defaultSonivoxUrl() }
+}
 import { excerptTrack, isolateExcerpt } from './notation-loader'
 
 export type MasterBarTick = {
@@ -31,7 +57,7 @@ export type ScorePlayerOptions = {
   end?: number
   /** Partitura transposition in semitones (pitch follows Partitura; frets do not change pitch). */
   transpose?: number
-  /** Optional SoundFont URL override (defaults to bundled sonivox.sf3). */
+  /** Optional SoundFont URL override (defaults to sonivox.sf3 next to the bundle). */
   soundFontUrl?: string
 }
 
@@ -223,17 +249,18 @@ export async function scorePlayerAvailable(): Promise<boolean> {
   const remaining = () => Math.max(0, deadline - Date.now())
   try {
     const alpha = await import('@coderline/alphatab')
+    const { bravura, sonivox } = await engineAssets()
     container = createHiddenHost()
     const settings = new alpha.Settings()
     settings.core.useWorkers = false
     settings.core.enableLazyLoading = false
     settings.core.engine = 'svg'
-    settings.core.smuflFontSources = new Map([[alpha.FontFileFormat.Woff2, bravuraUrl]])
+    settings.core.smuflFontSources = new Map([[alpha.FontFileFormat.Woff2, bravura]])
     settings.player.playerMode = alpha.PlayerMode.EnabledSynthesizer
     settings.player.enableCursor = false
     settings.player.enableUserInteraction = false
     settings.player.scrollMode = alpha.ScrollMode.Off
-    settings.player.soundFont = sonivoxUrl
+    settings.player.soundFont = sonivox
 
     api = new alpha.AlphaTabApi(container, settings)
     const player = api.player
@@ -386,8 +413,11 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
   const beatListeners = new Set<(beat: model.Beat) => void>()
 
   const ready = (async () => {
-    const alpha = await import('@coderline/alphatab')
-    const sfUrl = options.soundFontUrl ?? sonivoxUrl
+    const [alpha, assets] = await Promise.all([
+      import('@coderline/alphatab'),
+      engineAssets(),
+    ])
+    const sfUrl = options.soundFontUrl ?? assets.sonivox
 
     if (destroyed) throw new Error('Tocador destruído antes de iniciar.')
 
@@ -408,7 +438,7 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
     settings.core.useWorkers = false
     settings.core.enableLazyLoading = false
     settings.core.engine = 'svg'
-    settings.core.smuflFontSources = new Map([[alpha.FontFileFormat.Woff2, bravuraUrl]])
+    settings.core.smuflFontSources = new Map([[alpha.FontFileFormat.Woff2, assets.bravura]])
     settings.display.startBar = options.start
     settings.display.barCount =
       options.end === undefined ? -1 : options.end - options.start + 1

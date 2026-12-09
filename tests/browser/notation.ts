@@ -124,4 +124,4 @@ createApp({ render: () => new URLSearchParams(location.search).has('pdf') ? h(No
         }, playerStatus.value.state),
       ]),
     ] : []),
-    h(ExternalScore, { text, blockGap: '16px', theme: dark.value ? 'dark' : 'light', noteNameFormat: noteNameFormat.value })]) }).mount('#app')
+    h(ExternalScore, { text, blockGap: '16px', theme: dark.value ? 'dark' : 'light', noteNameFormat: noteNameFormat.value, canListen: params.has('listen') })]) }).mount('#app')

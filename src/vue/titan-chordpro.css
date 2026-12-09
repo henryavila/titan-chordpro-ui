@@ -4754,6 +4754,79 @@ div.titan-chordpro-head-id {
 .titan-chordpro-score-more-card .titan-chordpro-score-zoom-option { width: 100%; }
 .titan-chordpro-score-more-card .titan-chordpro-insert-where { padding: 8px 10px 2px; }
 .titan-chordpro-score-zoom-option[aria-pressed="true"] { color: var(--chord); font-weight: 600; }
+/* Ouvir bar: compact toolbar under the solo title. It wraps instead of scrolling. */
+.titan-chordpro-listen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  max-width: 100%;
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: 13px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--titan-chordpro-font-controls, Sora, system-ui, sans-serif);
+}
+.titan-chordpro-listen button {
+  appearance: none;
+  -webkit-appearance: none;
+  margin: 0;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+.titan-chordpro-listen button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.titan-chordpro-listen button:disabled { opacity: 0.55; cursor: wait; }
+.titan-chordpro-listen-play {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--chord);
+  color: var(--chord-ink);
+}
+.titan-chordpro-listen-caption { font-size: 12px; font-weight: 600; color: var(--muted); }
+.titan-chordpro-listen-speed { display: flex; flex-wrap: wrap; gap: 4px; }
+.titan-chordpro-listen-option {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border-color: var(--line-soft);
+}
+.titan-chordpro-listen-option[aria-checked="true"] { background: var(--chord-soft); border-color: var(--chord-edge); color: var(--chord); }
+.titan-chordpro-listen-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border-color: var(--line-soft);
+}
+.titan-chordpro-listen-toggle[aria-pressed="true"] { background: var(--chord-soft); border-color: var(--chord-edge); color: var(--chord); }
+.titan-chordpro-listen-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-left: auto;
+  padding: 0;
+  border-radius: 10px;
+  color: var(--muted);
+}
+.titan-chordpro-listen-close:hover { background: var(--hover); color: var(--text); }
+.titan-chordpro-listen-error { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 13px; }
 .titan-chordpro-notation-card > .titan-chordpro-figure, .titan-chordpro-notation-card > .titan-chordpro-tab { margin: 0 !important; border: 0; background: transparent; box-shadow: none; }
 .titan-chordpro-import-score-name { width: 100%; min-width: 0; min-height: 44px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--canvas); color: var(--text); font: inherit; font-size: 13px; }
 .titan-chordpro-import-score-name:focus-visible { outline: 2px solid var(--chord); outline-offset: 2px; }

@@ -9,38 +9,45 @@ import type { ScoreTrack } from './body/score-host'
 import { useTabRhythm } from '../use/useTabRhythm'
 import { useNoteNames } from '../use/useNoteNames'
 import { useScoreDisplay, type ScoreDisplay } from '../use/useScoreDisplay'
+import { useScorePlayback, scorePlaybackUnsupported } from '../use/useScorePlayback'
 import ScoreZoom from './ScoreZoom.vue'
 import ScoreOptionsMenu from './ScoreOptionsMenu.vue'
+import ScorePlayerBar from './ScorePlayerBar.vue'
 import { downloadScoreFile } from './download-score'
 import { systemPlays, systemSeconds, barAt, timingFromScore, type ScoreTiming } from './score-timing'
 import type { NoteNameFormat } from '../public'
 
-const props = defineProps<{
-  text: string
-  blockGap: string
-  canEdit?: boolean
-  hideTitle?: boolean
-  /** Editor preview always shows the authored default. */
-  preview?: boolean
-  preferredView?: 'tab' | 'score'
-  theme?: 'light' | 'dark'
-  noteNameFormat?: NoteNameFormat
-  resolveScore?: (src: string) => string
-  /** Whole-song staff. The page is the partitura; TAB stays in the chart. */
-  lockScore?: boolean
-  /** Excerpt layouts, remembered per song and excerpt. Screen only. */
-  preferredExtraTracks?: number[]
-  preferredSingleLine?: boolean
-  preferredFileBreak?: boolean
-  /** Chart transposition in semitones (view mode; 0 in edit). The staff follows; TAB keeps the file's frets. */
-  transpose?: number
-  /** Spelling of the transposed key at the tritone (6 sharps or 6 flats). */
-  flats?: boolean
-  /** Controlled zoom. Omit it and the card keeps its own. 0 is automatic. */
-  zoom?: number
-  /** Linear page time in seconds (`progress × total`). The band follows it. */
-  playhead?: number
-}>()
+const props = withDefaults(
+  defineProps<{
+    text: string
+    blockGap: string
+    canEdit?: boolean
+    hideTitle?: boolean
+    /** Editor preview always shows the authored default. */
+    preview?: boolean
+    preferredView?: 'tab' | 'score'
+    theme?: 'light' | 'dark'
+    noteNameFormat?: NoteNameFormat
+    resolveScore?: (src: string) => string
+    /** Whole-song staff. The page is the partitura; TAB stays in the chart. */
+    lockScore?: boolean
+    /** Excerpt layouts, remembered per song and excerpt. Screen only. */
+    preferredExtraTracks?: number[]
+    preferredSingleLine?: boolean
+    preferredFileBreak?: boolean
+    /** Chart transposition in semitones (view mode; 0 in edit). The staff follows; TAB keeps the file's frets. */
+    transpose?: number
+    /** Spelling of the transposed key at the tritone (6 sharps or 6 flats). */
+    flats?: boolean
+    /** Controlled zoom. Omit it and the card keeps its own. 0 is automatic. */
+    zoom?: number
+    /** Host switch for the Ouvir bar (`capabilities.player`). On unless `false`. */
+    canListen?: boolean
+    /** Linear page time in seconds (`progress × total`). The band follows it. */
+    playhead?: number
+  }>(),
+  { canListen: true },
+)
 const emit = defineEmits<{
   editScore: []
   viewChange: [view: 'tab' | 'score']
@@ -101,6 +108,8 @@ const error = ref('')
 const downloadError = ref('')
 const downloading = ref(false)
 const loading = ref(true)
+/** The excerpt bytes parsed into a score with no load error (menu + player gate). */
+const hasScore = ref(false)
 const fileBytes = ref<Uint8Array | null>(null)
 const fileType = ref('')
 const isAlphaTex = computed(() => isAlphaTexScore(props.text))
@@ -241,6 +250,8 @@ async function load() {
   fileBytes.value = null
   fileType.value = ''
   loading.value = true
+  hasScore.value = false
+  playback.excerptReloading()
   const controller = new AbortController()
   abort = controller
   try {
@@ -269,6 +280,9 @@ async function load() {
       published = timing
     }
     score = loaded
+    // A fresh excerpt for an open bar: hold ▶ busy only until here, then play.
+    hasScore.value = true
+    playback.excerptReady()
     const track = excerptTrack(score, reference.track, reference.start, reference.end)
     tabAvailable.value = hasTab(track)
     referenceTrack.value = reference.track
@@ -285,6 +299,9 @@ async function load() {
     if (disposed || ticket !== generation) return
     error.value = e instanceof Error ? e.message : 'Não foi possível abrir o solo.'
     loading.value = false
+    // No excerpt, no player: drop a bar left busy by the reload.
+    hasScore.value = false
+    playback.close()
   }
 }
 async function onDownload() {
@@ -327,6 +344,30 @@ onMounted(() => {
 onUnmounted(() => { disposed = true; cancelAnimationFrame(resizeFrame); generation++; abort?.abort(); observer?.disconnect(); drawing++ })
 
 const rhythm = computed(() => preference.value.value ?? 'default')
+const playback = useScorePlayback({
+  getScore: () => score,
+  getTrack: () => reference?.track ?? 1,
+  getStart: () => reference?.start ?? 1,
+  getEnd: () => reference?.end,
+  getTranspose: () => props.transpose ?? 0,
+})
+/** The ⋯ menu offers Ouvir only on a loaded excerpt in view mode. */
+const menuCanListen = computed(
+  () =>
+    (props.canListen ?? true) &&
+    !props.preview &&
+    !props.canEdit &&
+    !props.lockScore &&
+    !scorePlaybackUnsupported.value &&
+    hasScore.value &&
+    !error.value,
+)
+watch(
+  [() => props.preview, () => props.canEdit],
+  ([preview, editing]) => {
+    if (preview || editing) playback.close()
+  },
+)
 defineExpose({
   view,
   tabAvailable,
@@ -350,6 +391,8 @@ defineExpose({
   setSingleLine,
   fileBreak: computed(() => fileBreak.value),
   setFileBreak,
+  canListen: menuCanListen,
+  openListen: playback.open,
 })
 </script>
 
@@ -375,6 +418,7 @@ defineExpose({
           :zoom-label="zoomLabel"
           :downloading="downloading"
           :can-edit="canEdit"
+          :can-listen="menuCanListen"
           :text="text"
           :resolve-score="resolveScore"
           :bytes="fileBytes"
@@ -388,6 +432,7 @@ defineExpose({
           @file-break="setFileBreak"
           @zoom="zoom = $event"
           @adjust="emit('editScore')"
+          @listen="playback.open"
         />
       </div>
       <div v-else class="titan-chordpro-score-controls">
@@ -398,6 +443,22 @@ defineExpose({
         <ScoreZoom v-model="zoom" :automatic-label="zoomLabel" />
       </div>
     </figcaption>
+    <ScorePlayerBar
+      v-if="playback.barOpen.value"
+      :loading="playback.loading.value"
+      :playing="playback.playing.value"
+      :failed="playback.failed.value"
+      :speed="playback.speed.value"
+      :loop="playback.loop.value"
+      :count-in="playback.countIn.value"
+      :state="playback.state.value"
+      :set-bar-el="playback.setBarEl"
+      @toggle="playback.togglePlay"
+      @speed="playback.setSpeed"
+      @loop="playback.setLoop"
+      @count-in="playback.setCountIn"
+      @close="playback.close"
+    />
     <p v-if="loading && !error" role="status">{{ lockScore ? 'Abrindo partitura…' : 'Abrindo solo…' }}</p>
     <p v-if="error" role="alert">{{ error }}<template v-if="!isAlphaTex"> <button type="button" @click="load">Tentar novamente</button></template></p>
     <p v-if="downloadError" role="alert">{{ downloadError }}</p>

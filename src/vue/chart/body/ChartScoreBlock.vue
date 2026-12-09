@@ -6,29 +6,34 @@ import type { BlockEditApi } from '../../use/useBlockEdit'
 import type { NoteNameFormat } from '../../public'
 import type { ScoreTiming } from '../score-timing'
 
-defineProps<{
-  text: string
-  shown: boolean
-  domId: string
-  blockGap: string
-  edit: BlockEditApi | null
-  resolveScore?: (src: string) => string
-  theme: 'light' | 'dark'
-  noteNameFormat?: NoteNameFormat
-  preferredView?: 'tab' | 'score'
-  preferredExtraTracks?: number[]
-  preferredSingleLine?: boolean
-  preferredFileBreak?: boolean
-  lockScore: boolean
-  /** Chart transposition in semitones (view mode; 0 in edit). */
-  transpose?: number
-  /** Spelling of the transposed key at the tritone (6 sharps or 6 flats). */
-  flats?: boolean
-  zoom?: number
-  /** Linear page time in seconds, shown as a band only on the whole-song staff. */
-  playhead?: number
-  bind?: (el: unknown) => void
-}>()
+withDefaults(
+  defineProps<{
+    text: string
+    shown: boolean
+    domId: string
+    blockGap: string
+    edit: BlockEditApi | null
+    resolveScore?: (src: string) => string
+    theme: 'light' | 'dark'
+    noteNameFormat?: NoteNameFormat
+    preferredView?: 'tab' | 'score'
+    preferredExtraTracks?: number[]
+    preferredSingleLine?: boolean
+    preferredFileBreak?: boolean
+    lockScore: boolean
+    /** Chart transposition in semitones (view mode; 0 in edit). */
+    transpose?: number
+    /** Host switch for the Ouvir bar (`capabilities.player`). On unless `false`. */
+    canListen?: boolean
+    /** Spelling of the transposed key at the tritone (6 sharps or 6 flats). */
+    flats?: boolean
+    zoom?: number
+    /** Linear page time in seconds, shown as a band only on the whole-song staff. */
+    playhead?: number
+    bind?: (el: unknown) => void
+  }>(),
+  { canListen: true },
+)
 
 const emit = defineEmits<{
   viewChange: [view: 'tab' | 'score']
@@ -61,6 +66,7 @@ const emit = defineEmits<{
     :preferred-single-line="preferredSingleLine"
     :preferred-file-break="preferredFileBreak"
     :lock-score="lockScore"
+    :can-listen="canListen"
     :transpose="transpose"
     :flats="flats"
     :zoom="lockScore ? zoom : undefined"

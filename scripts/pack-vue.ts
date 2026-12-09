@@ -146,3 +146,9 @@ export type {
 copyFileSync(join(root, 'node_modules/@coderline/alphatab/dist/font/Bravura-OFL.txt'), join(root, 'dist/vue/Bravura-OFL.txt'))
 copyFileSync(join(root, 'src/vue/fonts/OFL-Sora.txt'), join(root, 'dist/vue/OFL-Sora.txt'))
 copyFileSync(join(root, 'src/vue/fonts/OFL-Space-Mono.txt'), join(root, 'dist/vue/OFL-Space-Mono.txt'))
+// The player resolves its default SoundFont as a sibling of the built bundle
+// (`new URL('./sonivox.sf3', import.meta.url)`), so the 1 MB file ships next
+// to `dist/vue/index.js` instead of base64-inlined inside it. `files: ["dist"]`
+// publishes the whole folder; keep the .sf3 beside index.js on any manual copy.
+copyFileSync(join(root, 'node_modules/@coderline/alphatab/dist/soundfont/sonivox.sf3'), join(root, 'dist/vue/sonivox.sf3'))
+copyFileSync(join(root, 'node_modules/@coderline/alphatab/dist/soundfont/LICENSE'), join(root, 'dist/vue/sonivox-LICENSE.txt'))

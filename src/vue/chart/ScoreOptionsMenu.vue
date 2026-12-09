@@ -31,13 +31,15 @@ const props = withDefaults(
     downloading?: boolean
     canEdit?: boolean
     canDelete?: boolean
+    /** Ouvir bar: solo excerpts in view mode, unless the host disabled the player. */
+    canListen?: boolean
     text?: string
     resolveScore?: (src: string) => string
     bytes?: Uint8Array | null
     getBytes?: () => Uint8Array | null | undefined
     fileType?: string
   }>(),
-  { downloading: false, canEdit: false, canDelete: false, lockScore: false,
+  { downloading: false, canEdit: false, canDelete: false, lockScore: false, canListen: false,
     display: () => ({ combined: false, songBook: false, slash: false, chordDiagrams: false }),
     tracks: () => [], referenceTrack: 1, extraTracks: () => [], singleLine: false, fileBreak: false },
 )
@@ -53,6 +55,7 @@ const emit = defineEmits<{
   adjust: []
   remove: []
   readSong: []
+  listen: []
 }>()
 
 const open = ref(false)
@@ -185,6 +188,10 @@ function onReadSong() {
   emit('readSong')
   close()
 }
+function onListen() {
+  emit('listen')
+  close()
+}
 function onAdjust() {
   emit('adjust')
   close()
@@ -264,6 +271,18 @@ onUnmounted(() => {
             <button type="button" :disabled="!tabAvailable || combinedEffective" :aria-pressed="view === 'tab'" :class="{ 'is-on': view === 'tab' }" @click="pickView('tab')">TAB</button>
             <button type="button" :disabled="combinedEffective" :aria-pressed="view === 'score'" :class="{ 'is-on': view === 'score' }" @click="pickView('score')">Partitura</button>
           </div>
+          <button
+            v-if="canListen"
+            type="button"
+            class="titan-chordpro-surface-btn titan-chordpro-more-item"
+            data-listen
+            aria-label="Ouvir o solo"
+            @click="onListen"
+          >
+            <TitanChordproIcon name="play" :size="18" />
+            <span class="titan-chordpro-more-copy">Ouvir</span>
+            <span>tocar o trecho</span>
+          </button>
           <button
             v-if="showFileActions"
             type="button"

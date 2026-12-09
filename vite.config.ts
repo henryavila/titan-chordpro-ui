@@ -5,6 +5,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 import { fileURLToPath } from 'node:url'
 import { demoBootHtmlPlugin } from './demo/boot-html'
 import { previewDirPlugin } from './demo/preview-plugin'
+import { titanSonivox } from './scripts/vite-sonivox'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 /** Static demo for Cloudflare Workers (`pnpm build:pages` → `dist-demo/`). */
@@ -15,6 +16,7 @@ export default defineConfig({
     demoBootHtmlPlugin(),
     vue(),
     alphaTab({ assetOutputDir: false }),
+    titanSonivox(),
     previewDirPlugin(),
     ...(pages
       ? [

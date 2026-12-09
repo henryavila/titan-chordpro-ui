@@ -75,6 +75,8 @@ const props = withDefaults(
     scoreZoom?: number
     /** Linear page time in seconds, shown as a band only on that staff. */
     scorePlayhead?: number
+    /** Host switch for the Ouvir bar on solo excerpts. On unless `false`. */
+    player?: boolean
   }>(),
   {
     resolveImage: (src: string) => src,
@@ -90,6 +92,7 @@ const props = withDefaults(
     songScore: false,
     transpose: 0,
     flats: false,
+    player: true,
   },
 )
 
@@ -251,6 +254,7 @@ useChartBodyEffects(props, bodyEl)
             :preferred-single-line="preferredSingleLine(i)"
             :preferred-file-break="preferredFileBreak(i)"
             :lock-score="isSongStaff(songScore, block)"
+            :can-listen="player"
             :transpose="transpose"
             :flats="flats"
             :zoom="scoreZoom"

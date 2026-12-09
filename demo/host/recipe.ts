@@ -199,6 +199,19 @@ export const DEMOS: readonly DemoEntry[] = [
 />`,
   },
   {
+    id: 'novidade-ouvir',
+    href: '/standalone.html?novidade=ouvir',
+    group: 'alphatab',
+    kicker: 'Solo',
+    title: 'Ouvir o solo',
+    blurb: 'Abra o solo, toque nos três pontinhos e em Ouvir: a barra toca o trecho, com velocidade, repetição e contagem.',
+    call: `<TitanChordpro
+  :source="novidade"
+  song-id="novidade-ouvir"
+  edit-mode="local"
+/>`,
+  },
+  {
     id: 'standalone',
     href: '/standalone.html',
     group: 'incorporar',
