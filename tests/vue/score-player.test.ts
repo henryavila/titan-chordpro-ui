@@ -12,6 +12,7 @@ import {
   createScorePlayer,
   guardWorkletPauseRace,
   playbackTrackIndexes,
+  playerBackingTrackAudio,
   scorePlayerAvailable,
   type MasterBarTick,
 } from '../../src/vue/chart/score-player'
@@ -271,6 +272,39 @@ describe('whole-song engine setup', () => {
     const beforePlain = [...untouchedPlain.notation.transpositionPitches]
     applyWholeSongTransposition(untouchedPlain, trackCount, 0, false)
     expect(untouchedPlain.notation.transpositionPitches).toEqual(beforePlain)
+  })
+})
+
+describe('playerBackingTrackAudio scoping', () => {
+  /**
+   * ALPHATAB-CL1 cleanup: the Gravação confirmation used to read
+   * `debug.audioTime` from the first blob `<audio>` in the document, so a
+   * second Gravação bar read the first one's frozen time and stayed
+   * "Carregando som…". The time must come from the media element owned by
+   * this player's own alphaTab instance (its output), not a global query.
+   */
+  it('reads the media element owned by this player, not the first blob audio in the document', () => {
+    const first = document.createElement('audio')
+    first.src = 'blob:fake-first'
+    Object.defineProperty(first, 'currentTime', { configurable: true, value: 1 })
+    const second = document.createElement('audio')
+    second.src = 'blob:fake-second'
+    Object.defineProperty(second, 'currentTime', { configurable: true, value: 9 })
+    document.body.append(first, second)
+    try {
+      const api = { player: { output: { audioElement: second } } }
+      expect(playerBackingTrackAudio(api)).toBe(second)
+      expect(playerBackingTrackAudio(api)!.currentTime * 1000).toBe(9000)
+    } finally {
+      first.remove()
+      second.remove()
+    }
+  })
+
+  it('returns null when the output has no audio element (synth)', () => {
+    expect(playerBackingTrackAudio({ player: { output: {} } })).toBeNull()
+    expect(playerBackingTrackAudio(null)).toBeNull()
+    expect(playerBackingTrackAudio(undefined)).toBeNull()
   })
 })
 

@@ -40,6 +40,8 @@ export type ScorePlayerEngine = 'backing-track' | 'synthesizer'
 export type ScorePlayerPosition = {
   ms: number
   tick: number
+  /** The playhead was repositioned (a tap), not advanced by playback. */
+  isSeek: boolean
 }
 
 /**
@@ -60,11 +62,25 @@ export type ScorePlayerDebug = {
   audioRate: number | null
 }
 
-/** The backing-track output plays the embedded file through a blob-URL `<audio>`. */
-function backingTrackAudio(): HTMLAudioElement | null {
-  if (typeof document === 'undefined') return null
-  const els = Array.from(document.querySelectorAll('audio'))
-  return els.find((el) => el.src.startsWith('blob:')) ?? null
+/**
+ * The backing-track `<audio>` element owned by this player's own alphaTab
+ * instance (its output), never a global query: with two Gravação bars open,
+ * the first blob `<audio>` in the document belongs to the other bar and its
+ * frozen time would hold this bar on "Carregando som…". Returns null for the
+ * synthesizer output (which has no audio element) and while tearing down.
+ *
+ * Exported for tests: proves each bar reads its own media time.
+ */
+export function playerBackingTrackAudio(api: unknown): HTMLAudioElement | null {
+  try {
+    const output = (api as { player?: { output?: { audioElement?: unknown } } } | null | undefined)
+      ?.player?.output
+    const el = output?.audioElement
+    if (typeof HTMLAudioElement !== 'undefined' && el instanceof HTMLAudioElement) return el
+  } catch {
+    // Keep the harness snapshot null-safe while tearing down.
+  }
+  return null
 }
 
 export type ScorePlayerOptions = {
@@ -325,7 +341,15 @@ export async function scorePlayerAvailable(): Promise<boolean> {
   }
 }
 
-function waitForAudibleProgress(api: AlphaTabApi, timeoutMs: number): Promise<boolean> {
+/**
+ * Audible-start probe shared by the Ouvir check and (indirectly) the WAV
+ * export: resolves true once non-seek position time advances past zero.
+ * A seek (repositioning to the range start) is not audible progress.
+ *
+ * Exported for tests: proves the seek guard, so removing `!args.isSeek`
+ * fails the seek-only case below instead of silently passing.
+ */
+export function waitForAudibleProgress(api: AlphaTabApi, timeoutMs: number): Promise<boolean> {
   if (timeoutMs <= 0) return Promise.resolve(false)
   return new Promise<boolean>((resolve) => {
     let settled = false
@@ -338,7 +362,8 @@ function waitForAudibleProgress(api: AlphaTabApi, timeoutMs: number): Promise<bo
       resolve(ok)
     }
     const unregPosition = api.playerPositionChanged.on((args) => {
-      if (args.currentTime > 0) finish(true)
+      // A seek (repositioning to the range start) is not audible progress.
+      if (!args.isSeek && args.currentTime > 0) finish(true)
     })
     const unregError = api.error.on(() => finish(false))
     const timer = setTimeout(() => finish(false), timeoutMs)
@@ -644,6 +669,7 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
         const pos: ScorePlayerPosition = {
           ms: args.currentTime,
           tick: args.currentTick,
+          isSeek: args.isSeek === true,
         }
         for (const cb of positionListeners) cb(pos)
       })
@@ -751,7 +777,7 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
           return null
         }
       })()
-      const audio = backingTrackAudio()
+      const audio = playerBackingTrackAudio(api)
       return {
         timePosition,
         tickPosition,

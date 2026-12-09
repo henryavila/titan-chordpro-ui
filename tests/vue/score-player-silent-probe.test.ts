@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { scorePlayerAvailable } from '../../src/vue/chart/score-player'
+import { scorePlayerAvailable, waitForAudibleProgress } from '../../src/vue/chart/score-player'
 
 const probe = vi.hoisted(() => ({
   /** masterVolume observed on the probe api every time play() runs. */
@@ -96,6 +96,41 @@ afterEach(() => {
   delete win.AudioWorkletNode
 })
 
+function fakeAudibleApi(): {
+  api: {
+    playerPositionChanged: { on(cb: (args: unknown) => void): () => void }
+    error: { on(cb: (args: unknown) => void): () => void }
+  }
+  firePosition(args: { currentTime: number; currentTick: number; isSeek?: boolean }): void
+} {
+  const posHandlers = new Set<(args: { currentTime: number; currentTick: number; isSeek?: boolean }) => void>()
+  const errHandlers = new Set<(args: unknown) => void>()
+  return {
+    api: {
+      playerPositionChanged: {
+        on(cb: (args: unknown) => void): () => void {
+          const typed = cb as (args: { currentTime: number; currentTick: number; isSeek?: boolean }) => void
+          posHandlers.add(typed)
+          return () => {
+            posHandlers.delete(typed)
+          }
+        },
+      },
+      error: {
+        on(cb: (args: unknown) => void): () => void {
+          errHandlers.add(cb)
+          return () => {
+            errHandlers.delete(cb)
+          }
+        },
+      },
+    },
+    firePosition(args) {
+      for (const handler of [...posHandlers]) handler(args)
+    },
+  }
+}
+
 describe('scorePlayerAvailable silent probe', () => {
   it('starts the one-note probe with master volume 0', async () => {
     armBrowserAudio()
@@ -106,5 +141,45 @@ describe('scorePlayerAvailable silent probe', () => {
 
     expect(probe.volumesAtPlay.length).toBeGreaterThan(0)
     for (const volume of probe.volumesAtPlay) expect(volume).toBe(0)
+  })
+
+  it('reports false when the worklet never advances', async () => {
+    armBrowserAudio()
+    probe.progress = false
+    probe.volumesAtPlay.length = 0
+
+    await expect(scorePlayerAvailable()).resolves.toBe(false)
+
+    expect(probe.volumesAtPlay.length).toBeGreaterThan(0)
+    for (const volume of probe.volumesAtPlay) expect(volume).toBe(0)
+  })
+})
+
+/**
+ * ALPHATAB-CL1-F03: the `!args.isSeek` guard in the audible probe must be
+ * covered — a seek (repositioning to the range start) with advancing time
+ * is not audible progress. Without the guard this seek-only case resolves
+ * true; with it, it times out false.
+ */
+describe('waitForAudibleProgress seek guard', () => {
+  it('ignores seeks with advancing time (stays false)', async () => {
+    const { api, firePosition } = fakeAudibleApi()
+    const pending = waitForAudibleProgress(api as never, 30)
+    firePosition({ currentTime: 120, currentTick: 480, isSeek: true })
+    await expect(pending).resolves.toBe(false)
+  })
+
+  it('resolves true on non-seek advancing time', async () => {
+    const { api, firePosition } = fakeAudibleApi()
+    const pending = waitForAudibleProgress(api as never, 30)
+    firePosition({ currentTime: 120, currentTick: 480, isSeek: false })
+    await expect(pending).resolves.toBe(true)
+  })
+
+  it('resolves true when isSeek is missing (legacy non-seek event)', async () => {
+    const { api, firePosition } = fakeAudibleApi()
+    const pending = waitForAudibleProgress(api as never, 30)
+    firePosition({ currentTime: 120, currentTick: 480 })
+    await expect(pending).resolves.toBe(true)
   })
 })
