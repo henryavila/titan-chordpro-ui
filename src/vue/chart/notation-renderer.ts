@@ -5,12 +5,14 @@ import type { ScoreReference, TabRhythm } from '@henryavila/titan-chordpro-ui'
 import type { NoteNameFormat } from '../public'
 import bravuraUrl from '@coderline/alphatab/font/Bravura.woff2?url'
 import { excerptTrack, hasTab, isolateExcerpt } from './notation-loader'
+import { beatKeyOf } from './score-beat-map'
 
 export type NotationPalette = { ink: string; secondary: string; line: string; accent: string }
 export type NoteName = { x: number; text: string; row: number }
 export type ScoreBarGeometry = { index: number; x: number; w: number }
 export type ScoreMarker = { x: number; text: string }
-export type NotationSystem = { content: string | HTMLCanvasElement; width: number; height: number; first: number; last: number; noteNames: NoteName[]; bars: ScoreBarGeometry[]; markers: ScoreMarker[]; seconds?: number; plays?: number }
+export type ScoreBeatGeometry = { key: string; bar: number; x: number }
+export type NotationSystem = { content: string | HTMLCanvasElement; width: number; height: number; first: number; last: number; noteNames: NoteName[]; bars: ScoreBarGeometry[]; markers: ScoreMarker[]; beats: ScoreBeatGeometry[]; seconds?: number; plays?: number }
 export const PAPER_PALETTE: NotationPalette = { ink: '#13161d', secondary: '#434957', line: '#737b88', accent: '#17713c' }
 let font: Promise<void> | undefined
 function loadFont(): Promise<void> {
@@ -155,7 +157,7 @@ export async function drawNotation(score: model.Score, reference: ScoreReference
       ? part.renderResult.replaceAll('class="at"', `class="at" style="font: ${resources.engravingSettings.musicFontSize}px TitanNotation"`)
       : part.renderResult
     systems.push({ content, width: part.width, height: part.height,
-      first: part.firstMasterBarIndex + 1, last: part.lastMasterBarIndex + 1, noteNames: [], bars: [], markers: [] })
+      first: part.firstMasterBarIndex + 1, last: part.lastMasterBarIndex + 1, noteNames: [], bars: [], markers: [], beats: [] })
   })
   try {
     renderer.renderScore(score, drawnIndexes)
@@ -165,6 +167,7 @@ export async function drawNotation(score: model.Score, reference: ScoreReference
       const geometry = barsInSystem(renderer, system, score, reference.start)
       system.bars = geometry.bars
       system.markers = geometry.markers
+      system.beats = beatsInSystem(renderer, system, score, reference.track - 1, reference.start)
     }
     if (options.noteNames) for (const system of systems) system.noteNames = namesInSystem(renderer, system, score, reference.track - 1, reference.start, options.mode, options.noteNameFormat ?? 'letter', semis)
     return systems
@@ -275,6 +278,34 @@ function barsInSystem(renderer: import('@coderline/alphatab').rendering.ScoreRen
     if (text) markers.push({ x, text })
   }
   return { bars, markers }
+}
+
+/**
+ * One cursor/tap entry per beat of the reference track in a drawn system.
+ * Overlay and drawing share the page origin (like the bar band), so the
+ * beat's `onNotesX` is already the overlay x — no system-origin shift.
+ */
+function beatsInSystem(renderer: import('@coderline/alphatab').rendering.ScoreRenderer, system: NotationSystem, score: model.Score, trackIndex: number, start: number): ScoreBeatGeometry[] {
+  const lookup = renderer.boundsLookup
+  if (!lookup) return []
+  const staffSystem = lookup.staffSystems.find(bounds => bounds.bars.some(bar => bar.index === system.first - 1))
+  if (!staffSystem) return []
+  const refTrack = score.tracks[trackIndex]
+  const beats: ScoreBeatGeometry[] = []
+  const low = Math.max(start - 1, system.first - 1)
+  for (const master of staffSystem.bars) {
+    if (master.index < low || master.index >= system.last) continue
+    for (const bar of master.bars) {
+      if (refTrack && bar.bar?.staff?.track !== refTrack) continue
+      for (const beat of bar.beats) {
+        if (!beat.beat) continue
+        const x = Math.max(0, Math.min(beat.onNotesX, system.width))
+        beats.push({ key: beatKeyOf(beat.beat), bar: master.index + 1, x })
+      }
+    }
+  }
+  beats.sort((a, b) => a.x - b.x)
+  return beats
 }
 
 /** The lookup uses document coordinates; each partial render is one staff system. */
