@@ -20,6 +20,14 @@ import { beatKeyOf, findScoreBeat, type ScoreBeatKey } from './score-beat-map'
 
 export type ScorePlayerState = 'paused' | 'playing'
 
+/**
+ * What the Ouvir bar plays: the MIDI synthesizer (`'synth'`, default) or the
+ * file's own embedded recording with its sync points (`'recording'`,
+ * `PlayerMode.EnabledBackingTrack`). Recording only exists for a Guitar Pro 8
+ * file carrying both — see `scoreHasRecording`.
+ */
+export type ScorePlayerSource = 'synth' | 'recording'
+
 export type ScorePlayerPosition = {
   ms: number
   tick: number
@@ -37,6 +45,14 @@ export type ScorePlayerOptions = {
   transpose?: number
   /** Optional SoundFont URL override (defaults to sonivox.sf3 next to the bundle). */
   soundFontUrl?: string
+  /**
+   * `'synth'` (default) sounds the excerpt on the MIDI synthesizer;
+   * `'recording'` plays the file's own embedded audio from the excerpt's
+   * start bar to its end bar (as mapped by the sync points) with the cursor
+   * following the recording. The recording ignores transposition. The caller
+   * should only offer it when `scoreHasRecording(score)` is true.
+   */
+  source?: ScorePlayerSource
 }
 
 export type ScorePlayer = {
@@ -48,6 +64,8 @@ export type ScorePlayer = {
   readonly playbackSpeed: number
   /** Whether looping the excerpt is currently on. */
   readonly isLooping: boolean
+  /** Which sound this player produces (chosen at creation). */
+  readonly soundSource: ScorePlayerSource
   play(): boolean
   pause(): void
   stop(): void
@@ -287,6 +305,8 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
     throw new Error('O último compasso deve vir depois do primeiro.')
   }
   excerptTrack(options.score, options.track, options.start, options.end)
+  /** Recording mode plays the file's own audio; the synth path is default. */
+  const recording = options.source === 'recording'
 
   let destroyed = false
   let readySettled = false
@@ -328,6 +348,7 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
       trackCount: excerpt.tracks.length,
       transpose: options.transpose,
       soundFontUrl: sfUrl,
+      mode: recording ? 'recording' : 'synth',
     })
 
     container = createHiddenScoreHost()
@@ -367,12 +388,13 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
           const range = computePlaybackRange(ticks, options.start, options.end)
           if (range) api.playbackRange = range
         }
-        if (excerpt.tracks.length > 1) {
+        if (!recording && excerpt.tracks.length > 1) {
           api.changeTrackSolo([targetTrack], true)
         }
         api.playbackSpeed = desiredSpeed
         api.isLooping = desiredLoop
-        api.countInVolume = desiredCountIn ? 1 : 0
+        // The recording has no count-in: its time axis belongs to the file.
+        api.countInVolume = !recording && desiredCountIn ? 1 : 0
       }
 
       const unregReady = api!.playerReady.on(() => {
@@ -451,6 +473,7 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
 
   return {
     ready,
+    soundSource: recording ? 'recording' : 'synth',
     get tickCache() {
       return api?.tickCache ?? null
     },
@@ -495,7 +518,12 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
       if (destroyed || !api || !isReady) return false
       const found = locate(key)
       if (!found) return false
-      api.playBeat(found.beat)
+      if (!recording) {
+        api.playBeat(found.beat)
+      }
+      // In recording mode there is no synth one-shot (the backing-track
+      // output fakes the SoundFont as loaded but sounds nothing): the tap
+      // only moves the playhead and arms the next ▶ from there.
       armedTick = found.tick
       try {
         api.tickPosition = found.tick
@@ -529,7 +557,7 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
     },
     setCountIn(on: boolean) {
       desiredCountIn = Boolean(on)
-      if (!destroyed && api) api.countInVolume = desiredCountIn ? 1 : 0
+      if (!destroyed && api) api.countInVolume = !recording && desiredCountIn ? 1 : 0
     },
     onState(cb) {
       stateListeners.add(cb)

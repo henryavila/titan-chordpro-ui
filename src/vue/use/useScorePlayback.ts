@@ -1,5 +1,5 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import type { ScorePlayer, ScorePlayerOptions } from '../chart/score-player'
+import type { ScorePlayer, ScorePlayerOptions, ScorePlayerSource } from '../chart/score-player'
 import { barOfBeatKey, beatKeyOf, firstBeatKeyOfTrack, type ScoreBeatKey } from '../chart/score-beat-map'
 
 /**
@@ -24,6 +24,8 @@ export type ScorePlaybackSource = {
   getStart: () => number
   getEnd: () => number | undefined
   getTranspose: () => number
+  /** Whether the loaded score carries its own recording with sync points. */
+  getHasRecording?: () => boolean
 }
 
 /**
@@ -39,6 +41,8 @@ export function useScorePlayback(source: ScorePlaybackSource) {
   const speed = ref(1)
   const loop = ref(false)
   const countIn = ref(false)
+  /** What the bar plays: synth by default, the file's own recording when offered. */
+  const soundSource = ref<ScorePlayerSource>('synth')
   /**
    * Beat under the cursor, as a musical position (master:voice:beat) shared
    * with the drawn systems. Null while the bar is closed: nothing changes
@@ -99,6 +103,32 @@ export function useScorePlayback(source: ScorePlaybackSource) {
     playing.value = false
   }
 
+  /**
+   * Switching between Sintetizador and Gravação stops playback but keeps the
+   * cursor where it was: unlike dropPlayer, the beat under the cursor stays.
+   */
+  function setSoundSource(next: ScorePlayerSource): void {
+    if (destroyed || soundSource.value === next) return
+    if (next === 'recording' && !source.getHasRecording?.()) return
+    ticket++
+    pendingAutoplay = false
+    pendingTap = null
+    ensureInFlight = null
+    loading.value = false
+    if (player) {
+      try {
+        player.stop()
+      } catch {
+        // Ignore teardown errors after a blocked start.
+      }
+      player.destroy()
+      player = null
+    }
+    if (sounding === self) sounding = null
+    playing.value = false
+    soundSource.value = next
+  }
+
   function fail(): void {
     dropPlayer()
     loading.value = false
@@ -130,6 +160,11 @@ export function useScorePlayback(source: ScorePlaybackSource) {
       loading.value = false
       return
     }
+    // The excerpt changed under the open bar to a file without its own
+    // recording: fall back to the synthesizer instead of a silent player.
+    if (soundSource.value === 'recording' && !source.getHasRecording?.()) {
+      soundSource.value = 'synth'
+    }
     loading.value = true
     try {
       // The engine (worker, worklet, SoundFont) loads here, on the first ▶ —
@@ -147,6 +182,7 @@ export function useScorePlayback(source: ScorePlaybackSource) {
         start: source.getStart(),
         end: source.getEnd(),
         transpose: source.getTranspose(),
+        source: soundSource.value,
       })
       if (my !== ticket || destroyed || !barOpen.value) {
         next.destroy()
@@ -351,6 +387,7 @@ export function useScorePlayback(source: ScorePlaybackSource) {
     speed.value = 1
     loop.value = false
     countIn.value = false
+    soundSource.value = 'synth'
     barOpen.value = false
   }
 
@@ -389,6 +426,7 @@ export function useScorePlayback(source: ScorePlaybackSource) {
     speed,
     loop,
     countIn,
+    soundSource,
     state,
     cursorKey,
     cursorBar,
@@ -401,6 +439,7 @@ export function useScorePlayback(source: ScorePlaybackSource) {
     setSpeed,
     setLoop,
     setCountIn,
+    setSoundSource,
     close,
   }
 }

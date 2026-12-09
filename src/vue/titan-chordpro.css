@@ -4826,6 +4826,8 @@ div.titan-chordpro-head-id {
   border-color: var(--line-soft);
 }
 .titan-chordpro-listen-toggle[aria-pressed="true"] { background: var(--chord-soft); border-color: var(--chord-edge); color: var(--chord); }
+.titan-chordpro-listen-toggle:disabled { cursor: not-allowed; }
+.titan-chordpro-listen-note { flex: 1 1 100%; margin: 0; font-size: 12px; color: var(--muted); }
 .titan-chordpro-listen-close {
   display: flex;
   align-items: center;

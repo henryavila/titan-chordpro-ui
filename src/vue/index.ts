@@ -9,6 +9,7 @@ export type {
   ScorePlayer,
   ScorePlayerOptions,
   ScorePlayerPosition,
+  ScorePlayerSource,
   ScorePlayerState,
 } from './chart/score-player'
 export type {

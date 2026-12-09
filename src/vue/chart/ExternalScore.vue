@@ -4,7 +4,7 @@ import { isAlphaTexScore, isScoreReference, readAlphaTexScore, readScoreReferenc
 import type { model } from '@coderline/alphatab'
 import type { ScoreReference } from '@henryavila/titan-chordpro-ui'
 import { drawNotation, type NotationSystem } from './notation-renderer'
-import { excerptTrack, hasTab, loadAlphaTex, loadNotation, playOrder } from './notation-loader'
+import { excerptTrack, hasTab, loadAlphaTex, loadNotation, playOrder, scoreHasRecording } from './notation-loader'
 import type { ScoreTrack } from './body/score-host'
 import { useTabRhythm } from '../use/useTabRhythm'
 import { useNoteNames } from '../use/useNoteNames'
@@ -370,7 +370,10 @@ const playback = useScorePlayback({
   getStart: () => reference?.start ?? 1,
   getEnd: () => reference?.end,
   getTranspose: () => props.transpose ?? 0,
+  getHasRecording: () => hasRecording.value,
 })
+/** The loaded file carries its own recording with sync points (Gravação). */
+const hasRecording = computed(() => hasScore.value && score !== null && scoreHasRecording(score))
 /** Beat under the Ouvir cursor, resolved to its drawn system and x. */
 const cursorPos = computed(() => {
   const key = playback.cursorKey.value
@@ -548,11 +551,15 @@ defineExpose({
       :count-in="playback.countIn.value"
       :state="playback.state.value"
       :bar="playback.cursorBar.value"
+      :source="playback.soundSource.value"
+      :has-recording="hasRecording"
+      :transposed="(props.transpose ?? 0) !== 0"
       :set-bar-el="playback.setBarEl"
       @toggle="playback.togglePlay"
       @speed="playback.setSpeed"
       @loop="playback.setLoop"
       @count-in="playback.setCountIn"
+      @source="playback.setSoundSource"
       @close="playback.close"
     />
     <p v-if="loading && !error" role="status">{{ lockScore ? 'Abrindo partitura…' : 'Abrindo solo…' }}</p>
