@@ -1,6 +1,8 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import type { ScorePlayer, ScorePlayerOptions } from '../chart/score-player'
+import { beatStartTick } from '../chart/score-player'
 import { barOfBeatKey, beatKeyOf, firstBeatKeyOfTrack, type ScoreBeatKey } from '../chart/score-beat-map'
+import { createPlaybackConfirm } from './playbackConfirm'
 
 /**
  * Session-wide: sound cannot start on this device (no bundler plugin, or the
@@ -35,6 +37,8 @@ export function useScorePlayback(source: ScorePlaybackSource) {
   const barOpen = ref(false)
   const loading = ref(false)
   const playing = ref(false)
+  /** Busy-until-audible confirmation: ❚❚ waits for real playback. */
+  const confirm = createPlaybackConfirm(playing)
   const failed = ref(false)
   const speed = ref(1)
   const loop = ref(false)
@@ -48,7 +52,13 @@ export function useScorePlayback(source: ScorePlaybackSource) {
   /** 1-based master bar of the cursor (the bar's live text; per bar, not per beat). */
   const cursorBar = ref(0)
   const state = computed(() =>
-    failed.value ? 'failed' : loading.value ? 'loading' : playing.value ? 'playing' : 'paused',
+    failed.value
+      ? 'failed'
+      : loading.value || confirm.starting.value
+        ? 'loading'
+        : playing.value
+          ? 'playing'
+          : 'paused',
   )
   /** The rendered toolbar; position ticks land on it as an attribute (no re-render). */
   let barEl: HTMLElement | null = null
@@ -84,6 +94,7 @@ export function useScorePlayback(source: ScorePlaybackSource) {
     // task sees the ticket bump and drops its own player.
     ensureInFlight = null
     loading.value = false
+    confirm.reset()
     cursorKey.value = null
     cursorBar.value = 0
     if (player) {
@@ -106,6 +117,11 @@ export function useScorePlayback(source: ScorePlaybackSource) {
     scorePlaybackUnsupported.value = true
   }
 
+  /**
+   * ▶ requested: hold the bar busy until the engine reports `playing` AND
+   * position time advances twice past the pre-play baseline. One lone tick
+   * can precede a worklet stall, so a single event is not real playback.
+   */
   async function ensure(autoplay: boolean): Promise<void> {
     if (player || failed.value || destroyed || !barOpen.value) return
     if (ensureInFlight) {
@@ -155,19 +171,27 @@ export function useScorePlayback(source: ScorePlaybackSource) {
       player = next
       player.onState((nextState) => {
         if (destroyed) return
-        playing.value = nextState === 'playing'
         if (nextState === 'playing') {
+          confirm.notePlaying()
           if (sounding && sounding !== self) sounding.pause()
           sounding = self
-        } else if (sounding === self) {
-          sounding = null
+        } else {
+          const owned = sounding === self
+          if (owned) sounding = null
+          confirm.notePaused(owned)
         }
       })
-      player.onPosition(({ tick }) => {
+      player.onPosition(({ ms, tick }) => {
         barEl?.setAttribute('data-listen-tick', String(tick))
+        confirm.notePosition(ms, tick)
       })
       player.onBeat((beat) => {
         if (destroyed) return
+        // Hold the armed position while busy; behind the play request beats
+        // are stale scheduler echoes from the stop()-rewind inside play().
+        if (confirm.starting.value) return
+        const cache = player?.tickCache
+        if (!confirm.acceptBeat(cache ? beatStartTick(cache, beat) : null)) return
         // Repeats arrive in play order, so the cursor jumps back with them.
         cursorKey.value = beatKeyOf(beat)
         const bar = barOfBeatKey(cursorKey.value)
@@ -217,6 +241,7 @@ export function useScorePlayback(source: ScorePlaybackSource) {
       if (shouldPlay && player) {
         if (sounding && sounding !== self) sounding.pause()
         sounding = self
+        confirm.requestPlay()
         player.play()
       }
     } catch {
@@ -272,6 +297,14 @@ export function useScorePlayback(source: ScorePlaybackSource) {
       pendingAutoplay = true
       return
     }
+    if (confirm.starting.value) {
+      // ▶ while busy (before real playback confirmed): cancel back to
+      // paused. The button is disabled while busy, so this is only reachable
+      // programmatically or after an auto-pause stalled the confirmation.
+      player?.pause()
+      confirm.cancel()
+      return
+    }
     if (playing.value) {
       player?.pause()
       return
@@ -289,6 +322,7 @@ export function useScorePlayback(source: ScorePlaybackSource) {
     }
     if (sounding && sounding !== self) sounding.pause()
     sounding = self
+    confirm.requestPlay()
     player.play()
   }
 
@@ -336,8 +370,12 @@ export function useScorePlayback(source: ScorePlaybackSource) {
       await ensure(false)
       return
     }
-    const ok = playing.value ? player.seekBeat(key) : player.previewBeat(key)
+    const ok =
+      playing.value || confirm.starting.value ? player.seekBeat(key) : player.previewBeat(key)
     if (ok) {
+      // A deliberate repositioning is authoritative: later echoes from
+      // before the tap must not hold the cursor back.
+      confirm.liftFloor()
       cursorKey.value = key
       const bar = barOfBeatKey(key)
       if (bar !== cursorBar.value) cursorBar.value = bar
@@ -365,7 +403,11 @@ export function useScorePlayback(source: ScorePlaybackSource) {
   )
 
   function onVisibility(): void {
-    if (typeof document !== 'undefined' && document.hidden) player?.pause()
+    if (typeof document === 'undefined' || !document.hidden) return
+    player?.pause()
+    // A hidden tab pauses the engine: a pending confirmation would stall
+    // forever, so drop it — the bar truthfully shows paused.
+    confirm.cancel()
   }
 
   onMounted(() => {
@@ -384,6 +426,7 @@ export function useScorePlayback(source: ScorePlaybackSource) {
   return {
     barOpen,
     loading,
+    starting: confirm.starting,
     playing,
     failed,
     speed,
