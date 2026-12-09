@@ -1287,29 +1287,30 @@ Referência do motor: https://alphatab.net/docs/introduction
 ### Solos na exportação PDF
 
 Ao tocar **Exportar → Documento PDF**, uma cifra com solos Guitar Pro/MusicXML
-pede **TAB**, **Partitura** ou **Nenhum**, e só baixa após **Gerar PDF**. O desenho
+ou com blocos `{x_titan_start_of_score: format=alphatex}` pede **TAB**,
+**Partitura** ou **Nenhum**, e só baixa após **Gerar PDF**. O desenho
 é preparado para papel, em preto no branco, com os
 compassos selecionados e quebra de página entre sistemas completos. A Partitura
 sai no tom em que a cifra está (transpor a cifra transpõe a pauta); a TAB sai
 com as casas do arquivo. Não depende
-do zoom, tema ou da parte visível na tela. Em TAB, respeita a preferência pessoal de ritmo ou, sem ela, o padrão de cada trecho. Se um arquivo não tiver TAB, a escolha
+do zoom, tema ou da parte visível na tela. Em TAB, respeita a preferência pessoal de ritmo ou, sem ela, o padrão de cada trecho. Se um arquivo — ou um bloco `format=alphatex` sem cordas e casas — não tiver TAB, a escolha
 continua aberta com uma mensagem para escolher Partitura ou Nenhum. Falhas de
 leitura/desenho interrompem o download; não se gera um PDF com o solo faltando.
 Nenhum omite os blocos TAB/partitura. TABs em texto e partituras da sintaxe antiga
-mantêm a exportação anterior quando incluídas; a alternância é dos arquivos
-Guitar Pro/MusicXML.
+mantêm a exportação anterior quando incluídas; a alternância TAB/Partitura vale
+para os arquivos Guitar Pro/MusicXML e para os blocos `format=alphatex`.
 
 Para consumidores sem o componente Vue, `exportPdf(source)` devolve
 `{ bytes, filename, mime, title }`. `renderPdf(view)` continua o writer a
 partir do ViewModel:
 
-- `notation: 'tab' | 'score' | 'none'` seleciona a exportação.
+- `notation: 'tab' | 'score' | 'none'` seleciona a exportação, valendo também para blocos `format=alphatex`.
 - `renderNotation(text, mode)` fornece uma Promise de imagens PNG dos sistemas
   (`{ data: string | Uint8Array, width: number, height: number }[]`). A largura e
   altura usam a mesma unidade; o PDF preserva a proporção e pagina os sistemas.
 - O componente Vue fornece esse renderizador automaticamente. O `/pdf` continua
   utilizável no Node, sem Vue/DOM. Sem `notation`, preserva o comportamento anterior
-  (referência textual); com TAB/Partitura e um solo externo, exige `renderNotation`.
+  (referência textual); com TAB/Partitura e um solo externo ou um bloco `format=alphatex`, exige `renderNotation`.
 - A renderização para papel usa alphaTab Canvas a pelo menos 288 pixels por
   polegada na largura útil A4, enquanto a cifra na tela continua em SVG.
 

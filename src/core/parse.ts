@@ -337,8 +337,8 @@ const META_DIRECTIVE = /^\s*\{\s*([a-zA-Z_][a-zA-Z0-9_-]*)\s*:?[^}]*\}\s*$/
 /**
  * Standard ChordPro header fields and the chart label the reader keeps out
  * of the chart, beyond what `canonicalMetaKey` knows: the file converter
- * writes `{album:}` (plus `{words:}`/`{music:}` from the score voices), and
- * `{year:}`/`{copyright:}` ride along in shared files.
+ * writes `{album:}`, and `{lyricist:}`/`{words:}`/`{music:}`/`{year:}`/
+ * `{copyright:}` ride along in shared files.
  */
 const EXTRA_HEADER_KEY = new Set([
   'album',
