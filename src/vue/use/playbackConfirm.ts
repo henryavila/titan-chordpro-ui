@@ -52,7 +52,9 @@ export type PlaybackConfirm = {
    * and they drop any partial advance, so two taps cannot stack into a
    * confirmation. In Gravação mode this never advances: the file's own
    * audio clock (`noteAudioTime`) is the only witness, so the synth echoes
-   * that follow a seek cannot confirm silent playback.
+   * that follow a seek cannot confirm silent playback. The seek still only
+   * moves the cursor floor there — the media baseline is left unset for the
+   * next real media reading, never taken from this score clock.
    */
   notePosition(ms: number, tick: number, isSeek?: boolean): void
   /**
@@ -61,6 +63,8 @@ export type PlaybackConfirm = {
    * past the media baseline where playback really starts and only twice: one
    * lone tick can precede a stall. Seeks re-anchor that baseline and drop any
    * partial advance — a tap that repositions the playhead is not sounding.
+   * After a seek whose media read was unavailable, the first real reading
+   * anchors the baseline (it is the start, not an advance).
    */
   noteAudioTime(ms: number, isSeek?: boolean): void
   /**
@@ -92,6 +96,7 @@ export function createPlaybackConfirm(playing: Ref<boolean>): PlaybackConfirm {
   let firstAdvanceMs: number | null = null
   let lastAudioMs: number | null = null
   let confirmBaseAudioMs: number | null = null
+  let pendingAudioBaseline = false
   let firstAudioAdvanceMs: number | null = null
   let lastTick: number | null = null
   let floorTick: number | null = null
@@ -126,6 +131,7 @@ export function createPlaybackConfirm(playing: Ref<boolean>): PlaybackConfirm {
       firstAdvanceMs = null
       lastAudioMs = null
       confirmBaseAudioMs = null
+      pendingAudioBaseline = false
       firstAudioAdvanceMs = null
       floorTick = null
     },
@@ -136,6 +142,7 @@ export function createPlaybackConfirm(playing: Ref<boolean>): PlaybackConfirm {
       confirmBaseMs = lastMs
       firstAdvanceMs = null
       confirmBaseAudioMs = lastAudioMs
+      pendingAudioBaseline = false
       firstAudioAdvanceMs = null
       floorTick = lastTick
       starting.value = true
@@ -161,12 +168,16 @@ export function createPlaybackConfirm(playing: Ref<boolean>): PlaybackConfirm {
         // Gravação never confirms from the synth clock: the seek itself is
         // followed by non-seek echoes at the seek target (backing-track
         // timeUpdate re-emits with isSeek false), so any echo must not
-        // advance either. A seek re-anchors the media baseline and the cursor
-        // floor to where playback really starts and drops partial media
-        // progress so two taps cannot stack into a silent confirmation.
+        // advance either. A seek re-anchors the cursor floor to where
+        // playback really starts, drops partial media progress so two taps
+        // cannot stack into a silent confirmation, and leaves the media
+        // baseline for the `<audio>` reading that follows — the score clock
+        // here is not the media clock, so copying `ms` into it would compare
+        // score milliseconds against backing-track milliseconds.
         if (isSeek) {
           if (starting.value) {
-            confirmBaseAudioMs = ms
+            confirmBaseAudioMs = null
+            pendingAudioBaseline = true
             floorTick = tick
           }
           firstAudioAdvanceMs = null
@@ -205,11 +216,22 @@ export function createPlaybackConfirm(playing: Ref<boolean>): PlaybackConfirm {
       // partial progress so two taps to later positions cannot stack into a
       // silent confirmation.
       if (isSeek) {
-        if (starting.value) confirmBaseAudioMs = ms
+        if (starting.value) {
+          confirmBaseAudioMs = ms
+          pendingAudioBaseline = false
+        }
         firstAudioAdvanceMs = null
         return
       }
       if (!starting.value) return
+      if (pendingAudioBaseline) {
+        // First real media reading after a seek whose clock could not be
+        // read: this is where playback starts, not an advance past it.
+        pendingAudioBaseline = false
+        confirmBaseAudioMs = ms
+        firstAudioAdvanceMs = null
+        return
+      }
       const base = confirmBaseAudioMs
       if (!(base === null ? ms > 0 : ms > base)) return
       if (firstAudioAdvanceMs === null) firstAudioAdvanceMs = ms
