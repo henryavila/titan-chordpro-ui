@@ -4,16 +4,83 @@ test.use({ viewport: { width: 1280, height: 900 } })
 
 type ListenBeat = { s: number; x: number; key: string }
 
+async function installEngineSpy(page: import('@playwright/test').Page): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        page.locator('[data-titan-chordpro-score-player]').evaluate((host) => {
+          const api = (host as unknown as Record<string, unknown>).__titanScoreApi as
+            | {
+                changeTrackMute: (tracks: Array<{ index: number }>, mute: boolean) => void
+                changeTrackSolo: (tracks: Array<{ index: number }>, solo: boolean) => void
+              }
+            | undefined
+          if (!api) return false
+          const hostRec = host as unknown as Record<string, unknown>
+          if (hostRec.__titanSpyInstalled === true) return true
+          const w = window as unknown as Record<string, unknown>
+          w.__titanMuteCalls = []
+          w.__titanSoloCalls = []
+          const origMute = api.changeTrackMute.bind(api)
+          const origSolo = api.changeTrackSolo.bind(api)
+          api.changeTrackMute = (tracks, mute) => {
+            try {
+              ;(w.__titanMuteCalls as Array<{ tracks: number[]; mute: boolean }>).push({
+                tracks: tracks.map((t) => t.index + 1),
+                mute: !!mute,
+              })
+            } catch {
+              // Never break playback for the spy.
+            }
+            return origMute(tracks as never, mute)
+          }
+          api.changeTrackSolo = (tracks, solo) => {
+            try {
+              ;(w.__titanSoloCalls as Array<{ tracks: number[]; solo: boolean }>).push({
+                tracks: tracks.map((t) => t.index + 1),
+                solo: !!solo,
+              })
+            } catch {
+              // Never break playback for the spy.
+            }
+            return origSolo(tracks as never, solo)
+          }
+          hostRec.__titanSpyInstalled = true
+          return true
+        }),
+      { timeout: 15000 },
+    )
+    .toBe(true)
+}
+
+function muteCalls(page: import('@playwright/test').Page) {
+  return page.evaluate(() => (window as unknown as { __titanMuteCalls?: Array<{ tracks: number[]; mute: boolean }> }).__titanMuteCalls ?? [])
+}
+
+function soloCalls(page: import('@playwright/test').Page) {
+  return page.evaluate(() => (window as unknown as { __titanSoloCalls?: Array<{ tracks: number[]; solo: boolean }> }).__titanSoloCalls ?? [])
+}
+
 /**
  * ALPHATAB-L4: Ouvir in the whole-song Partitura reading — Faixas (solo/mute)
  * and the page following the cursor, with Rolar parked while it sounds.
  * Headless WebKit has no audio sink, so the SoundFont stays silent here.
+ *
+ * The Faixas assertions below read alphaTab's own live instance (spied
+ * `changeTrackMute`/`changeTrackSolo` calls on the engine the harness opted
+ * into exposing): alphaTab 1.8.4 posts channel mute/solo to the synth worker
+ * and leaves `playbackInfo.isMute/isSolo` untouched, so reading the track
+ * objects would never move. Removing the engine call leaves the spy empty
+ * and these polls fail, while the old dataset serialisation is gone.
  */
 test('ouvir the whole song: faixas mute the reading track and the page follows the cursor', async ({
   page,
 }) => {
   const errors: string[] = []
   page.on('pageerror', (err) => errors.push(err.message))
+  await page.addInitScript(() => {
+    ;(window as unknown as Record<string, unknown>).__TITAN_SCORE_ENGINE_HOOK__ = true
+  })
 
   await page.goto('/?chart=song-full')
   await expect(page.getByText('Linha da cifra com acordes')).toBeVisible()
@@ -91,19 +158,30 @@ test('ouvir the whole song: faixas mute the reading track and the page follows t
   const viewportH = await page.evaluate(() => window.innerHeight)
   await expect.poll(cursorSystemTop, { timeout: 10000 }).toBeLessThan(viewportH / 2)
 
-  // Mute the visible track via Faixas: the player engine itself reports it muted
-  // (its hidden host publishes the mix only after alphaTab was told).
+  // Spy on the live alphaTab instance from here on: every Faixas tap below
+  // must reach the engine. Deleting the `changeTrackMute`/`changeTrackSolo`
+  // call in `applyTrackMixToEngine` (or its call site) leaves these empty.
+  await installEngineSpy(page)
+
+  // "Tudo menos esta faixa" mutes the reading track (file track 5) on the
+  // engine itself, and unmutes the rest so the band is really heard again.
   await expect(bar).toHaveAttribute('data-listen-state', 'playing', { timeout: 5000 })
-  await leitura.getByRole('button', { name: /Mudo / }).click()
+  await faixas.getByRole('button', { name: 'Tudo menos esta faixa' }).click()
   await expect
-    .poll(
-      () =>
-        page
-          .locator('[data-titan-chordpro-score-player]')
-          .evaluate((el) => (el as HTMLElement).dataset.engineMuted ?? ''),
-      { timeout: 5000 },
-    )
-    .toBe('5')
+    .poll(async () => (await muteCalls(page)).filter((c) => c.tracks.includes(5) && c.mute === true).length, { timeout: 5000 })
+    .toBeGreaterThan(0)
+  await expect
+    .poll(async () => (await muteCalls(page)).filter((c) => c.tracks.includes(1) && c.mute === false).length, { timeout: 5000 })
+    .toBeGreaterThan(0)
+
+  // "Só esta faixa" solos the reading track on the engine itself.
+  await faixas.getByRole('button', { name: 'Só esta faixa' }).click()
+  await expect
+    .poll(async () => (await soloCalls(page)).filter((c) => c.tracks.includes(5) && c.solo === true).length, { timeout: 5000 })
+    .toBeGreaterThan(0)
+  await expect
+    .poll(async () => (await soloCalls(page)).filter((c) => c.tracks.includes(1) && c.solo === false).length, { timeout: 5000 })
+    .toBeGreaterThan(0)
 
   // ❚❚ pauses: Rolar comes back exactly as it was (enabled, not started).
   await bar.getByRole('button', { name: 'Pausar' }).click()
@@ -126,6 +204,174 @@ test('ouvir the whole song: faixas mute the reading track and the page follows t
     'partitura',
   )
   await expect.poll(async () => systems.count()).toBeGreaterThan(2)
+
+  expect(errors).toEqual([])
+})
+
+/**
+ * F03: a running Rolar stops the moment Ouvir starts and its button parks
+ * with the reason; ❚❚ hands it back enabled without restarting it.
+ * Deleting the `songListenPlaying` watch in TitanChordpro.vue leaves Rolar
+ * running (Parar stays, the parked button never disables) so this fails.
+ */
+test('ouvir stops a running Rolar and parks its button until pause', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (err) => errors.push(err.message))
+  await page.addInitScript(() => {
+    try {
+      localStorage.setItem('titan-chordpro:user-preferences', JSON.stringify({ metFollow: false }))
+    } catch {
+      // Storage denied — the harness default still rolls.
+    }
+    ;(window as unknown as Record<string, unknown>).__TITAN_SCORE_ENGINE_HOOK__ = true
+  })
+
+  await page.goto('/?chart=song-full')
+  await page.getByRole('button', { name: 'Partitura da música' }).click()
+  await expect(page.locator('[data-titan-chordpro-reading]')).toHaveAttribute(
+    'data-titan-chordpro-reading',
+    'partitura',
+  )
+  const systems = page.locator('[data-score-system]')
+  await expect.poll(async () => systems.count(), { timeout: 30000 }).toBeGreaterThan(2)
+  await expect
+    .poll(async () => Number(await systems.first().getAttribute('data-score-seconds')), { timeout: 30000 })
+    .toBeGreaterThan(0)
+
+  // Start Rolar first: the dock reads Parar and the band marks the playhead.
+  await page.getByRole('button', { name: 'Rolar', exact: true }).first().evaluate((el: HTMLButtonElement) => el.click())
+  await expect(page.getByRole('button', { name: 'Parar', exact: true }).first()).toBeVisible({ timeout: 10000 })
+  await expect(page.locator('[data-score-band]')).toHaveCount(1)
+
+  // Opening the bar alone parks nothing: Rolar keeps rolling until ▶.
+  // The page is moving under Rolar, so bypass Playwright's stability check.
+  await page.getByRole('button', { name: 'Opções de Pauta da música' }).evaluate((el: HTMLButtonElement) => el.click())
+  await expect(page.getByRole('dialog', { name: 'Opções de Pauta da música' })).toBeVisible()
+  await page.locator('[data-listen]').evaluate((el: HTMLElement) => el.click())
+  const bar = page.getByRole('toolbar', { name: 'Ouvir a partitura' })
+  await expect(bar).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Parar', exact: true }).first()).toBeVisible()
+
+  // ▶ starts Ouvir: the running Rolar stops and its button parks disabled.
+  await bar.getByRole('button', { name: 'Tocar' }).evaluate((el: HTMLButtonElement) => el.click())
+  await expect(bar).toHaveAttribute('data-listen-state', 'playing', { timeout: 30000 })
+  await expect(page.getByRole('button', { name: 'Parar', exact: true })).toHaveCount(0)
+  await expect
+    .poll(
+      () => page.locator('[data-scroll][aria-label="Desligado enquanto Ouvir toca"]').evaluateAll((els) => els.map((el) => (el as HTMLButtonElement).disabled)),
+      { timeout: 5000 },
+    )
+    .toEqual([true])
+  await expect(page.locator('[data-scroll][aria-label="Rolar"]')).toHaveCount(0)
+
+  // ❚❚ re-enables Rolar without restarting it: Rolar is back, Parar is not.
+  await bar.getByRole('button', { name: 'Pausar' }).evaluate((el: HTMLButtonElement) => el.click())
+  await expect(bar).toHaveAttribute('data-listen-state', 'paused', { timeout: 5000 })
+  await expect
+    .poll(
+      () => page.locator('[data-scroll][aria-label="Rolar"]').evaluateAll((els) => els.map((el) => (el as HTMLButtonElement).disabled)),
+      { timeout: 5000 },
+    )
+    .toEqual([false])
+  await expect(page.getByRole('button', { name: 'Parar', exact: true })).toHaveCount(0)
+
+  await bar.getByRole('button', { name: 'Fechar' }).evaluate((el: HTMLButtonElement) => el.click())
+  await expect(bar).toHaveCount(0)
+
+  expect(errors).toEqual([])
+})
+
+/**
+ * F04: while Ouvir is open the Partitura band follows the player cursor, not
+ * the Rolar playhead; ✕ hands it back to Rolar. Deleting the
+ * `playback.barOpen && cursorBar` rule in ExternalScore.vue leaves no band
+ * while Ouvir sounds at the top, so the open-bar assertions fail.
+ */
+test('ouvir cursor drives the partitura band and close hands it back to Rolar', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (err) => errors.push(err.message))
+  await page.addInitScript(() => {
+    try {
+      localStorage.setItem('titan-chordpro:user-preferences', JSON.stringify({ metFollow: false }))
+    } catch {
+      // Storage denied — the harness default still works.
+    }
+    ;(window as unknown as Record<string, unknown>).__TITAN_SCORE_ENGINE_HOOK__ = true
+  })
+
+  await page.goto('/?chart=song-full')
+  await page.getByRole('button', { name: 'Partitura da música' }).click()
+  await expect(page.locator('[data-titan-chordpro-reading]')).toHaveAttribute(
+    'data-titan-chordpro-reading',
+    'partitura',
+  )
+  const systems = page.locator('[data-score-system]')
+  await expect.poll(async () => systems.count(), { timeout: 30000 }).toBeGreaterThan(2)
+
+  // Stopped at the top, there is no band.
+  await expect(page.locator('[data-score-band]')).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Opções de Pauta da música' }).click()
+  await expect(page.getByRole('dialog', { name: 'Opções de Pauta da música' })).toBeVisible()
+  await page.locator('[data-listen]').click()
+  const bar = page.getByRole('toolbar', { name: 'Ouvir a partitura' })
+  await expect(bar).toBeVisible()
+
+  // Opening the bar already moves the band to the cursor (first bar), even
+  // though Rolar never started: without the Ouvir rule there is no band.
+  await expect(page.locator('[data-listen-cursor]')).toBeVisible({ timeout: 15000 })
+  await expect(page.locator('[data-score-band]')).toHaveCount(1)
+  const systemOf = (selector: string) =>
+    page.locator(selector).evaluate((el) => {
+      const nodes = [...document.querySelectorAll('[data-score-system]')]
+      const system = el.closest('[data-score-system]')
+      return system ? nodes.indexOf(system) : -1
+    })
+  await expect.poll(() => systemOf('[data-listen-cursor]'), { timeout: 10000 }).toBeGreaterThanOrEqual(0)
+  expect(await systemOf('[data-score-band]')).toBe(await systemOf('[data-listen-cursor]'))
+
+  await bar.getByRole('button', { name: 'Tocar' }).click()
+  await expect(bar).toHaveAttribute('data-listen-state', 'playing', { timeout: 30000 })
+  const live = () => bar.locator('.titan-chordpro-live').innerText()
+  await expect.poll(live, { timeout: 15000 }).toMatch(/Compasso \d+/)
+
+  // Seek deep into the song: the cursor jumps there and the band marks the
+  // cursor's system, while the live region names the same bar.
+  const beats = (await page
+    .locator('.titan-chordpro-notation-systems')
+    .getAttribute('data-listen-beats')
+    .then((raw) => JSON.parse(raw!))) as ListenBeat[]
+  const later = beats[Math.floor(beats.length * 0.66)]!
+  await page.locator('.titan-chordpro-notation-systems').evaluate((el, t: { s: number; x: number }) => {
+    const system = el.children[t.s] as HTMLElement
+    const rect = system.getBoundingClientRect()
+    system.dispatchEvent(
+      new MouseEvent('click', {
+        bubbles: true,
+        cancelable: true,
+        clientX: rect.left + t.x,
+        clientY: rect.top + 60,
+      }),
+    )
+  }, { s: later.s, x: later.x })
+  await expect
+    .poll(async () => page.locator('[data-listen-cursor]').getAttribute('data-beat-key'), { timeout: 10000 })
+    .toBe(later.key)
+  await expect.poll(live, { timeout: 10000 }).toMatch(/Compasso \d+/)
+  expect(await systemOf('[data-score-band]')).toBe(await systemOf('[data-listen-cursor]'))
+
+  // ✕ drops the cursor and hands the band back to Rolar (stopped: no band).
+  await bar.getByRole('button', { name: 'Fechar' }).click()
+  await expect(bar).toHaveCount(0)
+  await expect(page.locator('[data-listen-cursor]')).toHaveCount(0)
+  await expect(page.locator('[data-score-band]')).toHaveCount(0)
+
+  // Rolar raises the band again from its own playhead, proving the handoff.
+  await page.clock.install()
+  await page.getByRole('button', { name: 'Rolar', exact: true }).first().evaluate((el: HTMLButtonElement) => el.click())
+  await page.clock.runFor(2500)
+  await expect(page.getByRole('button', { name: 'Parar', exact: true }).first()).toBeVisible()
+  await expect(page.locator('[data-score-band]')).toHaveCount(1)
 
   expect(errors).toEqual([])
 })

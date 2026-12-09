@@ -342,6 +342,7 @@ describe('Ouvir in the whole-song Partitura reading', () => {
   })
 
   it('Rolar parks while the song sounds and comes back afterwards', async () => {
+    localStorage.setItem('titan-chordpro:user-preferences', JSON.stringify({ metFollow: false }))
     Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
       configurable: true,
       get() {
@@ -365,15 +366,27 @@ describe('Ouvir in the whole-song Partitura reading', () => {
     expect(roll().attributes('disabled')).toBeUndefined()
     expect(roll().attributes('aria-label')).toBe('Rolar')
 
+    // Start Rolar first: without the songListenPlaying watch it keeps
+    // rolling (Parar stays) and only the label parks, so the stop below
+    // is what the watch is for.
+    await roll().trigger('click')
+    await flushPromises()
+    await nextTick()
+    expect(roll().text()).toMatch(/Parar/)
+
     songListenPlaying.value = true
     await nextTick()
     expect(roll().attributes('disabled')).not.toBeUndefined()
     expect(roll().attributes('aria-label')).toBe('Desligado enquanto Ouvir toca')
+    expect(roll().text()).toMatch(/Rolar/)
+    expect(roll().text()).not.toMatch(/Parar/)
 
     songListenPlaying.value = false
     await nextTick()
     expect(roll().attributes('disabled')).toBeUndefined()
     expect(roll().attributes('aria-label')).toBe('Rolar')
+    expect(roll().text()).toMatch(/Rolar/)
+    expect(roll().text()).not.toMatch(/Parar/)
   })
 
   it('the page follows the cursor and holds for 3 s after a manual scroll', async () => {

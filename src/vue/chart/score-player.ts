@@ -508,6 +508,30 @@ export function applyTrackMixToEngine(
   }
 }
 
+/**
+ * Browser-harness hook (opt-in only, never part of the public package): when
+ * the harness sets `globalThis.__TITAN_SCORE_ENGINE_HOOK__ = true` before
+ * load, the live AlphaTabApi instance is reachable from the hidden host as
+ * `(host as any).__titanScoreApi` (and in `__TITAN_SCORE_ENGINES__`). The
+ * unit tests keep using the pure `applyTrackMixToEngine` helper; the browser
+ * spec spies on this live instance to prove the Faixas mix really reached
+ * alphaTab 1.8.4 (`changeTrackMute`/`changeTrackSolo` post channel
+ * mute/solo to the synth worker and leave `playbackInfo` untouched, so the
+ * spec records the calls instead of reading `playbackInfo`).
+ */
+function exposeEngineForHarness(api: AlphaTabApi, host: HTMLDivElement): void {
+  try {
+    const g = globalThis as unknown as Record<string, unknown>
+    if (g['__TITAN_SCORE_ENGINE_HOOK__'] !== true) return
+    ;(host as unknown as Record<string, unknown>).__titanScoreApi = api
+    const list = (g['__TITAN_SCORE_ENGINES__'] as AlphaTabApi[] | undefined) ?? []
+    list.push(api)
+    g['__TITAN_SCORE_ENGINES__'] = list
+  } catch {
+    // Test hook only — never break playback.
+  }
+}
+
 export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
   if (!Number.isInteger(options.start) || options.start < 1) {
     throw new Error('O compasso inicial deve ser um número inteiro a partir de 1.')
@@ -592,6 +616,7 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
 
     container = createHiddenHost()
     api = new alpha.AlphaTabApi(container, settings)
+    exposeEngineForHarness(api, container)
     const alphaPlayer = api.player
     if (!alphaPlayer) {
       throw new Error('Tocador indisponível neste navegador.')
@@ -706,24 +731,6 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
   /** Forward the stored Faixas mix to the live engine (alphaTab 1.8.4 track API). */
   function applyTrackMix(live: AlphaTabApi, song: model.Score): void {
     applyTrackMixToEngine(live, song, desiredMute, desiredSolo)
-    publishEngineMix()
-  }
-
-  /**
-   * Engine-confirmed Faixas mix on the player's hidden host: written only
-   * after alphaTab was told, so hosts and tests read the engine state
-   * instead of the bar's Vue state.
-   */
-  function publishEngineMix(): void {
-    if (!container) return
-    const listed = (mix: ReadonlyMap<number, boolean>): string =>
-      [...mix]
-        .filter(([, flag]) => flag === true)
-        .map(([track]) => track)
-        .sort((a, b) => a - b)
-        .join(',')
-    container.dataset.engineMuted = listed(desiredMute)
-    container.dataset.engineSolo = listed(desiredSolo)
   }
 
   /**
