@@ -2,7 +2,7 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { alphaTab } from '@coderline/alphatab-vite'
 import { fileURLToPath } from 'node:url'
-import { titanSonivox } from './scripts/vite-sonivox.ts'
+import { titanSonivox } from './scripts/vite-sonivox'
 const root = fileURLToPath(new URL('.', import.meta.url))
 export default defineConfig({
   root: 'tests/browser', plugins: [vue(), alphaTab({ assetOutputDir: false }), titanSonivox()], publicDir: false,
