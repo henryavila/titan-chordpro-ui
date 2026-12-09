@@ -1,0 +1,119 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { defineComponent, h, ref } from 'vue'
+import { useScorePlayback } from '../../src/vue/use/useScorePlayback'
+
+const session = vi.hoisted(() => ({
+  availableCalls: 0,
+  availableGates: [] as Array<(ok: boolean) => void>,
+  players: [] as Array<{
+    ready: Promise<void>
+    play: ReturnType<typeof vi.fn>
+    destroy: ReturnType<typeof vi.fn>
+  }>,
+  created: [] as unknown[],
+}))
+
+vi.mock('../../src/vue/chart/score-player', () => ({
+  scorePlayerAvailable: vi.fn(() => {
+    session.availableCalls++
+    return new Promise<boolean>((resolve) => {
+      session.availableGates.push(resolve)
+    })
+  }),
+  createScorePlayer: vi.fn((options: unknown) => {
+    session.created.push(options)
+    const player = {
+      ready: Promise.resolve(),
+      tickCache: null,
+      playbackRange: null,
+      playbackSpeed: 1,
+      isLooping: false,
+      play: vi.fn(() => true),
+      pause: vi.fn(),
+      stop: vi.fn(),
+      setSpeed: vi.fn(),
+      setLoop: vi.fn(),
+      setCountIn: vi.fn(),
+      onState: vi.fn(() => () => {}),
+      onPosition: vi.fn(() => () => {}),
+      onBeat: vi.fn(() => () => {}),
+      destroy: vi.fn(),
+    }
+    session.players.push(player as unknown as (typeof session.players)[number])
+    return player
+  }),
+}))
+
+const scoreRef = ref<any>(null)
+
+const Host = defineComponent({
+  setup() {
+    const playback = useScorePlayback({
+      getScore: () => scoreRef.value,
+      getTrack: () => 1,
+      getStart: () => 1,
+      getEnd: () => undefined,
+      getTranspose: () => 0,
+    })
+    return { playback }
+  },
+  render() {
+    return h('div')
+  },
+})
+
+describe('score playback reload race', () => {
+  beforeEach(() => {
+    scoreRef.value = {}
+    session.availableCalls = 0
+    session.availableGates.length = 0
+    session.players.length = 0
+    session.created.length = 0
+  })
+
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('an excerpt reload during the first ▶ load autoplays the fresh excerpt', async () => {
+    const wrapper = mount(Host, { attachTo: document.body })
+    try {
+      const playback = (wrapper.vm as unknown as { playback: ReturnType<typeof useScorePlayback> }).playback
+      playback.open()
+      expect(playback.barOpen.value).toBe(true)
+
+      // First ▶ starts creating its player (probe pending, no player yet).
+      const first = playback.togglePlay()
+      await flushPromises()
+      expect(session.availableCalls).toBe(1)
+      expect(playback.loading.value).toBe(true)
+      expect(session.players).toHaveLength(0)
+
+      // The excerpt reloads while that first creation is still in flight.
+      playback.excerptReloading()
+      // The new excerpt holds ▶ busy until it is ready.
+      expect(playback.loading.value).toBe(true)
+
+      // The stale first attempt must not claim the slot.
+      session.availableGates[0]!(true)
+      await first
+      await flushPromises()
+      expect(session.players).toHaveLength(0)
+
+      // The fresh excerpt lands: it must play instead of staying busy forever.
+      playback.excerptReady()
+      await flushPromises()
+      expect(session.availableCalls).toBe(2)
+      session.availableGates[1]!(true)
+      await flushPromises()
+      await flushPromises()
+      expect(session.players).toHaveLength(1)
+      expect(session.players[0]!.play).toHaveBeenCalledTimes(1)
+      expect(playback.loading.value).toBe(false)
+      expect(playback.barOpen.value).toBe(true)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+})

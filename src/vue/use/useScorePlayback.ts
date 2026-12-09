@@ -57,6 +57,7 @@ export function useScorePlayback(source: ScorePlaybackSource) {
   function dropPlayer(): void {
     ticket++
     pendingAutoplay = false
+    loading.value = false
     if (player) {
       try {
         player.stop()
@@ -170,7 +171,7 @@ export function useScorePlayback(source: ScorePlaybackSource) {
       pendingAutoplay = false
       return
     }
-    const wasActive = player !== null || pendingAutoplay || playing.value
+    const wasActive = player !== null || pendingAutoplay || playing.value || loading.value
     dropPlayer()
     if (wasActive && !failed.value) {
       loading.value = true

@@ -409,6 +409,22 @@ describe('Ouvir bar on the solo card', () => {
     expect(sheetListenItem()).toBeNull()
   })
 
+  it('closes the bar when the excerpt fails to load', async () => {
+    const wrapper = mountCard()
+    await openMenu(wrapper)
+    tap(sheetListenItem()!)
+    await flushPromises()
+    await nextTick()
+    expect(toolbar()).not.toBeNull()
+
+    ;(loadNotation as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('boom'))
+    await wrapper.setProps({ text: TEXT2 })
+    await flushPromises()
+    await nextTick()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+    expect(toolbar()).toBeNull()
+  })
+
   it('holds ▶ busy across a reference change, then plays the fresh excerpt', async () => {
     const wrapper = mountCard()
     await openMenu(wrapper)

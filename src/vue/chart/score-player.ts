@@ -8,8 +8,8 @@ import type { AlphaTabApi, midi, model } from '@coderline/alphatab'
  * (`dist/vue/sonivox.sf3`, copied there by scripts/pack-vue.ts): resolving
  * it with `new URL(..., import.meta.url)` keeps a 1 MB download out of
  * `dist/vue/index.js`, and Vite and webpack 5 hosts treat that sibling file
- * as an asset. First-party builds (demo, browser harness) override it with
- * `define` to a served path — see scripts/vite-sonivox.ts.
+ * as an asset. First-party builds (demo, browser harness) override it with a
+ * `transform` hook to a served path — see scripts/vite-sonivox.ts.
  * `soundFontUrl` still overrides it.
  */
 declare const __TITAN_SONIVOX_URL__: string | undefined
