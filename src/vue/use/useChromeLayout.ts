@@ -60,6 +60,13 @@ export function useChromeLayout(opts: {
   const countTop = computed(
     () => `${chromeTop.value + Math.max(40, opts.headH.value || 56) + 8}px`,
   )
+  /**
+   * ALPHATAB-L4 fix 5: the sticky Ouvir bar parks just below the top chrome,
+   * never under it. Same measure the page and the beat-count strip already use
+   * (chrome pad + measured head + gap), exposed as `--titan-chordpro-listen-top`
+   * on the root. It never feeds the head's own height, so no ResizeObserver loop.
+   */
+  const listenTop = computed(() => countTop.value)
   /** Phone dock targets stay 44. The word on Rolar drops only at 320. */
   const dockCtrlH = computed(() => '44px')
   const dockTypeW = computed(() => '38px')
@@ -76,6 +83,7 @@ export function useChromeLayout(opts: {
     padBottom,
     countLeft,
     countTop,
+    listenTop,
     dockCtrlH,
     dockTypeW,
     dockPlayLabeled,

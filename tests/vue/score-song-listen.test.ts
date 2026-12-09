@@ -341,6 +341,66 @@ describe('Ouvir in the whole-song Partitura reading', () => {
     expect(toolbar()!.getAttribute('data-listen-muted')).not.toContain('5')
   })
 
+  it('F02: ❚❚ after Faixas while following pauses the real bar', async () => {
+    vi.mocked(drawNotation).mockResolvedValue([
+      {
+        first: 1,
+        last: 8,
+        width: 800,
+        beats: [
+          { x: 10, key: '5:0:2' },
+          { x: 60, key: '5:0:3' },
+        ],
+        bars: [],
+        markers: [],
+        noteNames: [],
+      },
+      {
+        first: 9,
+        last: 16,
+        width: 800,
+        beats: [{ x: 10, key: '5:0:9' }],
+        bars: [],
+        markers: [],
+        noteNames: [],
+      },
+    ] as never)
+    const wrapper = mountSong()
+    await openMenu(wrapper)
+    tap(sheetListenItem()!)
+    await flushPromises()
+    await nextTick()
+    // The real bar: no stubbed toolbar, the ScorePlayerBar the card renders.
+    expect(toolbar()).not.toBeNull()
+    tap(toolbar()!.querySelector<HTMLElement>('button[aria-label="Tocar"]')!)
+    await flushPromises()
+    const player = session.players[0]!
+    player.emitState('playing')
+    await nextTick()
+    expect(toolbar()!.getAttribute('data-listen-state')).toBe('playing')
+
+    // Faixas while the song sounds: mute the reading track on the engine.
+    tap(toolbar()!.querySelector<HTMLElement>('button[aria-label="Faixas"]')!)
+    await nextTick()
+    tap(docButton('button', 'Tudo menos esta faixa'))
+    await nextTick()
+    expect(player.setTrackMute).toHaveBeenCalledWith(5, true)
+
+    // The cursor keeps advancing (the follow's beat) after the mix change.
+    player.fireBeat(fakeBeat(5, 0, 3))
+    await nextTick()
+
+    // ❚❚ on the same real bar pauses: the engine sees pause, the bar parks.
+    tap(toolbar()!.querySelector<HTMLElement>('button[aria-label="Pausar"]')!)
+    await flushPromises()
+    expect(player.pause).toHaveBeenCalledTimes(1)
+    player.emitState('paused')
+    await nextTick()
+    expect(toolbar()!.getAttribute('data-listen-state')).toBe('paused')
+    // The Faixas mix survives the pause: the mute is still announced.
+    expect(toolbar()!.getAttribute('data-listen-muted')).toBe('5')
+  })
+
   it('Rolar parks while the song sounds and comes back afterwards', async () => {
     localStorage.setItem('titan-chordpro:user-preferences', JSON.stringify({ metFollow: false }))
     Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {

@@ -129,8 +129,10 @@ test('ouvir the whole song: faixas mute the reading track and the page follows t
   const scrollTop = () => scroller.evaluate((el) => el.scrollTop)
   const cursorSystemTop = () =>
     page.locator('[data-listen-cursor]').evaluate((el) => {
-      const system = el.closest('[data-score-system]') as HTMLElement
-      return system.getBoundingClientRect().top
+      // A redraw can swap the cursor node mid-poll: no system means retry,
+      // not a top of zero (which would pass the upper-third assertion).
+      const system = el.closest('[data-score-system]') as HTMLElement | null
+      return system ? system.getBoundingClientRect().top : 1e9
     })
 
   // Seek two thirds into the song with a synthetic tap (no hand scroll, so
@@ -145,6 +147,11 @@ test('ouvir the whole song: faixas mute the reading track and the page follows t
   const later = beats[Math.floor(beats.length * 0.66)]!
   await bar.getByRole('button', { name: 'Pausar' }).click()
   await expect(bar).toHaveAttribute('data-listen-state', 'paused', { timeout: 5000 })
+  // The tap indexes a drawn system: wait for it so a redraw under a parallel
+  // gate cannot hand the evaluate a missing node.
+  await expect
+    .poll(async () => page.locator('.titan-chordpro-notation-system').count(), { timeout: 10000 })
+    .toBeGreaterThan(later.s)
   await page.locator('.titan-chordpro-notation-systems').evaluate((el, t: { s: number; x: number }) => {
     const system = el.children[t.s] as HTMLElement
     const rect = system.getBoundingClientRect()
@@ -212,7 +219,41 @@ test('ouvir the whole song: faixas mute the reading track and the page follows t
   // The pause travels to the synth worker and back; under a parallel gate
   // that round trip can take seconds, so the budget is generous — the state
   // itself is still what the poll waits for.
-  await bar.getByRole('button', { name: 'Pausar' }).click()
+  // ALPHATAB-L4 fix 5: while the page follows the cursor the sticky bar sits
+  // just below the top chrome, so the tap must land on ❚❚ itself — never on
+  // the header parked above it. Hit-test with elementFromPoint, then a real
+  // pointer click (no evaluate(el.click()) bypass) proves a finger pauses.
+  const pauseBtn = bar.getByRole('button', { name: 'Pausar' })
+  await expect(pauseBtn).toBeVisible()
+  await expect
+    .poll(async () => bar.getAttribute('data-listen-state'), { timeout: 5000 })
+    .toBe('playing')
+  const stack = await page.evaluate(() => {
+    const toolbar = document.querySelector('[role="toolbar"][aria-label="Ouvir a partitura"]') as HTMLElement | null
+    const chrome = document.querySelector('.titan-chordpro-chrome') as HTMLElement | null
+    const barRect = toolbar?.getBoundingClientRect()
+    const chromeRect = chrome?.getBoundingClientRect()
+    return { barTop: barRect?.top ?? -1, chromeBottom: chromeRect?.bottom ?? -1 }
+  })
+  expect(stack.barTop, `bar top ${stack.barTop} must clear the chrome bottom ${stack.chromeBottom}`).toBeGreaterThanOrEqual(
+    stack.chromeBottom - 2,
+  )
+  const hit = await pauseBtn.evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    const x = r.left + r.width / 2
+    const y = r.top + r.height / 2
+    const t = document.elementFromPoint(x, y) as HTMLElement | null
+    const btn = t?.closest?.('button')
+    return {
+      label: btn?.getAttribute('aria-label') ?? null,
+      same: btn === el || (el as HTMLElement).contains(t),
+      tag: t?.tagName ?? null,
+      cls: String((t as HTMLElement | null)?.className ?? '').slice(0, 120),
+    }
+  })
+  expect(hit.same, `❚❚ covered by ${hit.tag}.${hit.cls}`).toBe(true)
+  expect(hit.label).toBe('Pausar')
+  await pauseBtn.click()
   await expect(bar).toHaveAttribute('data-listen-state', 'paused', { timeout: 15000 })
   await expect
     .poll(
@@ -374,6 +415,11 @@ test('ouvir cursor drives the partitura band and close hands it back to Rolar', 
     .getAttribute('data-listen-beats')
     .then((raw) => JSON.parse(raw!))) as ListenBeat[]
   const later = beats[Math.floor(beats.length * 0.66)]!
+  // The tap indexes a drawn system: wait for it so a redraw under a parallel
+  // gate cannot hand the evaluate a missing node.
+  await expect
+    .poll(async () => page.locator('.titan-chordpro-notation-system').count(), { timeout: 10000 })
+    .toBeGreaterThan(later.s)
   await page.locator('.titan-chordpro-notation-systems').evaluate((el, t: { s: number; x: number }) => {
     const system = el.children[t.s] as HTMLElement
     const rect = system.getBoundingClientRect()

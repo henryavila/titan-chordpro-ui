@@ -716,7 +716,7 @@ const {
   chromeTop,
   padBottom,
   countLeft,
-  countTop,
+  countTop, listenTop,
   dockCtrlH,
   dockTypeW,
   dockPlayLabeled,
@@ -2918,7 +2918,7 @@ defineExpose({
       '--titan-chordpro-met-hit': metHitMs,
       '--titan-chordpro-swipe-edge': `${SWIPE_EDGE_PX}px`,
       '--titan-chordpro-swipe-rail': `${swipeRailPx(width)}px`,
-      '--titan-chordpro-swipe-rail-bottom': `${swipeRailBottom}px`,
+      '--titan-chordpro-swipe-rail-bottom': `${swipeRailBottom}px`, '--titan-chordpro-listen-top': listenTop,
     }"
     @pointerdown="songSwipe.onDown"
   >

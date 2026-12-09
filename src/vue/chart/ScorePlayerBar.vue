@@ -35,7 +35,6 @@ const props = withDefaults(
 const emit = defineEmits<{
   play: []
   pause: []
-  toggle: []
   speed: [value: number]
   loop: [value: boolean]
   countIn: [value: boolean]
