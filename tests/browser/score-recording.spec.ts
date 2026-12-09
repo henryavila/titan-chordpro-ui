@@ -37,6 +37,8 @@ test('ouvir follows the embedded recording through its sync points', async ({ pa
   await recording.click()
   await expect(bar).toHaveAttribute('data-listen-source', 'gravacao')
   await expect(recording).toHaveAttribute('aria-checked', 'true')
+  // No player yet: the engine reports none until the real player is ready.
+  await expect(bar).toHaveAttribute('data-listen-engine', 'none')
   // Contagem is off in Gravação, with the reason in its accessible name.
   await expect(bar.getByRole('button', { name: 'Contagem indisponível na gravação' })).toBeDisabled()
   // Speed keeps working on the recording; loop loops the excerpt range.
@@ -45,6 +47,9 @@ test('ouvir follows the embedded recording through its sync points', async ({ pa
 
   await bar.getByRole('button', { name: 'Tocar' }).click()
   await expect(bar).toHaveAttribute('data-listen-state', 'playing', { timeout: 30000 })
+  // The engine comes from the live alphaTab player (actualPlayerMode), not
+  // the requested source: forcing the player to EnabledSynthesizer fails here.
+  await expect(bar).toHaveAttribute('data-listen-engine', 'backing-track', { timeout: 30000 })
   // Mute the file's own audio; only the cursor and the position matter here.
   await page.evaluate(() => {
     document.querySelectorAll('audio').forEach((el) => {
@@ -73,8 +78,15 @@ test('ouvir follows the embedded recording through its sync points', async ({ pa
   await source.getByRole('radio', { name: 'Fonte Sintetizador' }).click()
   await expect(bar).toHaveAttribute('data-listen-state', 'paused', { timeout: 5000 })
   await expect(bar).toHaveAttribute('data-listen-source', 'sintetizador')
+  // Destroying the player drops the live engine again (not a sticky prop).
+  await expect(bar).toHaveAttribute('data-listen-engine', 'none')
   await expect(cursor).toHaveCount(1)
   expect(await cursor.getAttribute('data-beat-key')).toBe(key)
+
+  // Sintetizador replays on the synthesizer engine.
+  await bar.getByRole('button', { name: 'Tocar' }).click()
+  await expect(bar).toHaveAttribute('data-listen-state', 'playing', { timeout: 30000 })
+  await expect(bar).toHaveAttribute('data-listen-engine', 'synthesizer', { timeout: 30000 })
 
   await bar.getByRole('button', { name: 'Fechar' }).click()
   await expect(bar).toHaveCount(0)

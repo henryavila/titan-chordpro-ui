@@ -28,6 +28,15 @@ export type ScorePlayerState = 'paused' | 'playing'
  */
 export type ScorePlayerSource = 'synth' | 'recording'
 
+/**
+ * The live alphaTab engine behind the player (`api.actualPlayerMode`):
+ * the file's own audio (`'backing-track'`, `PlayerMode.EnabledBackingTrack`)
+ * or the MIDI synthesizer (`'synthesizer'`, `PlayerMode.EnabledSynthesizer`).
+ * Read from the player, never from the requested source, so the bar can
+ * prove which engine is really sounding.
+ */
+export type ScorePlayerEngine = 'backing-track' | 'synthesizer'
+
 export type ScorePlayerPosition = {
   ms: number
   tick: number
@@ -66,6 +75,13 @@ export type ScorePlayer = {
   readonly isLooping: boolean
   /** Which sound this player produces (chosen at creation). */
   readonly soundSource: ScorePlayerSource
+  /**
+   * The engine alphaTab really runs (`api.actualPlayerMode`), or null before
+   * the player is ready. Reading the live mode — not the requested source —
+   * keeps a misconfigured player from reporting the recording while the
+   * synthesizer sounds.
+   */
+  readonly engineMode: ScorePlayerEngine | null
   play(): boolean
   pause(): void
   stop(): void
@@ -320,6 +336,9 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
   let api: AlphaTabApi | null = null
   let container: HTMLDivElement | null = null
   let worker: Worker | undefined
+  /** alphaTab enum values for the live mode check (set once the engine loads). */
+  let backingTrackMode: number | null = null
+  let synthesizerMode: number | null = null
   /** The player's private excerpt copy and its 0-based track, for beat lookup. */
   let copy: model.Score | null = null
   const trackIndex = options.track - 1
@@ -331,6 +350,8 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
   const ready = (async () => {
     const { alpha, assets } = await loadScoreEngine()
     const sfUrl = options.soundFontUrl ?? assets.sonivox
+    backingTrackMode = alpha.PlayerMode.EnabledBackingTrack as unknown as number
+    synthesizerMode = alpha.PlayerMode.EnabledSynthesizer as unknown as number
 
     if (destroyed) throw new Error('Tocador destruído antes de iniciar.')
 
@@ -474,6 +495,17 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
   return {
     ready,
     soundSource: recording ? 'recording' : 'synth',
+    get engineMode() {
+      try {
+        const mode = api?.actualPlayerMode as unknown as number | undefined
+        if (mode === undefined || mode === null) return null
+        if (backingTrackMode !== null && mode === backingTrackMode) return 'backing-track'
+        if (synthesizerMode !== null && mode === synthesizerMode) return 'synthesizer'
+        return null
+      } catch {
+        return null
+      }
+    },
     get tickCache() {
       return api?.tickCache ?? null
     },

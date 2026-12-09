@@ -552,6 +552,7 @@ defineExpose({
       :state="playback.state.value"
       :bar="playback.cursorBar.value"
       :source="playback.soundSource.value"
+      :engine="playback.soundEngine.value"
       :has-recording="hasRecording"
       :transposed="(props.transpose ?? 0) !== 0"
       :set-bar-el="playback.setBarEl"

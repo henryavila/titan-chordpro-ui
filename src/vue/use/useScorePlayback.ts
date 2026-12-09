@@ -1,5 +1,5 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import type { ScorePlayer, ScorePlayerOptions, ScorePlayerSource } from '../chart/score-player'
+import type { ScorePlayer, ScorePlayerEngine, ScorePlayerOptions, ScorePlayerSource } from '../chart/score-player'
 import { barOfBeatKey, beatKeyOf, firstBeatKeyOfTrack, type ScoreBeatKey } from '../chart/score-beat-map'
 
 /**
@@ -43,6 +43,13 @@ export function useScorePlayback(source: ScorePlaybackSource) {
   const countIn = ref(false)
   /** What the bar plays: synth by default, the file's own recording when offered. */
   const soundSource = ref<ScorePlayerSource>('synth')
+  /**
+   * The engine alphaTab really runs, published after the player is ready
+   * (null while there is no player). The bar renders it as
+   * `data-listen-engine`, so tests and hosts can prove the backing track —
+   * not just the requested source — is sounding.
+   */
+  const soundEngine = ref<ScorePlayerEngine | null>(null)
   /**
    * Beat under the cursor, as a musical position (master:voice:beat) shared
    * with the drawn systems. Null while the bar is closed: nothing changes
@@ -88,6 +95,7 @@ export function useScorePlayback(source: ScorePlaybackSource) {
     // task sees the ticket bump and drops its own player.
     ensureInFlight = null
     loading.value = false
+    soundEngine.value = null
     cursorKey.value = null
     cursorBar.value = 0
     if (player) {
@@ -115,6 +123,7 @@ export function useScorePlayback(source: ScorePlaybackSource) {
     pendingTap = null
     ensureInFlight = null
     loading.value = false
+    soundEngine.value = null
     if (player) {
       try {
         player.stop()
@@ -228,6 +237,13 @@ export function useScorePlayback(source: ScorePlaybackSource) {
         return
       }
       loading.value = false
+      // Publish the live engine alphaTab really runs (actualPlayerMode), so
+      // the bar proves the backing track — not just the requested source.
+      try {
+        soundEngine.value = (next as { engineMode?: ScorePlayerEngine | null }).engineMode ?? null
+      } catch {
+        soundEngine.value = null
+      }
       // A tap that landed while the engine was loading wins over the excerpt
       // start; otherwise playback (re)starts at the excerpt start and the
       // beat events take over from the first beat on.
@@ -427,6 +443,7 @@ export function useScorePlayback(source: ScorePlaybackSource) {
     loop,
     countIn,
     soundSource,
+    soundEngine,
     state,
     cursorKey,
     cursorBar,

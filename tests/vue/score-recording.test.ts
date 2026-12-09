@@ -21,6 +21,7 @@ type StateCb = (state: 'playing' | 'paused') => void
 
 type FakePlayer = {
   ready: Promise<void>
+  engineMode: 'backing-track' | 'synthesizer' | null
   play: ReturnType<typeof vi.fn>
   pause: ReturnType<typeof vi.fn>
   stop: ReturnType<typeof vi.fn>
@@ -50,6 +51,8 @@ vi.mock('../../src/vue/chart/score-player', () => ({
     const stateCbs: StateCb[] = []
     const player = {
       ready: Promise.resolve(),
+      engineMode:
+        (options as { source?: string }).source === 'recording' ? 'backing-track' : 'synthesizer',
       play: vi.fn(() => true),
       pause: vi.fn(),
       stop: vi.fn(),
@@ -240,6 +243,8 @@ describe('Ouvir da gravação embutida (F6)', () => {
     await flushPromises()
     await nextTick()
     expect(toolbarIn(wrapper).getAttribute('data-listen-source')).toBe('gravacao')
+    // No player yet: the engine reports none until the player is ready.
+    expect(toolbarIn(wrapper).getAttribute('data-listen-engine')).toBe('none')
     expect(createScorePlayer).not.toHaveBeenCalled()
 
     toolbarIn(wrapper).querySelector<HTMLElement>('button[aria-label="Tocar"]')!.click()
@@ -248,6 +253,8 @@ describe('Ouvir da gravação embutida (F6)', () => {
     expect(createScorePlayer).toHaveBeenCalledTimes(1)
     expect(session.created[0]).toMatchObject({ source: 'recording', track: 1, start: 1, end: 4 })
     const player = session.players[0]!
+    // The bar mirrors the player's live engine, not just the requested source.
+    expect(toolbarIn(wrapper).getAttribute('data-listen-engine')).toBe('backing-track')
     player.emitState('playing')
     await nextTick()
     expect(toolbarIn(wrapper).querySelector<HTMLElement>('button[aria-label="Pausar"]')).not.toBeNull()
@@ -268,6 +275,7 @@ describe('Ouvir da gravação embutida (F6)', () => {
     expect(player.stop).toHaveBeenCalled()
     expect(player.destroy).toHaveBeenCalled()
     expect(toolbarIn(wrapper).getAttribute('data-listen-source')).toBe('sintetizador')
+    expect(toolbarIn(wrapper).getAttribute('data-listen-engine')).toBe('none')
     const kept = cursorIn(wrapper)
     expect(kept).not.toBeNull()
     expect(kept!.getAttribute('data-beat-key')).toBe(cursorKey)
@@ -278,6 +286,7 @@ describe('Ouvir da gravação embutida (F6)', () => {
     await nextTick()
     expect(createScorePlayer).toHaveBeenCalledTimes(2)
     expect(session.created[1]).toMatchObject({ source: 'synth' })
+    expect(toolbarIn(wrapper).getAttribute('data-listen-engine')).toBe('synthesizer')
 
     const back = toolbarIn(wrapper).querySelector<HTMLElement>('button[aria-label="Contagem"]')!
     expect(back).not.toBeNull()

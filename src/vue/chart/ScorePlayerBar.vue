@@ -17,13 +17,19 @@ const props = withDefaults(defineProps<{
   bar: number
   /** Which sound the bar plays (only offered when `hasRecording` is true). */
   source?: ScorePlayerSource
+  /**
+   * The engine alphaTab really runs, published after the player is ready
+   * (null while there is no player). Rendered as `data-listen-engine` so
+   * the mode is observable, not just the requested source.
+   */
+  engine?: 'backing-track' | 'synthesizer' | null
   /** The loaded score carries its own recording with sync points. */
   hasRecording?: boolean
   /** The chart is transposed: the recording still sounds in the original key. */
   transposed?: boolean
   /** Lets the playback engine stamp position ticks without a re-render. */
   setBarEl: (el: HTMLElement | null) => void
-}>(), { source: 'synth', hasRecording: false, transposed: false })
+}>(), { source: 'synth', hasRecording: false, transposed: false, engine: null })
 
 const emit = defineEmits<{
   toggle: []
@@ -56,6 +62,7 @@ function sourceName(value: ScorePlayerSource): string {
     aria-label="Ouvir o solo"
     :data-listen-state="state"
     :data-listen-source="sourceName(source)"
+    :data-listen-engine="engine ?? 'none'"
     data-listen-tick="0"
   >
     <template v-if="failed">
