@@ -440,6 +440,9 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
   let desiredSpeed = 1
   let desiredLoop = false
   let desiredCountIn = false
+  /** Last position armed by a tap (preview/seek), and when the preview sounded. */
+  let armedTick: number | null = null
+  let previewAt = 0
   let api: AlphaTabApi | null = null
   let container: HTMLDivElement | null = null
   let worker: Worker | undefined
@@ -634,6 +637,31 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
     },
     play() {
       if (destroyed || !api || !isReady) return false
+      // A tap preview one-shot reports no state and silently eats the next
+      // play while it sounds: stop it first, re-arm the tapped position
+      // (stop() rewinds to the range start), then start the excerpt.
+      if (armedTick !== null && Date.now() - previewAt < 2000) {
+        const tick = armedTick
+        try {
+          api.stop()
+          api.tickPosition = tick
+        } catch {
+          return false
+        }
+      }
+      if (api.play()) return true
+      // A tap preview one-shot may still be sounding: it reports no state
+      // and blocks play. Stop it, re-arm the tapped position (stop() rewinds
+      // to the range start), and start the excerpt. Only inside the preview
+      // window, so a plain resume never restarts from an old tap.
+      if (armedTick === null || Date.now() - previewAt > 5000) return false
+      const tick = armedTick
+      try {
+        api.stop()
+        api.tickPosition = tick
+      } catch {
+        return false
+      }
       return api.play()
     },
     pause() {
@@ -645,6 +673,8 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
       const found = locate(key)
       if (!found) return false
       api.playBeat(found.beat)
+      armedTick = found.tick
+      previewAt = Date.now()
       try {
         api.tickPosition = found.tick
       } catch {
@@ -656,6 +686,7 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
       if (destroyed || !api || !isReady) return false
       const found = locate(key)
       if (!found) return false
+      armedTick = found.tick
       try {
         api.tickPosition = found.tick
       } catch {
