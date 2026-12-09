@@ -58,6 +58,12 @@ export type ScorePlayerOptions = {
   end?: number
   /** Partitura transposition in semitones (pitch follows Partitura; frets do not change pitch). */
   transpose?: number
+  /**
+   * Solo-card excerpts isolate one track (default). The whole-song Partitura
+   * reading passes false: every track renders and sounds, and the chart
+   * transposition applies to all of them.
+   */
+  isolateTrack?: boolean
   /** Optional SoundFont URL override (defaults to sonivox.sf3 next to the bundle). */
   soundFontUrl?: string
 }
@@ -87,6 +93,13 @@ export type ScorePlayer = {
   setSpeed(ratio: number): void
   setLoop(on: boolean): void
   setCountIn(on: boolean): void
+  /**
+   * Whole-song Faixas (no-op on a solo excerpt, which isolates one track).
+   * 1-based file track index; stored while the engine loads, applied live after.
+   * Wraps `AlphaTabApi.changeTrackMute` / `changeTrackSolo` (alphaTab 1.8.4).
+   */
+  setTrackMute(track: number, mute: boolean): void
+  setTrackSolo(track: number, solo: boolean): void
   onState(cb: (state: ScorePlayerState) => void): () => void
   onPosition(cb: (position: ScorePlayerPosition) => void): () => void
   onBeat(cb: (beat: model.Beat) => void): () => void
@@ -440,6 +453,12 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
   let desiredSpeed = 1
   let desiredLoop = false
   let desiredCountIn = false
+  /** Whole-song Faixas: 1-based file track index → muted/soloed. Stored while
+   * the engine loads, applied once the private copy exists (and live after). */
+  const desiredMute = new Map<number, boolean>()
+  const desiredSolo = new Map<number, boolean>()
+  /** Solo-card excerpts isolate one track; the whole-song reading plays them all. */
+  const isolate = options.isolateTrack !== false
   /** Last position armed by a paused tap: consumed by the next ▶, so a later
    * pause → ▶ resumes where it paused unless a new tap re-arms it. */
   let armedTick: number | null = null
@@ -488,7 +507,7 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
     const semis = options.transpose ?? 0
     if (semis !== 0) {
       settings.notation.transpositionPitches = copy.tracks.map((_, i) =>
-        i === trackIndex ? semis : 0,
+        !isolate || i === trackIndex ? semis : 0,
       )
     }
 
@@ -538,8 +557,12 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
           const range = computePlaybackRange(ticks, options.start, options.end)
           if (range) api.playbackRange = range
         }
-        if (excerpt.tracks.length > 1) {
-          api.changeTrackSolo([targetTrack], true)
+        if (isolate) {
+          if (excerpt.tracks.length > 1) {
+            api.changeTrackSolo([targetTrack], true)
+          }
+        } else {
+          applyTrackMix(api, excerpt)
         }
         api.playbackSpeed = desiredSpeed
         api.isLooping = desiredLoop
@@ -583,7 +606,10 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
         for (const cb of beatListeners) cb(beat)
       })
 
-      api!.renderScore(excerpt, [trackIndex])
+      api!.renderScore(
+        excerpt,
+        isolate ? [trackIndex] : excerpt.tracks.map((_, i) => i),
+      )
 
       if (api!.isReadyForPlayback) {
         isReady = true
@@ -595,6 +621,18 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
 
   // Prevent unhandled rejection when caller destroys early without awaiting ready.
   ready.catch(() => {})
+
+  /** Forward the stored Faixas mix to the live engine (alphaTab 1.8.4 track API). */
+  function applyTrackMix(live: AlphaTabApi, song: model.Score): void {
+    for (const [track, mute] of desiredMute) {
+      const target = song.tracks[track - 1]
+      if (target) live.changeTrackMute([target], mute)
+    }
+    for (const [track, solo] of desiredSolo) {
+      const target = song.tracks[track - 1]
+      if (target) live.changeTrackSolo([target], solo)
+    }
+  }
 
   /**
    * Musical position → the player's own beat and its tick, clamped into the
@@ -701,6 +739,14 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
     setCountIn(on: boolean) {
       desiredCountIn = Boolean(on)
       if (!destroyed && api) api.countInVolume = desiredCountIn ? 1 : 0
+    },
+    setTrackMute(track: number, mute: boolean) {
+      desiredMute.set(track, Boolean(mute))
+      if (!destroyed && api && isReady && copy) applyTrackMix(api, copy)
+    },
+    setTrackSolo(track: number, solo: boolean) {
+      desiredSolo.set(track, Boolean(solo))
+      if (!destroyed && api && isReady && copy) applyTrackMix(api, copy)
     },
     onState(cb) {
       stateListeners.add(cb)

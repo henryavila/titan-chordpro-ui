@@ -4657,6 +4657,7 @@ div.titan-chordpro-head-id {
 .titan-chordpro-notation-row { margin-inline: calc(-1 * var(--titan-chordpro-notation-outset, 0px)); margin-bottom: 16px; }
 .titan-chordpro-notation-card { border: 1px solid var(--line-soft); background: var(--veil); overflow: visible; }
 .titan-chordpro-notation-fold { display: flex; align-items: stretch; padding: 0; }
+.titan-chordpro-notation-fold > .titan-chordpro-score-more { align-self: center; flex: none; }
 .titan-chordpro-notation-fold > .titan-chordpro-notation-title {
   flex: 1;
   min-width: 0;
@@ -4839,6 +4840,37 @@ div.titan-chordpro-head-id {
 }
 .titan-chordpro-listen-close:hover { background: var(--hover); color: var(--text); }
 .titan-chordpro-listen-error { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 13px; }
+/* Whole-song Faixas: the track chooser under the Ouvir bar. */
+.titan-chordpro-listen-tracks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 100%;
+  margin: -4px 0 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: 13px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--titan-chordpro-font-controls, Sora, system-ui, sans-serif);
+  font-size: 13px;
+}
+.titan-chordpro-listen-tracks-row { display: flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; }
+.titan-chordpro-listen-tracks-row .titan-chordpro-listen-caption { flex: 1; min-width: 120px; }
+.titan-chordpro-listen-tracks button {
+  appearance: none;
+  -webkit-appearance: none;
+  margin: 0;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+  min-height: 44px;
+}
+.titan-chordpro-listen-tracks button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .titan-chordpro-notation-card > .titan-chordpro-figure, .titan-chordpro-notation-card > .titan-chordpro-tab { margin: 0 !important; border: 0; background: transparent; box-shadow: none; }
 .titan-chordpro-import-score-name { width: 100%; min-width: 0; min-height: 44px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--canvas); color: var(--text); font: inherit; font-size: 13px; }
 .titan-chordpro-import-score-name:focus-visible { outline: 2px solid var(--chord); outline-offset: 2px; }

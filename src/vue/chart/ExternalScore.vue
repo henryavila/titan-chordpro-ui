@@ -10,6 +10,7 @@ import { useTabRhythm } from '../use/useTabRhythm'
 import { useNoteNames } from '../use/useNoteNames'
 import { useScoreDisplay, type ScoreDisplay } from '../use/useScoreDisplay'
 import { useScorePlayback, scorePlaybackUnsupported } from '../use/useScorePlayback'
+import { songListenPlaying } from '../use/useScoreReading'
 import ScoreZoom from './ScoreZoom.vue'
 import ScoreOptionsMenu from './ScoreOptionsMenu.vue'
 import ScorePlayerBar from './ScorePlayerBar.vue'
@@ -143,6 +144,9 @@ const noteLaneHeight = (system: NotationSystem) => `${(system.noteNames.reduce((
 /** Master bar (1-based) holding the linear playhead, or -1 at/below the top. */
 const currentMasterBar = computed(() => {
   if (!props.lockScore) return -1
+  // While Ouvir is open the strip and markers follow the player, not Rolar;
+  // closing the bar drops the cursor and hands them back to the Rolar playhead.
+  if (playback.barOpen.value && playback.cursorBar.value > 0) return playback.cursorBar.value
   const t = props.playhead ?? 0
   const excerpt = barAt(barSeconds, t)
   if (excerpt < 0 || !reference) return -1
@@ -335,6 +339,8 @@ onMounted(() => {
   if (typeof window !== 'undefined') {
     window.addEventListener('scroll', markUserScroll, { capture: true, passive: true })
     window.addEventListener('touchstart', markUserScroll, { capture: true, passive: true })
+    window.addEventListener('wheel', markUserScrollIntent, { capture: true, passive: true })
+    window.addEventListener('touchmove', markUserScrollIntent, { capture: true, passive: true })
   }
   observer = new ResizeObserver(() => {
     const width = host.value?.clientWidth ?? 0
@@ -348,20 +354,26 @@ onMounted(() => {
   if (host.value) observer.observe(host.value)
 })
 onUnmounted(() => { disposed = true; cancelAnimationFrame(resizeFrame); generation++; abort?.abort(); observer?.disconnect(); drawing++
+  if (props.lockScore && songListenPlaying.value) songListenPlaying.value = false
   if (typeof window !== 'undefined') {
     window.removeEventListener('scroll', markUserScroll, { capture: true })
     window.removeEventListener('touchstart', markUserScroll, { capture: true })
+    window.removeEventListener('wheel', markUserScrollIntent, { capture: true })
+    window.removeEventListener('touchmove', markUserScrollIntent, { capture: true })
   }
 })
 
 const rhythm = computed(() => preference.value.value ?? 'default')
-const playback = useScorePlayback({
-  getScore: () => score,
-  getTrack: () => reference?.track ?? 1,
-  getStart: () => reference?.start ?? 1,
-  getEnd: () => reference?.end,
-  getTranspose: () => props.transpose ?? 0,
-})
+const playback = useScorePlayback(
+  {
+    getScore: () => score,
+    getTrack: () => reference?.track ?? 1,
+    getStart: () => reference?.start ?? 1,
+    getEnd: () => reference?.end,
+    getTranspose: () => props.transpose ?? 0,
+  },
+  { wholeSong: props.lockScore },
+)
 /** Beat under the Ouvir cursor, resolved to its drawn system and x. */
 const cursorPos = computed(() => {
   const key = playback.cursorKey.value
@@ -405,6 +417,10 @@ function markUserScroll(): void {
   if (Date.now() < programmaticUntil) return
   lastUserScroll = Date.now()
 }
+/** Wheel and touch drags are always the musician's hand, never a smooth follow. */
+function markUserScrollIntent(): void {
+  lastUserScroll = Date.now()
+}
 /** Keep the cursor visible: follow it in the card scroller; page-scroll only when it leaves the viewport. */
 function followCursor(): void {
   const pos = cursorPos.value
@@ -430,14 +446,46 @@ function followCursor(): void {
     cursorEl.scrollIntoView({ block: 'nearest' })
   }
 }
-watch(cursorPos, () => followCursor(), { flush: 'post' })
-/** The ⋯ menu offers Ouvir only on a loaded excerpt in view mode. */
+/** Whole-song reading: keep the cursor's system in view while Ouvir plays. */
+function followPage(): void {
+  const pos = cursorPos.value
+  if (!props.lockScore || !pos || !playback.playing.value) return
+  if (typeof document === 'undefined' || document.hidden) return
+  // The musician just scrolled by hand: hold the follow for 3 s.
+  if (Date.now() - lastUserScroll < 3000) return
+  const scroller = host.value?.closest('.titan-chordpro-scroll') as HTMLElement | null
+  const systemEl = host.value?.children[pos.system] as HTMLElement | undefined
+  if (!scroller || !systemEl) return
+  // Measured from the live boxes: the song's seconds never estimate a verse.
+  const scrollerRect = scroller.getBoundingClientRect()
+  const systemRect = systemEl.getBoundingClientRect()
+  const target = Math.max(
+    0,
+    scroller.scrollTop + (systemRect.top - scrollerRect.top) - scroller.clientHeight * 0.25,
+  )
+  if (Math.abs(target - scroller.scrollTop) < 8) return
+  programmaticUntil = Date.now() + 1500
+  try {
+    scroller.scrollTo({ top: target, behavior: 'smooth' })
+  } catch {
+    scroller.scrollTop = target
+  }
+}
+watch(cursorPos, () => { followCursor(); followPage() }, { flush: 'post' })
+/** While the whole-song Ouvir sounds, the dock parks Rolar; pausing or
+ * closing hands it back exactly as it was (it never restarts by itself). */
+watch(
+  () => playback.playing.value,
+  (on) => {
+    if (props.lockScore) songListenPlaying.value = on
+  },
+)
+/** The ⋯ menu offers Ouvir on a loaded excerpt in view mode — solo card or whole-song reading. */
 const menuCanListen = computed(
   () =>
     (props.canListen ?? true) &&
     !props.preview &&
     !props.canEdit &&
-    !props.lockScore &&
     !scorePlaybackUnsupported.value &&
     hasScore.value &&
     !error.value,
@@ -534,10 +582,19 @@ defineExpose({
       :state="playback.state.value"
       :bar="playback.cursorBar.value"
       :set-bar-el="playback.setBarEl"
+      :label="lockScore ? 'Ouvir a partitura' : 'Ouvir o solo'"
+      :tracks="lockScore ? trackList : undefined"
+      :reading-track="referenceTrack"
+      :muted="playback.muted.value"
+      :soloed="playback.soloed.value"
       @toggle="playback.togglePlay"
       @speed="playback.setSpeed"
       @loop="playback.setLoop"
       @count-in="playback.setCountIn"
+      @track-mute="playback.setTrackMute"
+      @track-solo="playback.setTrackSolo"
+      @solo-reading="playback.soloReadingTrack"
+      @mute-reading="playback.muteReadingTrack"
       @close="playback.close"
     />
     <p v-if="loading && !error" role="status">{{ lockScore ? 'Abrindo partitura…' : 'Abrindo solo…' }}</p>

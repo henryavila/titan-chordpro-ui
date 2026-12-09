@@ -33,6 +33,11 @@ const props = withDefaults(
     canDelete?: boolean
     /** Ouvir bar: solo excerpts in view mode, unless the host disabled the player. */
     canListen?: boolean
+    /**
+     * Song-staff head: the menu holds only Ouvir (the whole-song reading has
+     * no excerpt display controls — zoom and Exibição stay where they were).
+     */
+    listenOnly?: boolean
     text?: string
     resolveScore?: (src: string) => string
     bytes?: Uint8Array | null
@@ -40,6 +45,7 @@ const props = withDefaults(
     fileType?: string
   }>(),
   { downloading: false, canEdit: false, canDelete: false, lockScore: false, canListen: false,
+    listenOnly: false,
     display: () => ({ combined: false, songBook: false, slash: false, chordDiagrams: false }),
     tracks: () => [], referenceTrack: 1, extraTracks: () => [], singleLine: false, fileBreak: false },
 )
@@ -262,27 +268,30 @@ onUnmounted(() => {
           :aria-label="optionsLabel"
         >
           <div class="titan-chordpro-score-more-head">
-            <span>Opções do trecho</span>
+            <span>{{ listenOnly ? `Opções de ${label}` : 'Opções do trecho' }}</span>
             <button type="button" class="titan-chordpro-ghost" aria-label="Fechar opções" @click="close">
               <TitanChordproIcon name="x" :size="16" />
             </button>
           </div>
+          <template v-if="!listenOnly">
           <div class="titan-chordpro-reading is-dock" role="group" aria-label="Apresentação">
             <button type="button" :disabled="!tabAvailable || combinedEffective" :aria-pressed="view === 'tab'" :class="{ 'is-on': view === 'tab' }" @click="pickView('tab')">TAB</button>
             <button type="button" :disabled="combinedEffective" :aria-pressed="view === 'score'" :class="{ 'is-on': view === 'score' }" @click="pickView('score')">Partitura</button>
           </div>
+          </template>
           <button
             v-if="canListen"
             type="button"
             class="titan-chordpro-surface-btn titan-chordpro-more-item"
             data-listen
-            aria-label="Ouvir o solo"
+            :aria-label="lockScore ? 'Ouvir a partitura' : 'Ouvir o solo'"
             @click="onListen"
           >
             <TitanChordproIcon name="play" :size="18" />
             <span class="titan-chordpro-more-copy">Ouvir</span>
-            <span>tocar o trecho</span>
+            <span>{{ lockScore ? 'tocar a música' : 'tocar o trecho' }}</span>
           </button>
+          <template v-if="!listenOnly">
           <button
             v-if="showFileActions"
             type="button"
@@ -503,6 +512,7 @@ onUnmounted(() => {
             <span class="titan-chordpro-more-copy">Excluir trecho</span>
             <span>da cifra</span>
           </button>
+          </template>
         </div>
       </div>
     </Teleport>

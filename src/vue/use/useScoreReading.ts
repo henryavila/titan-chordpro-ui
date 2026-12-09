@@ -1,5 +1,16 @@
-import type { Ref } from 'vue'
+import { ref, type Ref } from 'vue'
 import type { Lens } from '@henryavila/titan-chordpro-ui'
+
+/**
+ * Whole-song Ouvir sounding right now. A module singleton (like
+ * `scorePlaybackUnsupported`) so the dock can park Rolar without event
+ * plumbing through every chart layer. Only the whole-song Partitura reading
+ * ever sets it; solo cards keep their own bar and Rolar.
+ */
+export const songListenPlaying = ref(false)
+
+/** Accessible reason shown while the whole-song Ouvir parks Rolar. */
+export const SONG_LISTEN_OFF_LABEL = 'Desligado enquanto Ouvir toca'
 
 /** Zoom steps of the score reading. 0 is the fit-to-screen width. */
 export const SCORE_ZOOMS = [0, 1.1, 1.3, 1.5, 2] as const

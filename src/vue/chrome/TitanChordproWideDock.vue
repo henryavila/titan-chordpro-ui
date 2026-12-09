@@ -8,6 +8,7 @@ import TitanChordproIconButton from '../ui/TitanChordproIconButton.vue'
 import TitanChordproFitHint from '../ui/TitanChordproFitHint.vue'
 import TitanChordproSpeedHud from '../ui/TitanChordproSpeedHud.vue'
 import TitanChordproSetlistNav from '../ui/TitanChordproSetlistNav.vue'
+import { songListenPlaying, SONG_LISTEN_OFF_LABEL } from '../use/useScoreReading'
 import type { WideDockModel } from './dock-model'
 
 defineProps<WideDockModel>()
@@ -107,7 +108,7 @@ const emit = defineEmits<{
         :off="scrollOff"
         labeled
         :label="rollLive ? 'Parar' : 'Rolar'"
-        :name="rollLive ? 'Parar' : 'Rolar'"
+        :name="songListenPlaying ? SONG_LISTEN_OFF_LABEL : rollLive ? 'Parar' : 'Rolar'"
         :title="scrollTitle"
         @click="emit('toggleScroll')"
       />

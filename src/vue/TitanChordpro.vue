@@ -130,7 +130,7 @@ import { useChromeLayout } from './use/useChromeLayout'
 import { useEditSession } from './use/useEditSession'
 import { useExport } from './use/useExport'
 import { useNotationPrefs } from './use/useNotationPrefs'
-import { useScoreReading } from './use/useScoreReading'
+import { useScoreReading, songListenPlaying, SONG_LISTEN_OFF_LABEL } from './use/useScoreReading'
 import { mediaSessionArtwork, useMediaSession } from './use/useMediaSession'
 import { defaultArt } from './assets/default-art'
 import type { TitanChordproProps, EditMode, RehearsalFocus, WriteMode } from './public'
@@ -728,10 +728,12 @@ const {
  */
 const hasDuration = computed(() => hasSongDuration(parsed.value.meta.duration))
 const canScroll = computed(() => {
+  if (songListenPlaying.value) return false
   if (scoreReadingFlag.value) return scoreClockReady.value && scrollRoom.value > 1
   return hasDuration.value && scrollRoom.value > 1
 })
 canScrollNow = () => canScroll.value
+watch(songListenPlaying, (on) => { if (on && scrolling.value) stopScroll() })
 const scrollOff = computed(() => !canScroll.value && !scrolling.value)
 const meta = computed(() => parsed.value.meta)
 applyChartTone = (tune) => {
@@ -1477,7 +1479,7 @@ const scrollTitle = computed(() => {
   if (scrollOff.value) {
     if (scoreReading.value && !scoreClockReady.value) return 'Abrindo a partitura — a rolagem espera o tempo da música'
     if (!scoreReading.value && !hasDuration.value) return 'Sem duração na cifra — a rolagem precisa de {duration:}'
-    return scoreReading.value ? 'A partitura cabe na tela — não há o que rolar' : 'A cifra inteira cabe na tela — não há o que rolar'
+    return songListenPlaying.value ? SONG_LISTEN_OFF_LABEL : scoreReading.value ? 'A partitura cabe na tela — não há o que rolar' : 'A cifra inteira cabe na tela — não há o que rolar'
   }
   if (
     met.follow.value &&
@@ -1588,7 +1590,7 @@ const rootHitClass = computed(() => {
   return metHit.value === '1' ? 'titan-chordpro-met-hit-1' : 'titan-chordpro-met-hit-n'
 })
 const dockPlayLabel = computed(() => (dockPlayLabeled.value ? (rollLive.value ? 'Parar' : 'Rolar') : ''))
-const dockPlayName = computed(() => (rollLive.value ? 'Parar' : 'Rolar'))
+const dockPlayName = computed(() => (songListenPlaying.value ? SONG_LISTEN_OFF_LABEL : rollLive.value ? 'Parar' : 'Rolar'))
 const metPulseTitle = computed(() =>
   met.follow.value && rollLive.value ? 'Parar o metrônomo e a rolagem (M)' : 'Parar o metrônomo (M)',
 )

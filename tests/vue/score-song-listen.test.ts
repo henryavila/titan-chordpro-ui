@@ -1,0 +1,459 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
+import { writeScoreReference } from '../../src/core'
+import ExternalScore from '../../src/vue/chart/ExternalScore.vue'
+import ChartSongStaffHead from '../../src/vue/chart/body/ChartSongStaffHead.vue'
+import TitanChordpro from '../../src/vue/TitanChordpro.vue'
+import { songListenPlaying } from '../../src/vue/use/useScoreReading'
+import {
+  resetScorePlaybackSession,
+  scorePlaybackUnsupported,
+} from '../../src/vue/use/useScorePlayback'
+
+type StateCb = (state: 'playing' | 'paused') => void
+type BeatCb = (beat: unknown) => void
+
+type FakePlayer = {
+  ready: Promise<void>
+  play: ReturnType<typeof vi.fn>
+  pause: ReturnType<typeof vi.fn>
+  stop: ReturnType<typeof vi.fn>
+  previewBeat: ReturnType<typeof vi.fn>
+  seekBeat: ReturnType<typeof vi.fn>
+  setSpeed: ReturnType<typeof vi.fn>
+  setLoop: ReturnType<typeof vi.fn>
+  setCountIn: ReturnType<typeof vi.fn>
+  setTrackMute: ReturnType<typeof vi.fn>
+  setTrackSolo: ReturnType<typeof vi.fn>
+  destroy: ReturnType<typeof vi.fn>
+  emitState: (state: 'playing' | 'paused') => void
+  fireBeat: (beat: unknown) => void
+}
+
+const session = vi.hoisted(() => ({
+  players: [] as FakePlayer[],
+  created: [] as unknown[],
+  availableCalls: 0,
+  available: true,
+}))
+
+vi.mock('../../src/vue/chart/score-player', () => ({
+  scorePlayerAvailable: vi.fn(async () => {
+    session.availableCalls++
+    return session.available
+  }),
+  createScorePlayer: vi.fn((options: unknown) => {
+    session.created.push(options)
+    const stateCbs: StateCb[] = []
+    const beatCbs: BeatCb[] = []
+    const player: FakePlayer = {
+      ready: Promise.resolve(),
+      play: vi.fn(() => true),
+      pause: vi.fn(),
+      stop: vi.fn(),
+      previewBeat: vi.fn(() => true),
+      seekBeat: vi.fn(() => true),
+      setSpeed: vi.fn(),
+      setLoop: vi.fn(),
+      setCountIn: vi.fn(),
+      setTrackMute: vi.fn(),
+      setTrackSolo: vi.fn(),
+      destroy: vi.fn(),
+      emitState: (state) => {
+        for (const cb of stateCbs) cb(state)
+      },
+      fireBeat: (beat) => {
+        for (const cb of beatCbs) cb(beat)
+      },
+    }
+    const withSubs = {
+      ...player,
+      onState: vi.fn((cb: StateCb) => {
+        stateCbs.push(cb)
+        return () => {}
+      }),
+      onPosition: vi.fn(() => () => {}),
+      onBeat: vi.fn((cb: BeatCb) => {
+        beatCbs.push(cb)
+        return () => {}
+      }),
+    }
+    session.players.push(withSubs as unknown as FakePlayer)
+    return withSubs
+  }),
+}))
+
+const TRACK_NAMES = ['Cliques', 'Bateria', 'Baixo', 'Teclado', 'Guitarra', 'Voz']
+
+vi.mock('../../src/vue/chart/notation-loader', () => ({
+  loadNotation: vi.fn(async () => ({
+    tracks: TRACK_NAMES.map((name) => ({ name, staves: [] })),
+    masterBars: [],
+  })),
+  loadAlphaTex: vi.fn(async () => ({ tracks: [] })),
+  hasTab: vi.fn(() => true),
+  excerptTrack: vi.fn(() => ({})),
+  playOrder: vi.fn(async () => []),
+}))
+vi.mock('../../src/vue/chart/notation-renderer', () => ({
+  drawNotation: vi.fn(async () => []),
+}))
+vi.mock('../../src/vue/chart/score-timing', () => ({
+  timingFromScore: vi.fn(() => ({ text: '', barCount: 8, seconds: [], plays: [], moments: [], start: 1 })),
+  systemSeconds: vi.fn(() => 0),
+  systemPlays: vi.fn(() => 0),
+  barAt: vi.fn(() => -1),
+}))
+
+import { createScorePlayer } from '../../src/vue/chart/score-player'
+import { drawNotation } from '../../src/vue/chart/notation-renderer'
+
+const TEXT_SONG = writeScoreReference({
+  src: 'https://files.test/full-song.gp',
+  track: 5,
+  start: 1,
+  name: 'Pauta da música',
+})
+
+function stubEnv() {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue({
+      ok: true,
+      headers: { get: () => 'application/octet-stream' },
+      arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer,
+    }),
+  )
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+    configurable: true,
+    get() {
+      return 800
+    },
+  })
+}
+
+const mounted: ReturnType<typeof mount>[] = []
+
+function mountSong(props: Record<string, unknown> = {}) {
+  const wrapper = mount(ExternalScore, {
+    props: { text: TEXT_SONG, blockGap: '0', lockScore: true, ...props },
+    attachTo: document.body,
+  })
+  mounted.push(wrapper)
+  return wrapper
+}
+
+async function openMenu(wrapper: ReturnType<typeof mount>) {
+  await flushPromises()
+  await wrapper.get('button.titan-chordpro-score-more-trigger').trigger('click')
+  await flushPromises()
+}
+
+function sheetListenItem(): HTMLElement | null {
+  return document.body.querySelector<HTMLElement>('[data-listen]')
+}
+
+function toolbar(): HTMLElement | null {
+  return document.body.querySelector<HTMLElement>('[role="toolbar"][aria-label="Ouvir a partitura"]')
+}
+
+function tap(el: HTMLElement | null): void {
+  el!.click()
+}
+
+function docButton(selector: string, text?: string): HTMLElement | null {
+  const all = [...document.querySelectorAll<HTMLElement>(selector)]
+  return text === undefined ? (all[0] ?? null) : (all.find((b) => b.textContent === text) ?? null)
+}
+
+function fakeBeat(master: number, voice: number, index: number): unknown {
+  return { voice: { index: voice, bar: { masterBar: { index: master } } }, index }
+}
+
+describe('Ouvir in the whole-song Partitura reading', () => {
+  beforeEach(() => {
+    stubEnv()
+    resetScorePlaybackSession()
+    songListenPlaying.value = false
+    session.players.length = 0
+    session.created.length = 0
+    session.availableCalls = 0
+    session.available = true
+  })
+
+  afterEach(() => {
+    mounted.splice(0).forEach((w) => w.unmount())
+    document.body.querySelectorAll('.titan-chordpro-score-sheet').forEach((el) => el.remove())
+    document.body.innerHTML = ''
+    songListenPlaying.value = false
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+    localStorage.clear()
+    // @ts-expect-error restore jsdom default
+    delete HTMLElement.prototype.clientWidth
+    // @ts-expect-error restore jsdom default
+    delete HTMLElement.prototype.scrollHeight
+    // @ts-expect-error restore jsdom default
+    delete HTMLElement.prototype.clientHeight
+  })
+
+  it('offers Ouvir in lockScore under the same conditions as solo cards', async () => {
+    const view = mountSong()
+    await openMenu(view)
+    const item = sheetListenItem()
+    expect(item).not.toBeNull()
+    expect(item!.getAttribute('aria-label')).toBe('Ouvir a partitura')
+
+    for (const props of [{ canListen: false }, { preview: true }, { canEdit: true }]) {
+      document.body.querySelectorAll('.titan-chordpro-score-sheet').forEach((el) => el.remove())
+      const hidden = mountSong(props)
+      if (!props.preview) await openMenu(hidden)
+      else await flushPromises()
+      expect(sheetListenItem(), JSON.stringify(props)).toBeNull()
+    }
+    document.body.querySelectorAll('.titan-chordpro-score-sheet').forEach((el) => el.remove())
+    scorePlaybackUnsupported.value = true
+    const unsupported = mountSong()
+    await openMenu(unsupported)
+    expect(sheetListenItem()).toBeNull()
+    expect(toolbar()).toBeNull()
+  })
+
+  it('the song staff head offers Ouvir, and only Ouvir, when the track is ready', async () => {
+    const head = mount(ChartSongStaffHead, {
+      props: { title: 'Pauta da música', canListen: true },
+      attachTo: document.body,
+    })
+    mounted.push(head)
+    await head.get('button.titan-chordpro-score-more-trigger').trigger('click')
+    await flushPromises()
+    const item = sheetListenItem()
+    expect(item).not.toBeNull()
+    expect(item!.getAttribute('aria-label')).toBe('Ouvir a partitura')
+    // The reading keeps its display controls where they were: no TAB switch here.
+    expect(document.body.querySelector('[aria-label="Apresentação"]')).toBeNull()
+    tap(item)
+    await flushPromises()
+    expect(head.emitted('listen')).toHaveLength(1)
+
+    document.body.querySelectorAll('.titan-chordpro-score-sheet').forEach((el) => el.remove())
+    const quiet = mount(ChartSongStaffHead, {
+      props: { title: 'Pauta da música', canListen: false },
+      attachTo: document.body,
+    })
+    mounted.push(quiet)
+    await flushPromises()
+    expect(quiet.find('button.titan-chordpro-score-more-trigger').exists()).toBe(false)
+  })
+
+  it('plays the whole song with every track instead of isolating one', async () => {
+    const wrapper = mountSong()
+    await openMenu(wrapper)
+    tap(sheetListenItem()!)
+    await flushPromises()
+    await nextTick()
+    expect(toolbar()).not.toBeNull()
+    tap(toolbar()!.querySelector<HTMLElement>('button[aria-label="Tocar"]')!)
+    await flushPromises()
+    await nextTick()
+    expect(session.availableCalls).toBe(1)
+    expect(createScorePlayer).toHaveBeenCalledTimes(1)
+    expect(session.created[0]).toMatchObject({ track: 5, start: 1, isolateTrack: false })
+    expect((session.created[0] as { end?: number }).end).toBeUndefined()
+    // No solo isolation on the whole song: every track sounds by default.
+    expect(session.players[0]!.setTrackSolo).not.toHaveBeenCalled()
+    expect(toolbar()!.getAttribute('data-listen-muted')).toBe('')
+    expect(toolbar()!.getAttribute('data-listen-solo')).toBe('')
+  })
+
+  it('Faixas toggles call mute/solo with the file track indexes', async () => {
+    const wrapper = mountSong()
+    await openMenu(wrapper)
+    tap(sheetListenItem()!)
+    await flushPromises()
+    tap(toolbar()!.querySelector<HTMLElement>('button[aria-label="Tocar"]')!)
+    await flushPromises()
+    const player = session.players[0]!
+    player.emitState('playing')
+    await nextTick()
+
+    tap(toolbar()!.querySelector<HTMLElement>('button[aria-label="Faixas"]')!)
+    await nextTick()
+    const panel = document.body.querySelector<HTMLElement>('[role="group"][aria-label="Faixas"]')
+    expect(panel).not.toBeNull()
+    // The reading track is named as the one the Partitura shows.
+    expect(panel!.textContent).toContain('Guitarra (leitura)')
+
+    const muteBaixo = docButton('button[aria-label="Mudo Baixo"]')!
+    expect(muteBaixo.getAttribute('aria-pressed')).toBe('false')
+    tap(muteBaixo)
+    expect(player.setTrackMute).toHaveBeenCalledWith(3, true)
+    await nextTick()
+    expect(muteBaixo.getAttribute('aria-pressed')).toBe('true')
+
+    tap(docButton('button[aria-label="Solo Bateria"]')!)
+    expect(player.setTrackSolo).toHaveBeenCalledWith(2, true)
+  })
+
+  it('"Tudo menos esta faixa" mutes only the reading track', async () => {
+    const wrapper = mountSong()
+    await openMenu(wrapper)
+    tap(sheetListenItem()!)
+    await flushPromises()
+    tap(toolbar()!.querySelector<HTMLElement>('button[aria-label="Tocar"]')!)
+    await flushPromises()
+    const player = session.players[0]!
+    tap(toolbar()!.querySelector<HTMLElement>('button[aria-label="Faixas"]')!)
+    await nextTick()
+
+    tap(docButton('button', 'Tudo menos esta faixa'))
+    await nextTick()
+    expect(player.setTrackMute).toHaveBeenCalledWith(5, true)
+    for (const index of [1, 2, 3, 4, 6]) {
+      expect(player.setTrackMute).toHaveBeenCalledWith(index, false)
+    }
+    // Any solo is cleared so the rest of the band is really heard.
+    expect(player.setTrackSolo).toHaveBeenCalledWith(5, false)
+    expect(player.setTrackSolo).not.toHaveBeenCalledWith(5, true)
+    expect(toolbar()!.getAttribute('data-listen-muted')).toBe('5')
+    expect(toolbar()!.getAttribute('data-listen-solo')).toBe('')
+  })
+
+  it('"Só esta faixa" solos only the reading track', async () => {
+    const wrapper = mountSong()
+    await openMenu(wrapper)
+    tap(sheetListenItem()!)
+    await flushPromises()
+    tap(toolbar()!.querySelector<HTMLElement>('button[aria-label="Tocar"]')!)
+    await flushPromises()
+    const player = session.players[0]!
+    tap(toolbar()!.querySelector<HTMLElement>('button[aria-label="Faixas"]')!)
+    await nextTick()
+
+    tap(docButton('button', 'Só esta faixa'))
+    await nextTick()
+    expect(player.setTrackSolo).toHaveBeenCalledWith(5, true)
+    for (const index of [1, 2, 3, 4, 6]) {
+      expect(player.setTrackSolo).toHaveBeenCalledWith(index, false)
+    }
+    expect(toolbar()!.getAttribute('data-listen-solo')).toBe('5')
+    expect(toolbar()!.getAttribute('data-listen-muted')).not.toContain('5')
+  })
+
+  it('Rolar parks while the song sounds and comes back afterwards', async () => {
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+      configurable: true,
+      get() {
+        return 2000
+      },
+    })
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
+      configurable: true,
+      get() {
+        return 800
+      },
+    })
+    const app = mount(TitanChordpro, {
+      props: { source: '{title: Teste}\n{duration: 03:00}\n\n[C]Linha da cifra\n', autoHide: false },
+      attachTo: document.body,
+    })
+    mounted.push(app)
+    await flushPromises()
+    await nextTick()
+    const roll = () => app.get('[data-scroll]')
+    expect(roll().attributes('disabled')).toBeUndefined()
+    expect(roll().attributes('aria-label')).toBe('Rolar')
+
+    songListenPlaying.value = true
+    await nextTick()
+    expect(roll().attributes('disabled')).not.toBeUndefined()
+    expect(roll().attributes('aria-label')).toBe('Desligado enquanto Ouvir toca')
+
+    songListenPlaying.value = false
+    await nextTick()
+    expect(roll().attributes('disabled')).toBeUndefined()
+    expect(roll().attributes('aria-label')).toBe('Rolar')
+  })
+
+  it('the page follows the cursor and holds for 3 s after a manual scroll', async () => {
+    let now = 1000000
+    const restoreNow = vi.spyOn(Date, 'now').mockImplementation(() => now)
+    const systems = [
+      {
+        first: 1,
+        last: 8,
+        width: 800,
+        beats: [
+          { x: 10, key: '5:0:2' },
+          { x: 60, key: '5:0:3' },
+        ],
+        bars: [],
+        markers: [],
+        noteNames: [],
+      },
+      {
+        first: 9,
+        last: 16,
+        width: 800,
+        beats: [{ x: 10, key: '5:0:9' }],
+        bars: [],
+        markers: [],
+        noteNames: [],
+      },
+    ]
+    vi.mocked(drawNotation).mockResolvedValue(systems as never)
+    const scroller = document.createElement('div')
+    scroller.className = 'titan-chordpro-scroll'
+    document.body.appendChild(scroller)
+    Object.defineProperty(scroller, 'clientHeight', { configurable: true, get: () => 800 })
+    scroller.getBoundingClientRect = () =>
+      ({ top: 0, left: 0, bottom: 800, right: 800, width: 800, height: 800 }) as DOMRect
+
+    const wrapper = mount(ExternalScore, {
+      props: { text: TEXT_SONG, blockGap: '0', lockScore: true },
+      attachTo: scroller,
+    })
+    mounted.push(wrapper)
+    await flushPromises()
+    await nextTick()
+    const systemEls = () =>
+      [...(wrapper.element as HTMLElement).querySelectorAll('.titan-chordpro-notation-system')] as HTMLElement[]
+    expect(systemEls()).toHaveLength(2)
+    for (const el of systemEls()) {
+      el.getBoundingClientRect = () =>
+        ({ top: 600, left: 0, bottom: 700, right: 800, width: 800, height: 100 }) as DOMRect
+    }
+
+    await wrapper.get('button.titan-chordpro-score-more-trigger').trigger('click')
+    await flushPromises()
+    tap(sheetListenItem()!)
+    await flushPromises()
+    tap(toolbar()!.querySelector<HTMLElement>('button[aria-label="Tocar"]')!)
+    await flushPromises()
+    const player = session.players[0]!
+    player.emitState('playing')
+    await nextTick()
+
+    // The cursor lands on a later system: the page scrolls it into the upper third.
+    player.fireBeat(fakeBeat(5, 0, 2))
+    await nextTick()
+    expect(scroller.scrollTop).toBe(400)
+
+    // The musician scrolls by hand after the smooth follow settles: the
+    // follow holds for 3 s (wheel/touch are always the hand, never a follow).
+    now += 1600
+    scroller.dispatchEvent(new Event('wheel', { bubbles: true }))
+    player.fireBeat(fakeBeat(5, 0, 3))
+    await nextTick()
+    expect(scroller.scrollTop).toBe(400)
+
+    // After the pause the page follows again.
+    now += 3100
+    player.fireBeat(fakeBeat(5, 0, 9))
+    await nextTick()
+    expect(scroller.scrollTop).toBe(800)
+    restoreNow.mockRestore()
+    scroller.remove()
+  })
+})

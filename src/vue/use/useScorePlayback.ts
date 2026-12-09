@@ -30,8 +30,13 @@ export type ScorePlaybackSource = {
  * One solo card's Ouvir bar. Nothing loads when the bar opens: the first ▶
  * tap probes the worker/worklet/SoundFont, then plays the excerpt. Closing
  * the bar (or unmounting) stops and destroys the player.
+ *
+ * The whole-song Partitura reading reuses the same bar: `wholeSong` plays
+ * every track (the reading track is the one the cursor follows) and adds the
+ * Faixas mix below.
  */
-export function useScorePlayback(source: ScorePlaybackSource) {
+export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong?: boolean }) {
+  const wholeSong = opts?.wholeSong === true
   const barOpen = ref(false)
   const loading = ref(false)
   const playing = ref(false)
@@ -39,6 +44,9 @@ export function useScorePlayback(source: ScorePlaybackSource) {
   const speed = ref(1)
   const loop = ref(false)
   const countIn = ref(false)
+  /** Faixas mix (whole-song only): 1-based file track index → muted/soloed. */
+  const muted = ref<Record<number, boolean>>({})
+  const soloed = ref<Record<number, boolean>>({})
   /**
    * Beat under the cursor, as a musical position (master:voice:beat) shared
    * with the drawn systems. Null while the bar is closed: nothing changes
@@ -147,6 +155,7 @@ export function useScorePlayback(source: ScorePlaybackSource) {
         start: source.getStart(),
         end: source.getEnd(),
         transpose: source.getTranspose(),
+        isolateTrack: !wholeSong,
       })
       if (my !== ticket || destroyed || !barOpen.value) {
         next.destroy()
@@ -176,6 +185,14 @@ export function useScorePlayback(source: ScorePlaybackSource) {
       player.setSpeed(speed.value)
       player.setLoop(loop.value)
       player.setCountIn(countIn.value)
+      if (wholeSong) {
+        for (const [index, mute] of Object.entries(muted.value)) {
+          if (mute) player.setTrackMute(Number(index), true)
+        }
+        for (const [index, solo] of Object.entries(soloed.value)) {
+          if (solo) player.setTrackSolo(Number(index), true)
+        }
+      }
       await player.ready
       if (my !== ticket || destroyed || !barOpen.value) {
         // A newer generation (close, transpose, unmount) owns the player slot
@@ -307,6 +324,56 @@ export function useScorePlayback(source: ScorePlaybackSource) {
     player?.setCountIn(on)
   }
 
+  /** Every 1-based file track index, for the Faixas shortcuts. */
+  function allTrackIndexes(): number[] {
+    const count = source.getScore()?.tracks.length ?? 0
+    return Array.from({ length: count }, (_, i) => i + 1)
+  }
+
+  function applyTrackMix(): void {
+    if (!player || !wholeSong) return
+    for (const index of allTrackIndexes()) {
+      player.setTrackMute(index, muted.value[index] === true)
+      player.setTrackSolo(index, soloed.value[index] === true)
+    }
+  }
+
+  /** Faixas: mute or unmute one file track (whole-song reading only). */
+  function setTrackMute(index: number, mute: boolean): void {
+    if (!wholeSong) return
+    muted.value = { ...muted.value, [index]: mute }
+    player?.setTrackMute(index, mute)
+  }
+
+  /** Faixas: solo or unsolo one file track (whole-song reading only). */
+  function setTrackSolo(index: number, solo: boolean): void {
+    if (!wholeSong) return
+    soloed.value = { ...soloed.value, [index]: solo }
+    player?.setTrackSolo(index, solo)
+  }
+
+  /** "Só esta faixa": hear only the reading track, to play along with the record. */
+  function soloReadingTrack(): void {
+    if (!wholeSong) return
+    const reading = source.getTrack()
+    const next: Record<number, boolean> = {}
+    for (const index of allTrackIndexes()) next[index] = index === reading
+    soloed.value = next
+    muted.value = { ...muted.value, [reading]: false }
+    applyTrackMix()
+  }
+
+  /** "Tudo menos esta faixa": mute only the reading track, to play its part. */
+  function muteReadingTrack(): void {
+    if (!wholeSong) return
+    const reading = source.getTrack()
+    const next: Record<number, boolean> = {}
+    for (const index of allTrackIndexes()) next[index] = index === reading
+    muted.value = next
+    soloed.value = {}
+    applyTrackMix()
+  }
+
   /**
    * Tapping a drawn beat: while paused it plays only that beat's notes and
    * arms the next ▶ from there; while playing it seeks there and keeps
@@ -351,6 +418,8 @@ export function useScorePlayback(source: ScorePlaybackSource) {
     speed.value = 1
     loop.value = false
     countIn.value = false
+    muted.value = {}
+    soloed.value = {}
     barOpen.value = false
   }
 
@@ -392,6 +461,8 @@ export function useScorePlayback(source: ScorePlaybackSource) {
     state,
     cursorKey,
     cursorBar,
+    muted,
+    soloed,
     setBarEl,
     open,
     excerptReloading,
@@ -401,6 +472,10 @@ export function useScorePlayback(source: ScorePlaybackSource) {
     setSpeed,
     setLoop,
     setCountIn,
+    setTrackMute,
+    setTrackSolo,
+    soloReadingTrack,
+    muteReadingTrack,
     close,
   }
 }

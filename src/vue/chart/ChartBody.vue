@@ -197,7 +197,9 @@ useChartBodyEffects(props, bodyEl)
           <ChartSongStaffHead
             v-if="!edit && isSongStaff(songScore, block)"
             :title="notationTitle(block)"
+            :can-listen="scoreHosts[i]?.canListen ?? false"
             @read-song="emit('readSongScore', i)"
+            @listen="scoreHosts[i]?.openListen()"
           />
           <ChartNotationFold
             v-else-if="!edit && canFold(block)"

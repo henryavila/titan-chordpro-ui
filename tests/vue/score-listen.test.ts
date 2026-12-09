@@ -198,7 +198,8 @@ describe('Ouvir bar on the solo card', () => {
     await openMenu(view)
     expect(sheetListenItem()).not.toBeNull()
 
-    for (const props of [{ preview: true }, { canEdit: true }, { canListen: false }, { lockScore: true }]) {
+    // lockScore (whole-song reading) offers Ouvir too — see score-song-listen.test.ts.
+    for (const props of [{ preview: true }, { canEdit: true }, { canListen: false }]) {
       document.body.querySelectorAll('.titan-chordpro-score-sheet').forEach((el) => el.remove())
       const hidden = mountCard(props)
       await flushPromises()
