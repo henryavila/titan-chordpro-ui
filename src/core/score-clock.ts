@@ -27,6 +27,41 @@ function ticksToSec(ticks: number, bpm: number): number {
   return (Math.max(0, ticks) * 60) / (Math.max(1, bpm) * SCORE_TICKS_PER_QUARTER)
 }
 
+/** One bar walked in isolation: total seconds, tempo steps with play offsets, and the outgoing tempo. */
+function walkBarClock(bar: ScoreBarClock, tempoIn: number): {
+  sec: number
+  steps: Array<{ offset: number; bpm: number }>
+  tempoOut: number
+} {
+  const duration = Math.max(0, bar.ticks)
+  const changes = [...(bar.tempos ?? [])]
+    .filter((change) => Number.isFinite(change.bpm) && change.bpm > 0)
+    .sort((a, b) => a.ratio - b.ratio)
+  let tempo = tempoIn
+  let cursor = 0
+  let sec = 0
+  const steps: Array<{ offset: number; bpm: number }> = []
+  for (const change of changes) {
+    if (change.ratio > 0) break
+    tempo = Math.max(1, change.bpm)
+  }
+  steps.push({ offset: 0, bpm: tempo })
+  for (const change of changes) {
+    if (change.ratio <= 0) continue
+    const tick = Math.min(duration, Math.max(0, change.ratio) * duration)
+    const delta = tick - cursor
+    if (delta > 0) {
+      sec += ticksToSec(delta, tempo)
+      cursor = tick
+    }
+    tempo = Math.max(1, change.bpm)
+    steps.push({ offset: sec, bpm: tempo })
+  }
+  const rest = duration - cursor
+  if (rest > 0) sec += ticksToSec(rest, tempo)
+  return { sec, steps, tempoOut: tempo }
+}
+
 /**
  * Seconds of each bar, and the moments the click follows.
  * `initialBpm` is the tempo in force before the first bar.
@@ -56,37 +91,15 @@ export function scoreClock(
 
   if (playOrder === undefined) {
     for (const bar of bars) {
-      const duration = Math.max(0, bar.ticks)
-      const changes = [...(bar.tempos ?? [])]
-        .filter((change) => Number.isFinite(change.bpm) && change.bpm > 0)
-        .sort((a, b) => a.ratio - b.ratio)
-      let cursor = 0
-      let barSec = 0
-      for (const change of changes) {
-        if (change.ratio > 0) break
-        tempo = Math.max(1, change.bpm)
+      const walked = walkBarClock(bar, tempo)
+      tempo = walked.tempoOut
+      const barStart = at
+      for (const step of walked.steps) {
+        at = barStart + step.offset
+        push(step.bpm, bar.beats, bar.meter)
       }
-      push(tempo, bar.beats, bar.meter)
-      for (const change of changes) {
-        if (change.ratio <= 0) continue
-        const tick = Math.min(duration, Math.max(0, change.ratio) * duration)
-        const delta = tick - cursor
-        if (delta > 0) {
-          const sec = ticksToSec(delta, tempo)
-          barSec += sec
-          at += sec
-          cursor = tick
-        }
-        tempo = Math.max(1, change.bpm)
-        push(tempo, bar.beats, bar.meter)
-      }
-      const rest = duration - cursor
-      if (rest > 0) {
-        const sec = ticksToSec(rest, tempo)
-        barSec += sec
-        at += sec
-      }
-      seconds.push(barSec)
+      at = barStart + walked.sec
+      seconds.push(walked.sec)
     }
 
     if (!moments.length) moments.push({ at: 0, bpm: tempo, beats: 4, meter: '4/4' })
@@ -102,33 +115,16 @@ export function scoreClock(
   for (const index of playOrder) {
     if (!Number.isInteger(index) || index < 0 || index >= bars.length) continue
     const bar = bars[index]!
-    const duration = Math.max(0, bar.ticks)
-    const changes = [...(bar.tempos ?? [])]
-      .filter((change) => Number.isFinite(change.bpm) && change.bpm > 0)
-      .sort((a, b) => a.ratio - b.ratio)
-    let cursor = 0
-    let playSec = 0
-    const events: PlayEvent[] = []
-    for (const change of changes) {
-      if (change.ratio > 0) break
-      tempo = Math.max(1, change.bpm)
-    }
-    events.push({ offset: 0, bpm: tempo, beats: bar.beats, meter: bar.meter })
-    for (const change of changes) {
-      if (change.ratio <= 0) continue
-      const tick = Math.min(duration, Math.max(0, change.ratio) * duration)
-      const delta = tick - cursor
-      if (delta > 0) {
-        playSec += ticksToSec(delta, tempo)
-        cursor = tick
-      }
-      tempo = Math.max(1, change.bpm)
-      events.push({ offset: playSec, bpm: tempo, beats: bar.beats, meter: bar.meter })
-    }
-    const rest = duration - cursor
-    if (rest > 0) playSec += ticksToSec(rest, tempo)
-    playList.push({ bar: index, duration: playSec, events })
-    totals[index]! += playSec
+    const walked = walkBarClock(bar, tempo)
+    tempo = walked.tempoOut
+    const events: PlayEvent[] = walked.steps.map((step) => ({
+      offset: step.offset,
+      bpm: step.bpm,
+      beats: bar.beats,
+      meter: bar.meter,
+    }))
+    playList.push({ bar: index, duration: walked.sec, events })
+    totals[index]! += walked.sec
     playCounts[index]! += 1
   }
 

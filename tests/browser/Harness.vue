@@ -28,12 +28,9 @@ const autoHide = q.get('autoHide') === '1'
 /** The reported voiceless intro: editor spacing must match reading. */
 const PLAYED =
   '{title:T}\n{key:G}\n\n{c:Intro}\n[G/D]x///   [D7(4)]x///    [G]x///    [C/E]x/    [D/F#]//\n'
-/** Readable starter chart (a comment keeps it readable so the editor opens). The test empties it for the direct-fill step. */
-const META_ONLY = '{title:Rascunho}\n{artist:Quem canta}\n{comment:Escolha um arquivo para criar a cifra}\n'
 function pickSource(): string {
   const name = q.get('chart')
   if (name === 'vazio') return ''
-  if (name === 'meta') return META_ONLY
   if (name === 'played') return PLAYED
   if (name === 'song-score') {
     return `{title: Música com pauta}\n{duration: 03:00}\n{tempo: 120}\n{time: 4/4}\n{key: C}\n\n{c:Verso}\n[C]Linha da cifra com acordes\n\n{x_titan_score: src=${JSON.stringify(gpUrl)} track=1 start=1 name="Pauta da música"}\n`
