@@ -2,9 +2,11 @@ import type { model } from '@coderline/alphatab'
 
 /**
  * Musical position of a beat, stable across the player's and the drawn
- * private score copies: `${masterBar}:${voice}:${beat}` (all 0-based).
+ * private score copies: `${masterBar}:${staff}:${voice}:${beat}` (all 0-based).
  * The two scores come from the same isolated excerpt, so beat order inside
- * a bar matches and ids (regenerated per copy) are never used.
+ * a bar matches and ids (regenerated per copy) are never used. The staff
+ * index keeps multi-staff tracks (e.g. piano hands) distinct: without it two
+ * staves reuse `master:voice:beat` and a tap on one hand resolves to the other.
  */
 export type ScoreBeatKey = string
 
@@ -18,8 +20,14 @@ function masterIndexOf(beat: model.Beat): number {
   return typeof bar?.index === 'number' ? bar.index : 0
 }
 
+function staffIndexOf(beat: model.Beat): number {
+  const staff = (beat.voice?.bar as unknown as { staff?: { index?: unknown } } | null | undefined)?.staff
+  const index = staff?.index
+  return typeof index === 'number' && Number.isInteger(index) && index >= 0 ? index : 0
+}
+
 export function beatKeyOf(beat: model.Beat): ScoreBeatKey {
-  return `${masterIndexOf(beat)}:${beat.voice?.index ?? 0}:${beat.index ?? 0}`
+  return `${masterIndexOf(beat)}:${staffIndexOf(beat)}:${beat.voice?.index ?? 0}:${beat.index ?? 0}`
 }
 
 /** 1-based master bar holding the beat (for the "Compasso N" live text). */

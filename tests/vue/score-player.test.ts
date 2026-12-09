@@ -155,13 +155,13 @@ describe('beatOnTrackAtTick', () => {
     // Track 1 subdivides 0-based master bar 5 while track 5 holds a single
     // beat there: the whole-song cursor must stay on the reading track
     // instead of vanishing between bar starts.
-    const incoming = voiceZeroBeats(score, 1).find((b) => beatKeyOf(b) === '5:0:2')!
+    const incoming = voiceZeroBeats(score, 1).find((b) => beatKeyOf(b) === '5:0:0:2')!
     expect(incoming).toBeDefined()
     const tick = beatStartTick(cache, incoming)
     expect(tick).not.toBeNull()
     const translated = beatOnTrackAtTick(score, cache, 5, tick!)
     expect(translated).not.toBeNull()
-    expect(beatKeyOf(translated!)).toBe('5:0:0')
+    expect(beatKeyOf(translated!)).toBe('5:0:0:0')
     // The translated key resolves on the reading track, like the drawn systems do.
     expect(findScoreBeat(score, 5, beatKeyOf(translated!))).toBe(translated)
   })
@@ -169,12 +169,12 @@ describe('beatOnTrackAtTick', () => {
   it('keeps bar starts on the bar-start beat and clamps the song start', async () => {
     const score = await loadFixture('full-song.gp')
     const cache = tickLookup(score)
-    const downbeat = voiceZeroBeats(score, 1).find((b) => beatKeyOf(b) === '6:0:0')!
+    const downbeat = voiceZeroBeats(score, 1).find((b) => beatKeyOf(b) === '6:0:0:0')!
     expect(downbeat).toBeDefined()
     const translated = beatOnTrackAtTick(score, cache, 5, beatStartTick(cache, downbeat)!)
-    expect(translated && beatKeyOf(translated)).toBe('6:0:0')
+    expect(translated && beatKeyOf(translated)).toBe('6:0:0:0')
     const first = beatOnTrackAtTick(score, cache, 5, 0)
-    expect(first && beatKeyOf(first)).toBe('0:0:0')
+    expect(first && beatKeyOf(first)).toBe('0:0:0:0')
   })
 
   it('returns null for an unknown track or a non-finite tick', async () => {

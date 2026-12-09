@@ -126,7 +126,7 @@ async function loadFixture(name: string) {
 /** Beats of track 5 inside the 46–49 excerpt (independent of the player copy). */
 function excerptKeys(score: Parameters<typeof findScoreBeat>[0], track = 5): string[] {
   return beatKeysOfTrack(score, track).filter((k) => {
-    const bar = barOfBeatKey(k as never as `${number}:${number}:${number}`)
+    const bar = barOfBeatKey(k as never as `${number}:${number}:${number}:${number}`)
     return bar >= 46 && bar <= 49
   })
 }

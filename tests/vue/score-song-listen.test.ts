@@ -12,6 +12,7 @@ import {
 } from '../../src/vue/use/useScorePlayback'
 
 type StateCb = (state: 'playing' | 'paused') => void
+type PositionCb = (position: { ms: number; tick: number }) => void
 type BeatCb = (beat: unknown) => void
 
 type FakePlayer = {
@@ -28,6 +29,7 @@ type FakePlayer = {
   setTrackSolo: ReturnType<typeof vi.fn>
   destroy: ReturnType<typeof vi.fn>
   emitState: (state: 'playing' | 'paused') => void
+  emitPosition: (ms: number, tick: number) => void
   fireBeat: (beat: unknown) => void
 }
 
@@ -46,6 +48,7 @@ vi.mock('../../src/vue/chart/score-player', () => ({
   createScorePlayer: vi.fn((options: unknown) => {
     session.created.push(options)
     const stateCbs: StateCb[] = []
+    const positionCbs: PositionCb[] = []
     const beatCbs: BeatCb[] = []
     const player: FakePlayer = {
       ready: Promise.resolve(),
@@ -63,6 +66,9 @@ vi.mock('../../src/vue/chart/score-player', () => ({
       emitState: (state) => {
         for (const cb of stateCbs) cb(state)
       },
+      emitPosition: (ms, tick) => {
+        for (const cb of positionCbs) cb({ ms, tick })
+      },
       fireBeat: (beat) => {
         for (const cb of beatCbs) cb(beat)
       },
@@ -73,7 +79,10 @@ vi.mock('../../src/vue/chart/score-player', () => ({
         stateCbs.push(cb)
         return () => {}
       }),
-      onPosition: vi.fn(() => () => {}),
+      onPosition: vi.fn((cb: PositionCb) => {
+        positionCbs.push(cb)
+        return () => {}
+      }),
       onBeat: vi.fn((cb: BeatCb) => {
         beatCbs.push(cb)
         return () => {}
@@ -169,6 +178,20 @@ function docButton(selector: string, text?: string): HTMLElement | null {
 
 function fakeBeat(master: number, voice: number, index: number): unknown {
   return { voice: { index: voice, bar: { masterBar: { index: master } } }, index }
+}
+
+/**
+ * L3b confirmation: the bar only reports playing after the engine reports
+ * `playing` AND position time advances twice past the pre-play baseline.
+ * A lone state or tick leaves the bar busy on Carregando som….
+ */
+async function confirmPlaying(player: FakePlayer): Promise<void> {
+  player.emitState('playing')
+  await nextTick()
+  player.emitPosition(120, 172801)
+  await nextTick()
+  player.emitPosition(150, 172805)
+  await nextTick()
 }
 
 describe('Ouvir in the whole-song Partitura reading', () => {
@@ -275,8 +298,7 @@ describe('Ouvir in the whole-song Partitura reading', () => {
     tap(toolbar()!.querySelector<HTMLElement>('button[aria-label="Tocar"]')!)
     await flushPromises()
     const player = session.players[0]!
-    player.emitState('playing')
-    await nextTick()
+    await confirmPlaying(player)
 
     tap(toolbar()!.querySelector<HTMLElement>('button[aria-label="Faixas"]')!)
     await nextTick()
@@ -348,8 +370,8 @@ describe('Ouvir in the whole-song Partitura reading', () => {
         last: 8,
         width: 800,
         beats: [
-          { x: 10, key: '5:0:2' },
-          { x: 60, key: '5:0:3' },
+          { x: 10, key: '5:0:0:2' },
+          { x: 60, key: '5:0:0:3' },
         ],
         bars: [],
         markers: [],
@@ -359,7 +381,7 @@ describe('Ouvir in the whole-song Partitura reading', () => {
         first: 9,
         last: 16,
         width: 800,
-        beats: [{ x: 10, key: '5:0:9' }],
+        beats: [{ x: 10, key: '5:0:0:9' }],
         bars: [],
         markers: [],
         noteNames: [],
@@ -375,8 +397,7 @@ describe('Ouvir in the whole-song Partitura reading', () => {
     tap(toolbar()!.querySelector<HTMLElement>('button[aria-label="Tocar"]')!)
     await flushPromises()
     const player = session.players[0]!
-    player.emitState('playing')
-    await nextTick()
+    await confirmPlaying(player)
     expect(toolbar()!.getAttribute('data-listen-state')).toBe('playing')
 
     // Faixas while the song sounds: mute the reading track on the engine.
@@ -458,8 +479,8 @@ describe('Ouvir in the whole-song Partitura reading', () => {
         last: 8,
         width: 800,
         beats: [
-          { x: 10, key: '5:0:2' },
-          { x: 60, key: '5:0:3' },
+          { x: 10, key: '5:0:0:2' },
+          { x: 60, key: '5:0:0:3' },
         ],
         bars: [],
         markers: [],
@@ -469,7 +490,7 @@ describe('Ouvir in the whole-song Partitura reading', () => {
         first: 9,
         last: 16,
         width: 800,
-        beats: [{ x: 10, key: '5:0:9' }],
+        beats: [{ x: 10, key: '5:0:0:9' }],
         bars: [],
         markers: [],
         noteNames: [],
@@ -505,8 +526,7 @@ describe('Ouvir in the whole-song Partitura reading', () => {
     tap(toolbar()!.querySelector<HTMLElement>('button[aria-label="Tocar"]')!)
     await flushPromises()
     const player = session.players[0]!
-    player.emitState('playing')
-    await nextTick()
+    await confirmPlaying(player)
 
     // The cursor lands on a later system: the page scrolls it into the upper third.
     player.fireBeat(fakeBeat(5, 0, 2))

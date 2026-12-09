@@ -11,6 +11,7 @@ import { useNoteNames } from '../use/useNoteNames'
 import { useScoreDisplay, type ScoreDisplay } from '../use/useScoreDisplay'
 import { useScorePlayback, scorePlaybackUnsupported } from '../use/useScorePlayback'
 import { songListenPlaying } from '../use/useScoreReading'
+import { useScoreAudioExport } from './use-score-audio-export'
 import ScoreZoom from './ScoreZoom.vue'
 import ScoreOptionsMenu from './ScoreOptionsMenu.vue'
 import ScorePlayerBar from './ScorePlayerBar.vue'
@@ -363,6 +364,14 @@ onUnmounted(() => { disposed = true; cancelAnimationFrame(resizeFrame); generati
   }
 })
 
+const audioExport = useScoreAudioExport({
+  getScore: () => score,
+  getTrack: () => reference?.track ?? 1,
+  getStart: () => reference?.start ?? 1,
+  getEnd: () => reference?.end,
+  getTranspose: () => props.transpose ?? 0,
+  getName: () => label.value,
+})
 const rhythm = computed(() => preference.value.value ?? 'default')
 const playback = useScorePlayback(
   {
@@ -539,6 +548,9 @@ defineExpose({
   setFileBreak,
   canListen: menuCanListen,
   openListen: playback.open,
+  audioBusy: audioExport.audioBusy,
+  audioError: audioExport.audioError,
+  downloadExcerptAudio: audioExport.downloadAudio,
 })
 </script>
 
@@ -560,11 +572,14 @@ defineExpose({
           :single-line="singleLine"
           :file-break="fileBreak"
           :lock-score="lockScore"
+          :listen-only="lockScore"
           :zoom="zoom"
           :zoom-label="zoomLabel"
           :downloading="downloading"
           :can-edit="canEdit"
           :can-listen="menuCanListen"
+          :audio-busy="audioExport.audioBusy.value"
+          :audio-error="audioExport.audioError.value"
           :text="text"
           :resolve-score="resolveScore"
           :bytes="fileBytes"
@@ -579,6 +594,7 @@ defineExpose({
           @zoom="zoom = $event"
           @adjust="emit('editScore')"
           @listen="playback.open"
+          @download-audio="audioExport.downloadAudio"
         />
       </div>
       <div v-else class="titan-chordpro-score-controls">
@@ -591,7 +607,7 @@ defineExpose({
     </figcaption>
     <ScorePlayerBar
       v-if="playback.barOpen.value"
-      :loading="playback.loading.value"
+      :loading="playback.loading.value || playback.starting.value"
       :playing="playback.playing.value"
       :failed="playback.failed.value"
       :speed="playback.speed.value"

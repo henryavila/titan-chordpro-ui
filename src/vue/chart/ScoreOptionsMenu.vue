@@ -38,6 +38,10 @@ const props = withDefaults(
      * no excerpt display controls — zoom and Exibição stay where they were).
      */
     listenOnly?: boolean
+    /** Offline audio render in progress (disables the audio item). */
+    audioBusy?: boolean
+    /** Offline audio render failure (one line in the menu, nothing downloaded). */
+    audioError?: string
     text?: string
     resolveScore?: (src: string) => string
     bytes?: Uint8Array | null
@@ -62,10 +66,12 @@ const emit = defineEmits<{
   remove: []
   readSong: []
   listen: []
+  downloadAudio: [speed: number]
 }>()
 
 const open = ref(false)
 const displayOpen = ref(false)
+const audioOpen = ref(false)
 const compact = ref(false)
 const excerptBusy = ref(false)
 const excerptError = ref('')
@@ -190,6 +196,7 @@ async function onDownloadExcerpt(event: Event, kind: 'gp' | 'midi') {
     excerptBusy.value = false
   }
 }
+
 function onReadSong() {
   emit('readSong')
   close()
@@ -198,6 +205,19 @@ function onListen() {
   emit('listen')
   close()
 }
+const audioSpeeds = [50, 75, 100] as const
+function toggleAudio(event: Event) {
+  event.stopPropagation()
+  if (props.audioBusy) return
+  audioOpen.value = !audioOpen.value
+}
+function onDownloadAudio(event: Event, percent: number) {
+  event.stopPropagation()
+  if (props.audioBusy) return
+  audioOpen.value = false
+  emit('downloadAudio', percent / 100)
+}
+
 function onAdjust() {
   emit('adjust')
   close()
@@ -223,6 +243,12 @@ function onResize() {
 watch(
   [open, panel, () => props.view, () => props.tabAvailable, () => props.canEdit, () => props.canDelete],
   () => { if (open.value) void place() },
+)
+watch(
+  [() => props.audioBusy, () => props.audioError],
+  ([busy], [wasBusy]) => {
+    if (wasBusy && !busy && !props.audioError && open.value) close()
+  },
 )
 onMounted(() => {
   document.addEventListener('pointerdown', onPointerdown)
@@ -489,6 +515,39 @@ onUnmounted(() => {
               <span>só este trecho</span>
             </button>
             <p v-if="excerptError" role="alert">{{ excerptError }}</p>
+          </template>
+          <template v-if="canListen">
+            <button
+              type="button"
+              class="titan-chordpro-surface-btn titan-chordpro-more-item"
+              data-download-excerpt-audio
+              :disabled="audioBusy"
+              :aria-busy="audioBusy || undefined"
+              aria-label="Baixar áudio do trecho"
+              @click="toggleAudio"
+            >
+              <TitanChordproIcon name="download" :size="18" />
+              <span class="titan-chordpro-more-copy">Baixar áudio do trecho</span>
+              <span>{{ audioBusy ? 'Gerando áudio…' : 'escolher velocidade' }}</span>
+            </button>
+            <div
+              v-if="audioOpen && !audioBusy"
+              class="titan-chordpro-score-more-pick"
+              role="group"
+              aria-label="Velocidade do áudio"
+            >
+              <button
+                v-for="percent in audioSpeeds"
+                :key="percent"
+                type="button"
+                class="titan-chordpro-score-zoom-option"
+                :aria-label="`Baixar áudio a ${percent}%`"
+                @click="onDownloadAudio($event, percent)"
+              >
+                <span>{{ percent }}%</span>
+              </button>
+            </div>
+            <p v-if="audioError" role="alert">{{ audioError }}</p>
           </template>
           <button
             v-if="canEdit && showFileActions"

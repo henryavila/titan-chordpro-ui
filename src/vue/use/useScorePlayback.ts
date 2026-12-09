@@ -1,6 +1,9 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import type { ScorePlayer, ScorePlayerOptions } from '../chart/score-player'
+import { beatStartTick } from '../chart/score-player'
 import { barOfBeatKey, beatKeyOf, firstBeatKeyOfTrack, type ScoreBeatKey } from '../chart/score-beat-map'
+import { createPlaybackConfirm } from './playbackConfirm'
+import { useScoreTrackMix } from './useScoreTrackMix'
 
 /**
  * Session-wide: sound cannot start on this device (no bundler plugin, or the
@@ -40,13 +43,15 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
   const barOpen = ref(false)
   const loading = ref(false)
   const playing = ref(false)
+  /** Busy-until-audible confirmation: ❚❚ waits for real playback. */
+  const confirm = createPlaybackConfirm(playing)
   const failed = ref(false)
   const speed = ref(1)
   const loop = ref(false)
   const countIn = ref(false)
-  /** Faixas mix (whole-song only): 1-based file track index → muted/soloed. */
-  const muted = ref<Record<number, boolean>>({})
-  const soloed = ref<Record<number, boolean>>({})
+  let player: ScorePlayer | null = null
+  const mix = useScoreTrackMix(source, { wholeSong, getPlayer: () => player })
+  const { muted, soloed } = mix
   /**
    * Beat under the cursor, as a musical position (master:voice:beat) shared
    * with the drawn systems. Null while the bar is closed: nothing changes
@@ -56,7 +61,13 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
   /** 1-based master bar of the cursor (the bar's live text; per bar, not per beat). */
   const cursorBar = ref(0)
   const state = computed(() =>
-    failed.value ? 'failed' : loading.value ? 'loading' : playing.value ? 'playing' : 'paused',
+    failed.value
+      ? 'failed'
+      : loading.value || confirm.starting.value
+        ? 'loading'
+        : playing.value
+          ? 'playing'
+          : 'paused',
   )
   /** The rendered toolbar; position ticks land on it as an attribute (no re-render). */
   let barEl: HTMLElement | null = null
@@ -64,7 +75,6 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
     barEl = el
   }
 
-  let player: ScorePlayer | null = null
   let ticket = 0
   let destroyed = false
   /** ▶ tapped while the excerpt is still loading: play as soon as it lands. */
@@ -94,6 +104,7 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
     // task sees the ticket bump and drops its own player.
     ensureInFlight = null
     loading.value = false
+    confirm.reset()
     cursorKey.value = null
     cursorBar.value = 0
     if (player) {
@@ -116,6 +127,11 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
     scorePlaybackUnsupported.value = true
   }
 
+  /**
+   * ▶ requested: hold the bar busy until the engine reports `playing` AND
+   * position time advances twice past the pre-play baseline. One lone tick
+   * can precede a worklet stall, so a single event is not real playback.
+   */
   async function ensure(autoplay: boolean): Promise<void> {
     if (player || failed.value || destroyed || !barOpen.value) return
     if (ensureInFlight) {
@@ -167,19 +183,27 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
       player = next
       player.onState((nextState) => {
         if (destroyed) return
-        playing.value = nextState === 'playing'
         if (nextState === 'playing') {
+          confirm.notePlaying()
           if (sounding && sounding !== self) sounding.pause()
           sounding = self
-        } else if (sounding === self) {
-          sounding = null
+        } else {
+          const owned = sounding === self
+          if (owned) sounding = null
+          confirm.notePaused(owned)
         }
       })
-      player.onPosition(({ tick }) => {
+      player.onPosition(({ ms, tick }) => {
         barEl?.setAttribute('data-listen-tick', String(tick))
+        confirm.notePosition(ms, tick)
       })
       player.onBeat((beat) => {
         if (destroyed) return
+        // Hold the armed position while busy; behind the play request beats
+        // are stale scheduler echoes from the stop()-rewind inside play().
+        if (confirm.starting.value) return
+        const cache = player?.tickCache
+        if (!confirm.acceptBeat(cache ? beatStartTick(cache, beat) : null)) return
         // Repeats arrive in play order, so the cursor jumps back with them.
         cursorKey.value = beatKeyOf(beat)
         const bar = barOfBeatKey(cursorKey.value)
@@ -238,6 +262,7 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
       if (shouldPlay && player) {
         if (sounding && sounding !== self) sounding.pause()
         sounding = self
+        confirm.requestPlay()
         player.play()
       }
     } catch {
@@ -288,6 +313,14 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
       pendingAutoplay = true
       return
     }
+    if (confirm.starting.value) {
+      // ▶ while busy (before real playback confirmed): cancel back to
+      // paused. The button is disabled while busy, so this is only reachable
+      // programmatically or after an auto-pause stalled the confirmation.
+      player?.pause()
+      confirm.cancel()
+      return
+    }
     if (playing.value) return
     if (!player) {
       if (!source.getScore()) {
@@ -300,6 +333,7 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
     }
     if (sounding && sounding !== self) sounding.pause()
     sounding = self
+    confirm.requestPlay()
     player.play()
   }
 
@@ -307,6 +341,9 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
   function pause(): void {
     pauseEpoch++
     pendingAutoplay = false
+    // A ❚❚ while busy must drop the busy too, or the bar stalls on
+    // Carregando som… after the engine lands paused.
+    confirm.cancel()
     if (failed.value || destroyed || !barOpen.value) return
     if (!player && !ensureInFlight && !loading.value) return
     if (!player) {
@@ -336,55 +373,7 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
     player?.setCountIn(on)
   }
 
-  /** Every 1-based file track index, for the Faixas shortcuts. */
-  function allTrackIndexes(): number[] {
-    const count = source.getScore()?.tracks.length ?? 0
-    return Array.from({ length: count }, (_, i) => i + 1)
-  }
-
-  function applyTrackMix(): void {
-    if (!player || !wholeSong) return
-    for (const index of allTrackIndexes()) {
-      player.setTrackMute(index, muted.value[index] === true)
-      player.setTrackSolo(index, soloed.value[index] === true)
-    }
-  }
-
-  /** Faixas: mute or unmute one file track (whole-song reading only). */
-  function setTrackMute(index: number, mute: boolean): void {
-    if (!wholeSong) return
-    muted.value = { ...muted.value, [index]: mute }
-    player?.setTrackMute(index, mute)
-  }
-
-  /** Faixas: solo or unsolo one file track (whole-song reading only). */
-  function setTrackSolo(index: number, solo: boolean): void {
-    if (!wholeSong) return
-    soloed.value = { ...soloed.value, [index]: solo }
-    player?.setTrackSolo(index, solo)
-  }
-
-  /** "Só esta faixa": hear only the reading track, to play along with the record. */
-  function soloReadingTrack(): void {
-    if (!wholeSong) return
-    const reading = source.getTrack()
-    const next: Record<number, boolean> = {}
-    for (const index of allTrackIndexes()) next[index] = index === reading
-    soloed.value = next
-    muted.value = { ...muted.value, [reading]: false }
-    applyTrackMix()
-  }
-
-  /** "Tudo menos esta faixa": mute only the reading track, to play its part. */
-  function muteReadingTrack(): void {
-    if (!wholeSong) return
-    const reading = source.getTrack()
-    const next: Record<number, boolean> = {}
-    for (const index of allTrackIndexes()) next[index] = index === reading
-    muted.value = next
-    soloed.value = {}
-    applyTrackMix()
-  }
+  const { setTrackMute, setTrackSolo, soloReadingTrack, muteReadingTrack } = mix
 
   /**
    * Tapping a drawn beat: while paused it plays only that beat's notes and
@@ -415,8 +404,12 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
       await ensure(false)
       return
     }
-    const ok = playing.value ? player.seekBeat(key) : player.previewBeat(key)
+    const ok =
+      playing.value || confirm.starting.value ? player.seekBeat(key) : player.previewBeat(key)
     if (ok) {
+      // A deliberate repositioning is authoritative: later echoes from
+      // before the tap must not hold the cursor back.
+      confirm.liftFloor()
       cursorKey.value = key
       const bar = barOfBeatKey(key)
       if (bar !== cursorBar.value) cursorBar.value = bar
@@ -430,8 +423,7 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
     speed.value = 1
     loop.value = false
     countIn.value = false
-    muted.value = {}
-    soloed.value = {}
+    mix.resetMix()
     barOpen.value = false
   }
 
@@ -447,6 +439,9 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
 
   function onVisibility(): void {
     if (typeof document !== 'undefined' && document.hidden) pause()
+    // A hidden tab pauses the engine: a pending confirmation would stall
+    // forever, so drop it — the bar truthfully shows paused.
+    confirm.cancel()
   }
 
   onMounted(() => {
@@ -465,6 +460,7 @@ export function useScorePlayback(source: ScorePlaybackSource, opts?: { wholeSong
   return {
     barOpen,
     loading,
+    starting: confirm.starting,
     playing,
     failed,
     speed,
