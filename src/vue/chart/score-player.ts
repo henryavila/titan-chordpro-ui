@@ -5,6 +5,7 @@ import {
   copyScoreForExcerpt,
   createHiddenScoreHost,
   loadScoreEngine,
+  playerWorkerOf,
   type ExcerptPlaybackRange,
   type MasterBarTick,
 } from './score-engine'
@@ -71,11 +72,6 @@ function hasBrowserAudioSupport(): boolean {
   const hasWorklet = window.isSecureContext && 'AudioWorkletNode' in window
   const hasScriptProcessor = 'ScriptProcessorNode' in window
   return hasWorklet || hasScriptProcessor
-}
-
-function getWorkerFromPlayer(player: unknown): Worker | undefined {
-  const wrapper = player as { instance?: { worker?: Worker } } | null | undefined
-  return wrapper?.instance?.worker
 }
 
 /**
@@ -180,7 +176,7 @@ export async function scorePlayerAvailable(): Promise<boolean> {
     api = new alpha.AlphaTabApi(container, settings)
     const player = api.player
     if (!player) return false
-    worker = getWorkerFromPlayer(player)
+    worker = playerWorkerOf(player)
 
     // The worker and the audio output must come up (the bundler plugin serves them).
     if (!(await waitForPlayerEvent(player, remaining(), worker, api))) return false
@@ -356,7 +352,7 @@ export function createScorePlayer(options: ScorePlayerOptions): ScorePlayer {
       throw new Error('Tocador indisponível neste navegador.')
     }
     guardWorkletPauseRace(alphaPlayer)
-    worker = getWorkerFromPlayer(alphaPlayer)
+    worker = playerWorkerOf(alphaPlayer)
 
     await new Promise<void>((resolve, reject) => {
       const finish = (err?: unknown) => {

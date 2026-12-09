@@ -184,3 +184,9 @@ export function buildExcerptApiSettings(
   settings.player.soundFont = options.soundFontUrl ?? assets.sonivox
   return settings
 }
+
+/** The worker behind an alphaTab web player, for explicit teardown. */
+export function playerWorkerOf(player: unknown): Worker | undefined {
+  const wrapper = player as { instance?: { worker?: Worker } } | null | undefined
+  return wrapper?.instance?.worker
+}
