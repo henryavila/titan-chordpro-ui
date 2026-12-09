@@ -84,7 +84,7 @@ describe('the catalog', () => {
       'shell-apresentacao',
     ])
     expect(demosOf('editar').map((d) => d.id)).toEqual(['edit-local', 'edit-persisted', 'edit-none'])
-    expect(demosOf('alphatab').map((d) => d.id)).toEqual(['novidade-ritornelo', 'novidade-trecho', 'novidade-transpor', 'novidade-compasso', 'novidade-exibicao', 'novidade-exibicao-layouts', 'novidade-criar-cifra', 'novidade-alphatex', 'novidade-ouvir'])
+    expect(demosOf('alphatab').map((d) => d.id)).toEqual(['novidade-ritornelo', 'novidade-trecho', 'novidade-transpor', 'novidade-compasso', 'novidade-exibicao', 'novidade-exibicao-layouts', 'novidade-criar-cifra', 'novidade-alphatex', 'novidade-ouvir', 'novidade-ouvir-partitura'])
   })
 
   it('keeps the four states and the extras on those cells, not as sibling types', () => {

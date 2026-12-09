@@ -12,13 +12,14 @@ import repeatUrl from '../../fixtures/notation/repeat-alternate-endings.gp?url'
  * `criar-cifra` is the exception: an empty chart, so the musician starts
  * from the empty screen and builds the chart from a file.
  */
-export type NovidadeId = 'ritornelo' | 'trecho' | 'transpor' | 'compasso' | 'exibicao' | 'exibicao-layouts' | 'criar-cifra' | 'alphatex' | 'ouvir'
+export type NovidadeId = 'ritornelo' | 'trecho' | 'transpor' | 'compasso' | 'exibicao' | 'exibicao-layouts' | 'criar-cifra' | 'alphatex' | 'ouvir' | 'ouvir-partitura'
 
 /** Stable score refs used inside the novidade charts, served from bundled fixtures. */
 export const NOVIDADE_SCORES: Record<string, string> = {
   'novidade/repeat-alternate-endings.gp': repeatUrl,
   'novidade/full-song.gp': fullSongUrl,
   'novidade/ouvir-solo.gp': fullSongUrl,
+  'novidade/ouvir-partitura.gp': fullSongUrl,
   'novidade/notes.gp': notesUrl,
   'novidade/chords.gp': chordsUrl,
 }
@@ -89,6 +90,14 @@ export function novidadeChart(novidade: string | null): string | null {
     // to audition, long enough to feel speed, loop and count-in.
     return withScore(
       '{x_titan_score: src="novidade/ouvir-solo.gp" track=5 start=46 end=49 name="Ouvir o solo"}',
+    )
+  }
+  if (novidade === 'ouvir-partitura') {
+    // The whole song on the distortion guitar (track 5): open the Partitura
+    // reading, then ⋯ → Ouvir to hear the band with Faixas (solo/mute) while
+    // the page follows the cursor.
+    return withScore(
+      '{x_titan_score: src="novidade/ouvir-partitura.gp" track=5 start=1 name="Partitura da música"}',
     )
   }
   return null
