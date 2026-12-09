@@ -16,6 +16,26 @@ type ListenSnapshot = {
   audioRate: number | null
 } | null
 
+/**
+ * Beat keys are `${master}:${staff}:${voice}:${beat}` (see score-beat-map).
+ * Same staff/voice and same bar: the trailing beat index must be within one.
+ * Adjacent bars restart the beat counter, so any beat there still counts as
+ * "within one beat" — the cursor only ever advances forward one beat at a time.
+ */
+function beatKeysWithinOneBeat(before: string | null, after: string | null): boolean {
+  if (before === after) return true
+  if (!before || !after) return false
+  const b = before.split(':').map(Number)
+  const a = after.split(':').map(Number)
+  if (b.length !== 4 || a.length !== 4) return false
+  if ([...b, ...a].some((n) => !Number.isInteger(n) || n < 0)) return false
+  if (b[1] === a[1] && b[2] === a[2]) {
+    if (b[0] === a[0]) return Math.abs(b[3] - a[3]) <= 1
+    if (Math.abs(b[0] - a[0]) === 1) return true
+  }
+  return false
+}
+
 /** Fresh live reading from the Ouvir player (time/tick from alphaTab, media time/rate from the backing-track audio). */
 async function listenSnapshot(page: Page): Promise<ListenSnapshot> {
   return page.evaluate(() => {
@@ -109,6 +129,11 @@ test('ouvir follows the embedded recording through its sync points', async ({ pa
   await expect.poll(cursorLeft, { timeout: 15000 }).toBeGreaterThan(firstX)
 
   // Back to Sintetizador stops playback and keeps the cursor position.
+  // Pause first so the cursor is frozen: reading data-beat-key while still
+  // playing races one beat of advance before the source switch stops
+  // playback (seen: expected "0:0:0:1", received "0:0:0:2").
+  await bar.getByRole('button', { name: 'Pausar' }).click()
+  await expect(bar).toHaveAttribute('data-listen-state', 'paused', { timeout: 5000 })
   const key = await cursor.getAttribute('data-beat-key')
   await source.getByRole('radio', { name: 'Fonte Sintetizador' }).click()
   await expect(bar).toHaveAttribute('data-listen-state', 'paused', { timeout: 5000 })
@@ -117,6 +142,28 @@ test('ouvir follows the embedded recording through its sync points', async ({ pa
   await expect(bar).toHaveAttribute('data-listen-engine', 'none')
   await expect(cursor).toHaveCount(1)
   expect(await cursor.getAttribute('data-beat-key')).toBe(key)
+  // The paused switch is stable: no drift after the switch.
+  await page.waitForTimeout(500)
+  expect(await cursor.getAttribute('data-beat-key')).toBe(key)
+  await expect(bar).toHaveAttribute('data-listen-state', 'paused')
+
+  // Switching while playing also stops playback, with the cursor staying
+  // within one beat of where it was at the click.
+  await source.getByRole('radio', { name: 'Fonte Gravação' }).click()
+  await expect(bar).toHaveAttribute('data-listen-source', 'gravacao')
+  await bar.getByRole('button', { name: 'Tocar' }).click()
+  await expect(bar).toHaveAttribute('data-listen-state', 'playing', { timeout: 30000 })
+  await expect(bar).toHaveAttribute('data-listen-engine', 'backing-track', { timeout: 30000 })
+  const keyBeforeSwitch = await cursor.getAttribute('data-beat-key')
+  await source.getByRole('radio', { name: 'Fonte Sintetizador' }).click()
+  await expect(bar).toHaveAttribute('data-listen-state', 'paused', { timeout: 5000 })
+  await expect(bar).toHaveAttribute('data-listen-source', 'sintetizador')
+  await expect(bar).toHaveAttribute('data-listen-engine', 'none')
+  const keyAfterSwitch = await cursor.getAttribute('data-beat-key')
+  expect(
+    beatKeysWithinOneBeat(keyBeforeSwitch, keyAfterSwitch),
+    `switch while playing: ${keyBeforeSwitch} -> ${keyAfterSwitch}`,
+  ).toBe(true)
 
   // Sintetizador replays on the synthesizer engine.
   await bar.getByRole('button', { name: 'Tocar' }).click()
