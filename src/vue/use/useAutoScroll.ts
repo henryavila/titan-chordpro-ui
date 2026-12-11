@@ -413,7 +413,6 @@ export function useAutoScroll(opts: UseAutoScrollOpts) {
         // The offer is the end of the paper, not the end of the fraction.
         if (max <= 1 || el.scrollTop >= max - 2) {
           progress.value = 1
-          clock.value = 1
           stopScroll()
           opts.offerNext()
           return

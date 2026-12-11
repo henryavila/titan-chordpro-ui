@@ -28,8 +28,10 @@ withDefaults(
     /** Spelling of the transposed key at the tritone (6 sharps or 6 flats). */
     flats?: boolean
     zoom?: number
-    /** Linear page time in seconds, shown as a band only on the whole-song staff. */
-    playhead?: number
+    /** Excerpt bar under the score clock, shown as a band only on the whole-song staff. */
+    bar?: number
+    /** Whole click beats played; the band's musical position. */
+    beat?: number
     bind?: (el: unknown) => void
   }>(),
   { canListen: true },
@@ -70,7 +72,8 @@ const emit = defineEmits<{
     :transpose="transpose"
     :flats="flats"
     :zoom="lockScore ? zoom : undefined"
-    :playhead="lockScore ? playhead : undefined"
+    :bar="lockScore ? bar : undefined"
+    :beat="lockScore ? beat : undefined"
     @view-change="emit('viewChange', $event)"
     @layout-change="emit('layoutChange', $event)"
     @edit-score="emit('editScore')"

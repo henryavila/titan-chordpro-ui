@@ -35,10 +35,10 @@ function railWith(patch: Partial<ScoreTiming> = {}) {
 
 describe('useScoreRail', () => {
   it('follows the metronome while the score playhead is still (count-in, Rolar off)', () => {
-    // Fresh load: no score time has passed, the click is already on its third
+    // Fresh load: no score time has passed, the click is already on its second
     // beat during the count-in. The rail must not pin itself to beat 1.
-    const fallbackBeat = ref(2)
-    const fallbackBeats = ref(4)
+    const fallbackBeat = ref(1)
+    const fallbackBeats = ref(3)
     const rail = useScoreRail({
       scoreReading: ref(true),
       clock: ref(0),
@@ -48,9 +48,10 @@ describe('useScoreRail', () => {
       fallbackBeats,
     })
     rail.adopt(timing())
-    expect(rail.beat.value).toBe(2)
-    expect(rail.beats.value).toBe(4)
-    // Starting the roll hands the numbers back to the score clock.
+    expect(rail.beat.value).toBe(1)
+    expect(rail.beats.value).toBe(3)
+    // Starting the roll hands the numbers back to the score clock: a quarter
+    // into the song is the third beat of the bar, not the click's second.
     const scrolling = ref(true)
     const scoreClock = ref(0.25)
     const live = useScoreRail({
@@ -63,6 +64,7 @@ describe('useScoreRail', () => {
     })
     live.adopt(timing())
     expect(live.beat.value).toBe(2)
+    expect(live.beats.value).toBe(4)
     expect(live.playhead.value).toBeCloseTo(1.25, 6)
   })
 

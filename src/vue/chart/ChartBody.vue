@@ -73,8 +73,10 @@ const props = withDefaults(
     flats?: boolean
     /** Zoom of that staff. 0 is automatic. */
     scoreZoom?: number
-    /** Linear page time in seconds, shown as a band only on that staff. */
-    scorePlayhead?: number
+    /** Excerpt bar under the score clock (integer), shown as a band only on that staff. */
+    scoreBar?: number
+    /** Whole click beats played (integer, monotonic); the band's musical position. */
+    scoreBeat?: number
     /** Host switch for the Ouvir bar on solo excerpts. On unless `false`. */
     player?: boolean
   }>(),
@@ -260,7 +262,8 @@ useChartBodyEffects(props, bodyEl)
             :transpose="transpose"
             :flats="flats"
             :zoom="scoreZoom"
-            :playhead="isSongStaff(songScore, block) ? scorePlayhead : undefined"
+            :bar="isSongStaff(songScore, block) ? scoreBar : undefined"
+            :beat="isSongStaff(songScore, block) ? scoreBeat : undefined"
             :bind="(el) => bindScore(i, el)"
             @view-change="emit('scoreViewChange', i, $event)"
             @layout-change="emit('scoreLayoutChange', i, $event)"

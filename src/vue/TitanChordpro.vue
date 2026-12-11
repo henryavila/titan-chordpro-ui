@@ -1467,7 +1467,8 @@ const met = useMetronome({
 metBind = met
 const {
   seconds: scoreSeconds,
-  playhead: scorePlayhead,
+  barIndex: scoreBarIndex,
+  beatOrdinal: scoreBeatOrdinal,
   beat: railBeat,
   beats: railBeats,
   adopt: adoptScoreTiming,
@@ -2946,7 +2947,8 @@ defineExpose({
           :insert-items="isEdit ? insertItems : []"
           :song-score="scoreReading"
           :score-zoom="scoreZoom"
-          :score-playhead="scorePlayhead"
+          :score-bar="scoreBarIndex"
+          :score-beat="scoreBeatOrdinal"
           :transpose="viewSemis"
           :flats="flats"
           @update:score-zoom="scoreZoom = $event"

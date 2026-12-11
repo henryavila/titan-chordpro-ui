@@ -1,5 +1,5 @@
 import { computed, ref, type Ref } from 'vue'
-import type { ScoreMoment } from '@henryavila/titan-chordpro-ui'
+import type { ScoreBeatMark, ScoreMoment } from '@henryavila/titan-chordpro-ui'
 import { scoreRailAt } from '../chart/score-timing'
 import type { ScoreTiming } from '../chart/score-timing'
 
@@ -11,6 +11,11 @@ import type { ScoreTiming } from '../chart/score-timing'
  * update. While the band is not moving — the count-in, or the click running
  * with Rolar off — the numbers follow the metronome, exactly as they do in the
  * Cifra reading; only a rolling score hands them to the score clock.
+ *
+ * Only whole numbers leave this composable: the bar and the beat ordinal.
+ * Passing the raw per-frame seconds to the page would re-render the whole
+ * sheet 60 times a second (see `useAutoScroll`'s once-a-second readout), so
+ * the band and the counter subscribe to values that change once per bar/beat.
  */
 export function useScoreRail(deps: {
   scoreReading: Ref<boolean>
@@ -26,6 +31,7 @@ export function useScoreRail(deps: {
   const seconds = ref<number[]>([])
   const barBeats = ref<number[]>([])
   const barBeatSeconds = ref<number[]>([])
+  const barBeatMarks = ref<ScoreBeatMark[][]>([])
   const plays = ref<number[]>([])
   const scoreLive = computed(() => deps.scoreReading.value && deps.scrolling.value)
   const playhead = computed(() => {
@@ -33,13 +39,23 @@ export function useScoreRail(deps: {
     return total > 0 ? deps.clock.value * total : 0
   })
   const rail = computed(() =>
-    scoreRailAt(seconds.value, barBeats.value, plays.value, playhead.value, barBeatSeconds.value),
+    scoreRailAt(seconds.value, barBeats.value, plays.value, playhead.value, barBeatSeconds.value, barBeatMarks.value),
   )
+  /** Beats before each bar's first mark: the ordinal must not restart at a barline. */
+  const beatBase = computed(() => {
+    let total = 0
+    return barBeatMarks.value.map((marks) => {
+      const start = total
+      total += marks.length
+      return start
+    })
+  })
 
   function adopt(payload: ScoreTiming) {
     seconds.value = payload.seconds
     barBeats.value = payload.beats ?? []
     barBeatSeconds.value = payload.beatSeconds ?? []
+    barBeatMarks.value = payload.beatMarks ?? []
     plays.value = payload.plays ?? []
   }
 
@@ -47,6 +63,7 @@ export function useScoreRail(deps: {
     seconds.value = []
     barBeats.value = []
     barBeatSeconds.value = []
+    barBeatMarks.value = []
     plays.value = []
   }
 
@@ -67,6 +84,12 @@ export function useScoreRail(deps: {
   return {
     seconds,
     playhead,
+    /** Excerpt bar under the score clock (integer). -1 at/before the top. */
+    barIndex: computed(() => rail.value.bar),
+    /** Whole click beats played since the score's first bar (integer). -1 at/before the top. */
+    beatOrdinal: computed(() =>
+      rail.value.bar >= 0 ? (beatBase.value[rail.value.bar] ?? 0) + rail.value.index : -1,
+    ),
     beat: computed(() => (scoreLive.value ? rail.value.beat : deps.fallbackBeat.value)),
     beats: computed(() => (scoreLive.value ? rail.value.beats : deps.fallbackBeats.value)),
     adopt,

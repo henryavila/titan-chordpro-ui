@@ -1,5 +1,5 @@
 import type { model } from '@coderline/alphatab'
-import { beatsPerBar, marksPerBeat, scoreClock, type ScoreBarClock, type ScoreMoment } from '@henryavila/titan-chordpro-ui'
+import { beatsPerBar, marksPerBeat, scoreClock, type ScoreBarClock, type ScoreBeatMark, type ScoreMoment } from '@henryavila/titan-chordpro-ui'
 
 export type ScoreTiming = {
   text: string
@@ -17,6 +17,12 @@ export type ScoreTiming = {
    * instead of squeezing a whole measure into the shorter bar.
    */
   beatSeconds: number[]
+  /**
+   * Where each click beat starts, in seconds from the bar's page start, for
+   * every pass of the bar. Tempo changes inside the bar and a different tempo
+   * between repeats are already applied, so the rail never averages them.
+   */
+  beatMarks?: ScoreBeatMark[][]
   /** Plays of each shown bar, in excerpt order. */
   plays: number[]
   /** Click tempo: quarter BPM, or the dotted-quarter BPM in a compound meter. */
@@ -39,6 +45,9 @@ export function timingFromScore(score: model.Score, text: string, start: number,
     ticks: ticks[index] ?? 0,
     beats: fullBeats[index] ?? 4,
     meter: meters[index] ?? '4/4',
+    // The written beat unit (quarter in 4/4, dotted quarter in 6/8), so a
+    // pickup counts real beats instead of stretching its short bar.
+    beatTicks: (fullBeats[index] ?? 0) > 0 ? (fullTicks[index] ?? 0) / (fullBeats[index] ?? 1) : 0,
     // alphaTab stores tempo positions relative to the full metre, also in a
     // pickup bar. The clock walks the bar's actual ticks, so convert.
     tempos: bar.tempoAutomations.map((change) => ({
@@ -78,6 +87,7 @@ export function timingFromScore(score: model.Score, text: string, start: number,
     seconds: clock.seconds,
     beats: realBeats,
     beatSeconds,
+    beatMarks: clock.beatMarks,
     plays: clock.plays,
     moments,
     start,
@@ -128,6 +138,8 @@ export type ScoreRail = {
   beat: number
   /** Click beats in that bar, from its time signature. */
   beats: number
+  /** Zero-based click beat in the bar's page time, counting every pass. */
+  index: number
 }
 
 /** Start of a bar in linear page time; zero-length bars consume nothing. */
@@ -141,11 +153,10 @@ function barStart(seconds: readonly number[], bar: number): number {
  * The beat rail's position, on the same clock as the band.
  *
  * `seconds[i]` is the whole page time of bar `i`, so a bar with repeats holds
- * the page while its beats cycle once per play. `beatSeconds[i]` is the
- * duration of one click beat as the bar's time signature writes it, which is
- * what keeps a pickup honest: the bar is shorter, its beat is not, so the
- * count stops on the beats the bar really has instead of squeezing a full
- * measure into it. `t` is the linear playhead, never a fraction of the scroll.
+ * the page while its beats cycle once per play. `beatMarks[i]` carries the
+ * real start of every beat of every pass, computed from the score's ticks and
+ * tempo steps; `beatSeconds[i]` is the fallback for hand-written timings, and
+ * keeps a pickup honest: the bar is shorter, its beat is not.
  *
  * The beat is measured from the bar's true start in the score clock, never
  * from the first time the page happened to paint that bar: dragging into the
@@ -157,18 +168,30 @@ export function scoreRailAt(
   plays: readonly number[],
   t: number,
   beatSeconds: readonly number[] = [],
+  beatMarks: readonly (readonly ScoreBeatMark[])[] = [],
 ): ScoreRail {
   const bar = barAt(seconds, t)
   const firstBeats = Math.max(1, Math.round(beats[0] ?? 4))
-  if (bar < 0) return { bar, beat: 0, beats: firstBeats }
+  if (bar < 0) return { bar, beat: 0, beats: firstBeats, index: 0 }
   const beatsInBar = Math.max(1, Math.round(beats[bar] ?? firstBeats))
   const passes = Math.max(1, Math.round(plays[bar] ?? 1))
   const duration = seconds[bar] ?? 0
-  if (!(duration > 0)) return { bar, beat: 0, beats: beatsInBar }
+  if (!(duration > 0)) return { bar, beat: 0, beats: beatsInBar, index: 0 }
+  const local = t - barStart(seconds, bar)
+  const marks = beatMarks[bar] ?? []
+  if (marks.length) {
+    let found = 0
+    for (let i = 0; i < marks.length; i++) {
+      if (marks[i]!.at <= local + 1e-6) found = i
+      else break
+    }
+    const mark = marks[found]!
+    return { bar, beat: mark.beat, beats: beatsInBar, index: found }
+  }
   const beatDur = beatSeconds[bar] && beatSeconds[bar]! > 0
     ? beatSeconds[bar]!
     : duration / (beatsInBar * passes)
   const cycles = beatsInBar * passes
-  const index = Math.max(0, Math.min(cycles - 1, Math.floor((t - barStart(seconds, bar)) / beatDur)))
-  return { bar, beat: index % beatsInBar, beats: beatsInBar }
+  const index = Math.max(0, Math.min(cycles - 1, Math.floor(local / beatDur)))
+  return { bar, beat: index % beatsInBar, beats: beatsInBar, index }
 }
