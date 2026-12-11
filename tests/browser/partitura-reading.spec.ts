@@ -383,3 +383,112 @@ test('partitura labels the file section markers above the staff', async ({ page 
   })
   expect(markerAligned).toBeLessThan(3)
 })
+
+test('Partitura clicks and screen accents follow the pickup and 3/4 bar band', async ({ page }) => {
+  // Derive a meter variant from the existing GP fixture; preserve its notes
+  // and repeat structure. The first quarter is an anacrusis in written 3/4.
+  const { importer, exporter, Settings } = await import('@coderline/alphatab')
+  const { readFileSync } = await import('node:fs')
+  const score = importer.ScoreLoader.loadScoreFromBytes(new Uint8Array(readFileSync('fixtures/notation/repeat-alternate-endings.gp')))
+  score.masterBars.forEach(bar => { bar.timeSignatureNumerator = 3 })
+  score.masterBars[0]!.isAnacrusis = true
+  score.finish(new Settings())
+  const bytes = new exporter.Gp7Exporter().export(score, new Settings())
+  await page.route('**/repeat-alternate-endings.gp*', route => {
+    // Vite also requests a JS ?url module at this path; only replace the
+    // notation loader's binary fetch, preserving the harness module import.
+    if (route.request().resourceType() === 'script') return route.continue()
+    return route.fulfill({ body: Buffer.from(bytes), contentType: 'application/octet-stream' })
+  })
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.addInitScript(() => {
+    const preferences = JSON.parse(localStorage.getItem('titan-chordpro:user-preferences') || '{}')
+    localStorage.setItem('titan-chordpro:user-preferences', JSON.stringify({ ...preferences, metCountIn: false, metSound: true, metStrumSound: true, metPulseHead: true }))
+    type Event = { accent: boolean; beat: number; bar: number; ordinal: number; pulse: boolean }
+    const events: Event[] = []
+    ;(window as unknown as { clickEvents: Event[] }).clickEvents = events
+    const strums: number[] = []
+    ;(window as unknown as { strumStarts: number[] }).strumStarts = strums
+    // Capture the actual oscillator pitch, then read Vue's committed DOM.
+    class ClockAudio {
+      state = 'running'; currentTime = 0; destination = {}
+      resume() {} close() {}
+      async decodeAudioData() { return { duration: 0.2 } }
+      createBufferSource() {
+        return { buffer: null, connect() {}, disconnect() {}, stop() {}, start() { strums.push(performance.now()) } }
+      }
+      createGain() { return { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} } }
+      createOscillator() {
+        return {
+          type: '', connect() {}, start() {}, stop() {},
+          frequency: { setValueAtTime(hz: number) {
+            setTimeout(() => {
+              const band = document.querySelector('[data-score-band]')
+              const cells = [...document.querySelectorAll('[data-met-count] .titan-chordpro-met-beat')]
+              events.push({
+                accent: hz === 1568,
+                beat: cells.findIndex(cell => cell.classList.contains('is-now')),
+                bar: Number(band?.getAttribute('data-score-bar') ?? -1),
+                ordinal: Number(band?.getAttribute('data-score-beat') ?? -1),
+                pulse: !!document.querySelector(hz === 1568 ? '.titan-chordpro-head-hit-1' : '.titan-chordpro-head-hit-n'),
+              })
+            }, 0)
+          } },
+        }
+      }
+    }
+    window.AudioContext = ClockAudio as unknown as typeof AudioContext
+  })
+  await page.goto('/?chart=song-repeat&strum=1')
+  // The chart opens in Cifra; dismiss the onboarding hint before switching.
+  const hint = page.getByRole('button', { name: 'Entendi', exact: true })
+  if (await hint.isVisible()) await hint.evaluate((el: HTMLButtonElement) => el.click())
+  await page.getByRole('group', { name: 'Cifra, letra ou partitura' })
+    .getByRole('button', { name: 'Partitura da música', exact: true })
+    .evaluate((el: HTMLButtonElement) => el.click())
+  await expect(page.locator('[data-titan-chordpro-reading="partitura"]')).toBeVisible()
+  await expect.poll(async () => Number(await page.locator('[data-score-system]').first().getAttribute('data-score-seconds'))).toBeGreaterThan(0)
+  await page.locator('[data-met-btn]').first().click()
+  // The linked metronome panel starts Rolar with audible clicks.
+  const start = page.locator('[data-met-run]')
+  await expect(start).toHaveAccessibleName('Iniciar com a rolagem')
+  await start.click()
+  await expect(page.getByRole('button', { name: 'Parar', exact: true }).first()).toBeVisible()
+  const events = await page.evaluate(async () => {
+    const read = () => (window as unknown as { clickEvents: { accent: boolean; beat: number; bar: number; ordinal: number; pulse: boolean }[] }).clickEvents
+    return await new Promise<ReturnType<typeof read>>(resolve => {
+      const start = performance.now()
+      const sample = () => {
+        if (read().some(e => e.bar >= 2) || performance.now() - start > 12000) resolve(read())
+        else requestAnimationFrame(sample)
+      }
+      sample()
+    })
+  })
+  expect(await page.evaluate(() => (window as unknown as { strumStarts: number[] }).strumStarts)).toEqual([])
+  expect(events.length).toBeGreaterThan(5)
+  expect(events.some(e => !e.accent)).toBe(true)
+  expect(events.every(e => e.accent === (e.beat === 0)), JSON.stringify(events)).toBe(true)
+  expect(events.every(e => e.pulse), JSON.stringify(events)).toBe(true)
+  // Each pass of the one-beat pickup accents, including while its band stays
+  // on the same bar. Every later band change lands on an accented beat 1.
+  expect(events.filter(e => e.bar === 0 && e.accent).length).toBeGreaterThan(1)
+  let changes = 0
+  for (let i = 1; i < events.length; i++) {
+    expect(events[i]!.ordinal).toBeGreaterThan(events[i - 1]!.ordinal)
+    if (events[i]!.bar !== events[i - 1]!.bar) {
+      changes++
+      expect(events[i]!.accent).toBe(true)
+      expect(events[i]!.beat).toBe(0)
+    }
+  }
+  expect(changes).toBeGreaterThanOrEqual(2)
+  await page.getByRole('button', { name: 'Parar', exact: true }).first().evaluate((el: HTMLButtonElement) => el.click())
+  await page.getByRole('group', { name: 'Cifra, letra ou partitura' })
+    .getByRole('button', { name: 'Cifra', exact: true }).evaluate((el: HTMLButtonElement) => el.click())
+  await page.locator('[data-met-btn]').first().click()
+  await page.locator('[data-met-run]').click()
+  await expect.poll(() => page.evaluate(() => (window as unknown as { strumStarts: number[] }).strumStarts.length)).toBeGreaterThan(0)
+  await page.locator('[data-met-btn]').first().click()
+  await page.locator('[data-met-run]').click()
+})

@@ -1,4 +1,4 @@
-import { computed, ref, type Ref } from 'vue'
+import { computed, ref, watch, type Ref } from 'vue'
 import { beatsPerBar, sheetBpm, STORE_KEYS, readStoredJson as readJson, writeStoredJson as writeJson } from '@henryavila/titan-chordpro-ui'
 import type { ChartStore } from '@henryavila/titan-chordpro-ui'
 
@@ -8,6 +8,15 @@ const TAP_GAP_MS = 2400
 const TAP_MIN_MS = 200
 /** Taps kept in the running average: enough to settle, short enough to follow. */
 const TAP_WINDOW = 5
+
+/** Exact page-time beats, including separate marks for every repeated pass. */
+export type ScoreBeatSource = {
+  position: number
+  /** Changes on an explicit seek, including a forward seek within one beat. */
+  seekVersion?: number
+  marks: readonly { at: number; beat: number }[]
+  end: number
+}
 
 export type MetronomeOpts = {
   /** Identity of the song, so a tempo edit does not leak into the next one. */
@@ -34,6 +43,10 @@ export type MetronomeOpts = {
   liveBeats?: Ref<number | null>
   /** Scroll speed. Applied only while `liveBpm` is set, so the click stays with the page. */
   liveRate?: Ref<number>
+  /** Present only while the Partitura playhead moves; count-in stays free-running. */
+  scoreSource?: () => ScoreBeatSource | null
+  /** Reading-specific sound projection; saved sound preferences stay intact. */
+  clickEnabled?: (sound: boolean) => boolean
 }
 
 /**
@@ -64,14 +77,13 @@ export function metronomePulseHit(
 export function useMetronome(opts: MetronomeOpts) {
   const running = ref(false)
   const beat = ref(0)
-  /**
-   * Absolute beat clock since start (float). Integer part = beats elapsed;
-   * fraction = progress inside the current beat. Updated every frame so a
-   * strum grid can light one arrow at a time, not a whole beat slice.
-   */
+  /** Absolute beats in the free clock; score mark ordinal + fraction in Partitura. */
   const beatClock = ref(0)
+  /** True only while exact Partitura marks own the running clock. */
+  const scoreDriven = ref(false)
   /** Off until the panel arms it. Rolar still starts the pulse and the count-in. */
   const sound = ref(false)
+  const audibleSound = computed(() => opts.clickEnabled?.(sound.value) ?? sound.value)
   /**
    * This run plays no click (and the viewer should mute strum too).
    * Used when Rolar starts a linked clock outside Ensaio Batida so practice
@@ -104,6 +116,62 @@ export function useMetronome(opts: MetronomeOpts) {
   // The guard is an instance flag: reactive state lands too late and would
   // kill the loop between two frames.
   let live = false
+  let scoreMarks: ScoreBeatSource['marks'] | null = null
+  let scoreNext = 0
+  let scoreLast = -1
+  let scorePosition = -1
+  let scoreSeekVersion: number | undefined
+  let scoreFraction = 0
+  let scoreFrameAt = 0
+
+  function releaseScore() {
+    scoreDriven.value = false
+    scoreMarks = null
+    scoreNext = 0
+    scoreLast = -1
+    scorePosition = -1
+  }
+
+  function adoptScore(source: ScoreBeatSource) {
+    scoreDriven.value = true
+    scoreMarks = source.marks
+    scoreSeekVersion = source.seekVersion
+    scorePosition = source.position
+    scoreNext = source.marks.findIndex((mark) => mark.at >= source.position - 1e-6)
+    if (scoreNext < 0) scoreNext = source.marks.length
+    scoreLast = -1
+    const onMark = source.marks[scoreNext]?.at
+    const current = onMark !== undefined && onMark <= source.position + 1e-6
+      ? scoreNext : Math.max(0, scoreNext - 1)
+    beat.value = source.marks[current]!.beat
+    // Seed the visual phase before Vue's first watcher flush.
+    beatClock.value = current + (onMark !== undefined && Math.abs(onMark - source.position) <= 1e-6 ? 0 : 0.999)
+  }
+
+  function scoreFrame(source: ScoreBeatSource) {
+    if (scoreMarks !== source.marks || source.seekVersion !== scoreSeekVersion || source.position < scorePosition - 1e-6) adoptScore(source)
+    scorePosition = source.position
+    // A delayed/background frame emits only the current beat, never a burst
+    // of missed clicks. The cursor identifies a pass even in a repeated 1/4.
+    let due = -1
+    while (scoreNext < source.marks.length && source.marks[scoreNext]!.at <= source.position + 1e-6) {
+      due = scoreNext++
+    }
+    if (due >= 0) {
+      scoreLast = due
+      if (audibleSound.value && !runSilent.value) click(source.marks[due]!.beat === 0)
+    }
+    const current = Math.max(0, scoreNext - 1)
+    beat.value = source.marks[current]!.beat
+    const mark = source.marks[current]!
+    const end = source.marks[current + 1]?.at ?? source.end
+    const fraction = end > mark.at ? (source.position - mark.at) / (end - mark.at) : 1
+    // Before the first scheduled click on a mid-beat resume, keep the pulse
+    // dark. Thereafter its phase comes entirely from the score interval.
+    scoreFraction = Math.max(0, Math.min(0.999, fraction))
+    scoreFrameAt = performance.now()
+    beatClock.value = current + (scoreLast < 0 ? 0.999 : scoreFraction)
+  }
 
   const chartBpm = computed(() => sheetBpm(opts.tempo.value))
   const bpm = computed(() => opts.liveBpm?.value || userBpm.value || chartBpm.value || 100)
@@ -136,6 +204,10 @@ export function useMetronome(opts: MetronomeOpts) {
     }
   }
 
+  const stopSoundWatch = watch(audibleSound, () => {
+    if (audibleSound.value && running.value && !runSilent.value) ensureAudio()
+  })
+
   function click(accent: boolean) {
     const c = actx
     if (!c) return
@@ -165,16 +237,27 @@ export function useMetronome(opts: MetronomeOpts) {
     const now = performance.now()
     const rate = opts.liveBpm?.value ? Math.min(3, Math.max(0.3, opts.liveRate?.value ?? 1)) : 1
     const spb = 60000 / bpm.value / rate
+    if (now >= nextAt && followAt >= 0 && idx >= followAt) {
+      followAt = -1
+      countIn.value = 0
+      opts.onFollowStart()
+    }
+    const source = followAt < 0 ? opts.scoreSource?.() : null
+    if (source) {
+      scoreFrame(source)
+      raf = requestAnimationFrame(loop)
+      return
+    }
+    if (scoreMarks) {
+      // Continue the sounding beat, including its remaining phase. Stopping
+      // an independent scroll must not manufacture a new accented downbeat.
+      idx = beat.value + 1
+      nextAt = scoreFrameAt + (1 - scoreFraction) * spb
+      releaseScore()
+    }
     if (now >= nextAt) {
-      // The chart joins on a downbeat, in the same tick as the accent that
-      // announces it — not a beat early, at the end of the last count-in beat.
-      if (followAt >= 0 && idx >= followAt) {
-        followAt = -1
-        countIn.value = 0
-        opts.onFollowStart()
-      }
       const b = idx % bar.value
-      if (sound.value && !runSilent.value) click(b === 0)
+      if (audibleSound.value && !runSilent.value) click(b === 0)
       if (followAt >= 0) countIn.value = followAt - idx
       idx++
       // Schedule from the instant the beat was due, unless we fell a whole
@@ -194,9 +277,10 @@ export function useMetronome(opts: MetronomeOpts) {
     if (live) return
     live = true
     runSilent.value = !!optsStart?.silent
+    releaseScore()
     idx = 0
     nextAt = performance.now()
-    if (sound.value && !runSilent.value) ensureAudio()
+    if (audibleSound.value && !runSilent.value) ensureAudio()
     running.value = true
     beat.value = 0
     beatClock.value = 0
@@ -207,6 +291,8 @@ export function useMetronome(opts: MetronomeOpts) {
     followAt = willFollow && countInOn.value ? bar.value : -1
     countIn.value = followAt > 0 ? followAt : 0
     if (willFollow && followAt < 0) opts.onFollowStart()
+    const source = followAt < 0 ? opts.scoreSource?.() : null
+    if (source) adoptScore(source)
     if (!raf) raf = requestAnimationFrame(loop)
     // The panel covers the chart it is about to set in motion. The badge keeps
     // the beat readable, and the panel is one tap away when the tempo is wrong.
@@ -216,6 +302,7 @@ export function useMetronome(opts: MetronomeOpts) {
   function stop() {
     const wasLive = live
     live = false
+    releaseScore()
     if (raf) cancelAnimationFrame(raf)
     raf = 0
     followAt = -1
@@ -238,7 +325,7 @@ export function useMetronome(opts: MetronomeOpts) {
   /** Apply Fonte prefs without toggling. */
   function setSound(on: boolean) {
     sound.value = on
-    if (on && running.value && !runSilent.value) ensureAudio()
+    if (audibleSound.value && running.value && !runSilent.value) ensureAudio()
   }
 
   function nudgeBpm(delta: number) {
@@ -287,7 +374,7 @@ export function useMetronome(opts: MetronomeOpts) {
 
   function toggleSound() {
     sound.value = !sound.value
-    if (sound.value && running.value) ensureAudio()
+    if (audibleSound.value && running.value) ensureAudio()
   }
 
   function toggleCountIn() {
@@ -299,6 +386,7 @@ export function useMetronome(opts: MetronomeOpts) {
   }
 
   function dispose() {
+    stopSoundWatch()
     stop()
     if (actx) {
       try {
@@ -314,6 +402,7 @@ export function useMetronome(opts: MetronomeOpts) {
     running,
     beat,
     beatClock,
+    scoreDriven,
     sound,
     runSilent,
     pulseHead,

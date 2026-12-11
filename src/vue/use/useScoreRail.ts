@@ -1,6 +1,7 @@
 import { computed, ref, type Ref } from 'vue'
 import type { ScoreBeatMark, ScoreMoment } from '@henryavila/titan-chordpro-ui'
 import { scoreRailAt } from '../chart/score-timing'
+import type { ScoreBeatSource } from './useMetronome'
 import type { ScoreTiming } from '../chart/score-timing'
 
 /**
@@ -21,6 +22,7 @@ export function useScoreRail(deps: {
   scoreReading: Ref<boolean>
   /** Fraction of the song played, written every animation frame by the scroll clock. */
   clock: Ref<number>
+  seekVersion?: Ref<number>
   /** True while the Partitura playhead is actually moving. */
   scrolling: Ref<boolean>
   moments: Ref<ScoreMoment[]>
@@ -50,6 +52,26 @@ export function useScoreRail(deps: {
       return start
     })
   })
+
+  // Flatten the exact marks once per adopted score, retaining every repeat.
+  // The clock is sampled by the metronome, not returned as a page-level ref.
+  const clickMarks = computed(() => {
+    let start = 0
+    return barBeatMarks.value.flatMap((marks, bar) => {
+      const base = start
+      start += seconds.value[bar] ?? 0
+      return marks.map((mark) => ({ at: base + mark.at, beat: mark.beat }))
+    })
+  })
+  function metronomeSource(): ScoreBeatSource | null {
+    if (!scoreLive.value || !clickMarks.value.length) return null
+    return {
+      position: playhead.value,
+      seekVersion: deps.seekVersion?.value,
+      marks: clickMarks.value,
+      end: seconds.value.reduce((sum, sec) => sum + sec, 0),
+    }
+  }
 
   function adopt(payload: ScoreTiming) {
     seconds.value = payload.seconds
@@ -83,6 +105,7 @@ export function useScoreRail(deps: {
 
   return {
     seconds,
+    metronomeSource,
     playhead,
     /** Excerpt bar under the score clock (integer). -1 at/before the top. */
     barIndex: computed(() => rail.value.bar),

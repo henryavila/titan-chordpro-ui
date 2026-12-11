@@ -110,11 +110,10 @@ import { useFullscreen, warnIfHostBlocksFullscreen } from './use/useFullscreen'
 import { pinWouldFillViewport } from './use/viewportPin'
 import { useMetronome, metronomePulseHit } from './use/useMetronome'
 import { useStrumSound } from './use/useStrumSound'
+import { useMetronomeStrum } from './use/useMetronomeStrum'
 import {
-  effectiveChannels,
   prefsFromSource,
   shouldRollSilent,
-  strumAudibleDuringRun,
   type SoundSource,
 } from './use/rehearsal-audio'
 import { useOverlay } from './use/useOverlay'
@@ -324,6 +323,7 @@ const {
   mul,
   progress,
   clock: songClock,
+  seekVersion: songSeekVersion,
   etaLabel,
   idle,
   setSubPixel,
@@ -757,7 +757,7 @@ const strumDock = ref<HTMLElement | null>(null)
 const strumH = ref(0)
 let strumRo: ResizeObserver | null = null
 const hasStrum = computed(() => !!strumPattern.value?.slots.length)
-const strumVisible = computed(() => strumOn.value && !!strumPattern.value && !isEdit.value)
+const strumVisible = computed(() => strumOn.value && !!strumPattern.value && !isEdit.value && !scoreReadingFlag.value)
 /** Zen only fades the chrome. The page pad stays put — reclaiming the band
  * used to shove the line under the eye. Idle auto-hide follows the same rule. */
 const {
@@ -1463,9 +1463,12 @@ const met = useMetronome({
   liveBpm: scoreLiveBpm,
   liveBeats: scoreLiveBeats,
   liveRate: mul,
+  scoreSource: () => scoreMetronomeSource(),
+  clickEnabled: (sound) => sound || (scoreReading.value && strumSound.enabled.value),
 })
 metBind = met
 const {
+  metronomeSource: scoreMetronomeSource,
   seconds: scoreSeconds,
   barIndex: scoreBarIndex,
   beatOrdinal: scoreBeatOrdinal,
@@ -1474,7 +1477,7 @@ const {
   adopt: adoptScoreTiming,
   clear: clearScoreTiming,
   momentNow: scoreMomentNow,
-} = useScoreRail({ scoreReading, clock: songClock, scrolling, moments: scoreMoments, fallbackBeat: met.beat, fallbackBeats: met.bar })
+} = useScoreRail({ scoreReading, clock: songClock, seekVersion: songSeekVersion, scrolling, moments: scoreMoments, fallbackBeat: met.beat, fallbackBeats: met.bar })
 watch(songKey, () => met.loadBpm())
 followNow = () => met.follow.value
 metRunningNow = () => met.running.value
@@ -1485,7 +1488,7 @@ startLinkedNow = () => {
   if (!silent) {
     applySoundSource('batida', false)
     strumOn.value = true
-    if (strumSound.enabled.value) void strumSound.arm()
+    if (!scoreReading.value && strumSound.enabled.value) void strumSound.arm()
   }
   met.start({ silent })
 }
@@ -1502,7 +1505,7 @@ const scrollTitle = computed(() => {
   ) {
     return 'Rolar · sem som (espaço) — use o metrônomo ou Ensaio batida para ouvir'
   }
-  if (rehearsalFocus.value === 'batida') return 'Rolar com batida (espaço)'
+  if (rehearsalFocus.value === 'batida' && !scoreReading.value) return 'Rolar com batida (espaço)'
   return 'Auto-rolagem (espaço)'
 })
 /** Decode the kit as soon as a chart has batida, or the editor opens to create one. */
@@ -1513,52 +1516,7 @@ watch(
   },
   { immediate: true },
 )
-watch(
-  () => met.running.value,
-  (on) => {
-    // Starting the metronome is a user gesture — unlock AudioContext here so
-    // the first strum is not stuck behind a pending resume(). Silent Rolar
-    // must not arm the kit.
-    if (on && !met.runSilent.value && strumSound.enabled.value) void strumSound.arm()
-  },
-)
-watch(
-  [
-    () => met.beatClock.value,
-    () => met.running.value,
-    () => met.bpm.value,
-    () => met.runSilent.value,
-    () => met.countIn.value,
-    strumPattern,
-    () => strumSound.enabled.value,
-    () => met.sound.value,
-  ],
-  () => {
-    if (!met.running.value) {
-      if (!strumSound.previewRunning.value) strumSound.reset()
-      return
-    }
-    const ch = effectiveChannels({
-      sound: met.sound.value,
-      strumSound: strumSound.enabled.value,
-      rollSilent: met.runSilent.value,
-    })
-    // Count-in bar is click/visual only — batida stays mute until the chart joins.
-    if (
-      !strumAudibleDuringRun({
-        strumSound: ch.strum,
-        rollSilent: false,
-        countIn: met.countIn.value,
-      })
-    ) {
-      if (met.countIn.value > 0) strumSound.reset()
-      return
-    }
-    // View playback follows the saved chart pattern (not the draft).
-    // BPM feeds attack lookahead so the strum peak lands on the highlight.
-    strumSound.sync(met.beatClock.value, strumPattern.value, met.bar.value, met.bpm.value)
-  },
-)
+useMetronomeStrum({ met, strumSound, strumPattern, scoreReading })
 
 /**
  * Count-in is already a start: the chart has not moved yet, but Rolar has
@@ -3338,8 +3296,8 @@ defineExpose({
       :bar="met.bar.value"
       :chart-bpm="met.chartBpm.value"
       :overridden="met.userBpm.value !== null"
-      :sound="met.sound.value"
-      :has-strum="hasStrum"
+      :sound="met.sound.value || (scoreReading && strumSound.enabled.value)"
+      :has-strum="hasStrum && !scoreReading"
       :strum-sound="strumSound.enabled.value"
       :pulse-head="met.pulseHead.value"
       :follow="met.follow.value"

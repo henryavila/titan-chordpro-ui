@@ -74,6 +74,7 @@ export function useAutoScroll(opts: UseAutoScrollOpts) {
    * shows up in order. It keeps the paused value when the roll stops.
    */
   const clock = ref(0)
+  const seekVersion = ref(0)
   const etaLabel = ref('—')
   const idle = ref(false)
 
@@ -115,6 +116,7 @@ export function useAutoScroll(opts: UseAutoScrollOpts) {
 
   /** Host swapped the chart. The fraction is the saved place, or the top. */
   function parkPlayhead(u: number) {
+    seekVersion.value++
     setPlayhead(u)
     timeline = null
     progress.value = u
@@ -123,6 +125,7 @@ export function useAutoScroll(opts: UseAutoScrollOpts) {
 
   /** Transpose jumps back to the top of the song. Eta stays whatever it was. */
   function zeroPlayhead() {
+    seekVersion.value++
     setPlayhead(0)
     timeline = null
     progress.value = 0
@@ -368,6 +371,7 @@ export function useAutoScroll(opts: UseAutoScrollOpts) {
         const maxS = Math.max(0, el.scrollHeight - el.clientHeight)
         const atEnd = maxS <= 1 || el.scrollTop >= maxS - 2
         const u = playheadAtScroll(timelineFor(), el.scrollTop, el.clientHeight)
+        seekVersion.value++
         setPlayhead(Math.min(atEnd ? 1 : 0.999, Math.max(0, u)))
       }
     }
@@ -431,7 +435,8 @@ export function useAutoScroll(opts: UseAutoScrollOpts) {
    *
    * Audio: outside Ensaio Batida, linked Rolar always starts silent so practice
    * Fonte (Batida/Click) does not leak onto the stage. Inside Ensaio Batida,
-   * Rolar inherits Batida sound. That choice is `startLinked`, not this clock.
+   * Rolar inherits Batida sound, except in whole-song Partitura, which plays
+   * the score-driven click. That choice is `startLinked`, not this clock.
    */
   function toggleScroll() {
     if (scrolling.value || (opts.follow() && opts.metRunning())) {
@@ -467,6 +472,7 @@ export function useAutoScroll(opts: UseAutoScrollOpts) {
     mul,
     progress,
     clock,
+    seekVersion,
     etaLabel,
     idle,
     setSubPixel,
