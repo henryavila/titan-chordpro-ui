@@ -47,8 +47,10 @@ export function novidadeChart(novidade: string | null): string | null {
     )
   }
   if (novidade === 'transpor') {
-    // Guitar solo with TAB (track 1); transpose the chart to see the staff
-    // move while the frets stay and the card warns about the original key.
+    // Guitar solo with TAB (track 1). Tap the Tom control in the header (the
+    // +/− on a wide screen, or the Tom chip on a phone, also in the Partitura
+    // reading): the staff redraws in the new key while the frets stay and the
+    // card warns about the original key.
     return withScore(
       '{x_titan_score: src="novidade/notes.gp" track=1 start=1 name="Solo para transpor"}',
     )

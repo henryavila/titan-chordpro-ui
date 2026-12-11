@@ -1272,9 +1272,9 @@ ou D.S./Coda), a pauta desce uma vez só, sem voltar para trás: o compasso
 repetido segura a tela pelo tempo de todas as vezes que toca, e a linha que
 repete avisa acima da pauta quantas vezes ela toca (`Toca 2×`). A− e A+ mudam
 o zoom da pauta. Transpor a cifra transpõe a pauta desta leitura (o capo não
-muda a pauta, que mostra o som real); os controles de tom, os graus, os
-comentários e o ajuste ao espaço ficam na leitura Cifra, porque não alteram
-o arquivo. Um solo que não cobre o arquivo inteiro não abre esse modo.
+muda a pauta, que mostra o som real). O controle de tom (− Tom +) também
+aparece no topo desta leitura e transpõe a pauta na hora; os graus, os
+comentários e o ajuste ao espaço ficam na leitura Cifra. Um solo que não cobre o arquivo inteiro não abre esse modo.
 Enquanto o Rolar anda (ou pausado no meio da música), a faixa clara marca o
 compasso que está tocando; no topo, sem rolagem, não há marca. Quando o
 arquivo nomeia trechos, o nome aparece sobre a pauta (por exemplo `Chorus`),

@@ -4638,9 +4638,14 @@ div.titan-chordpro-head-id {
 .titan-chordpro-song-score .titan-chordpro-external-score { padding: 0; }
 .titan-chordpro-song-score .titan-chordpro-notation-paper { border-radius: 0; }
 .titan-chordpro-song-read {
+  /* Same level as the score ⋯: the chrome comes later in the DOM and wins
+     the tie, so a staff head scrolled under the sticky header passes below
+     it. It stays above the setlist rails (z-11), which is why the rail case
+     still taps the button. */
   position: relative;
-  z-index: 13;
+  z-index: 12;
   flex: none;
+  align-self: center;
   height: 32px;
   margin: 0 4px;
   padding: 0 10px;
@@ -4773,7 +4778,7 @@ div.titan-chordpro-head-id {
  * `--titan-chordpro-listen-top`), so the page follow never slides ❚❚ under
  * the header where the tap cannot land, and never covers Tom/Capo either.
  * z-11 sits above the notation (cursor z-2) and below the identity chrome
- * (z-12), the song head control (z-13), the beat count (z-15) and the sheets. */
+ * (z-12), the song head control (z-12, below the chrome in source order), the beat count (z-15) and the sheets. */
 .titan-chordpro-listen {
   position: sticky;
   top: var(--titan-chordpro-listen-top, 0px);
