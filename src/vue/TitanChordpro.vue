@@ -757,7 +757,7 @@ const strumDock = ref<HTMLElement | null>(null)
 const strumH = ref(0)
 let strumRo: ResizeObserver | null = null
 const hasStrum = computed(() => !!strumPattern.value?.slots.length)
-const strumVisible = computed(() => strumOn.value && !!strumPattern.value && !isEdit.value)
+const strumVisible = computed(() => strumOn.value && !!strumPattern.value && !isEdit.value && !scoreReadingFlag.value)
 /** Zen only fades the chrome. The page pad stays put — reclaiming the band
  * used to shove the line under the eye. Idle auto-hide follows the same rule. */
 const {
@@ -1485,7 +1485,7 @@ const strumSound = useStrumSound()
 startLinkedNow = () => {
   const silent = shouldRollSilent(rehearsalFocus.value)
   if (!silent) {
-    applySoundSource('batida', false)
+    applySoundSource(scoreReading.value ? 'click' : 'batida', false)
     strumOn.value = true
     if (strumSound.enabled.value) void strumSound.arm()
   }
@@ -1504,7 +1504,7 @@ const scrollTitle = computed(() => {
   ) {
     return 'Rolar · sem som (espaço) — use o metrônomo ou Ensaio batida para ouvir'
   }
-  if (rehearsalFocus.value === 'batida') return 'Rolar com batida (espaço)'
+  if (rehearsalFocus.value === 'batida' && !scoreReading.value) return 'Rolar com batida (espaço)'
   return 'Auto-rolagem (espaço)'
 })
 /** Decode the kit as soon as a chart has batida, or the editor opens to create one. */
@@ -1694,7 +1694,7 @@ function setRehearsalFocus(next: RehearsalFocus) {
       strumOn: strumOn.value,
     }
     rehearsalFocus.value = 'batida'
-    applySoundSource('batida', false)
+    applySoundSource(scoreReading.value ? 'click' : 'batida', false)
     strumOn.value = true
   } else {
     rehearsalFocus.value = 'off'
@@ -1707,6 +1707,10 @@ function setRehearsalFocus(next: RehearsalFocus) {
   }
   emit('update:rehearsalFocus', rehearsalFocus.value)
 }
+
+watch(scoreReading, () => {
+  if (rehearsalFocus.value === 'batida') applySoundSource(scoreReading.value ? 'click' : 'batida', false)
+})
 
 function toggleEnsaioBatida() {
   setRehearsalFocus(rehearsalFocus.value === 'batida' ? 'off' : 'batida')

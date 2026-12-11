@@ -123,7 +123,7 @@ it('joining exactly on a non-downbeat schedules that beat, without a fresh accen
   m.dispose()
 })
 
-it('F05: releasing the score preserves the current beat and remaining phase', () => {
+it('releasing the score preserves the current beat and remaining phase', () => {
   const { m, played, scoreReading } = setup(2.8)
   m.start()
   vi.advanceTimersByTime(240) // beat 2 began at score second 3
@@ -138,7 +138,7 @@ it('F05: releasing the score preserves the current beat and remaining phase', ()
   m.dispose()
 })
 
-it.each([0.2, 3.2])('F01: seek to %s reanchors the cursor and waits for the next real mark', (target) => {
+it.each([0.2, 3.2])('seek to %s reanchors the cursor and waits for the next real mark', (target) => {
   const { m, played, seek } = setup()
   m.start()
   vi.advanceTimersByTime(1800)
