@@ -27,6 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Solos de Guitar Pro e MusicXML usam o alphaTab 1.8:** no app que mostra os solos, mantenha o alphaTab 1.8 (`>=1.8.4 <1.9`). Se o app instalou a linha 1.9, volte para a 1.8.4.
 
 ### Fixed
+- **Só partitura alinhado com o título do trecho:** no cartão de um solo, o botão **Só partitura** agora fica na mesma linha do título e dos três pontos — antes ele encostava no topo do cartão.
+- **O botão Cifra passa por baixo do cabeçalho:** na leitura Partitura, ao rolar a pauta, o botão **Cifra** que sobe com a partitura passa por baixo do cabeçalho (título, 4/4, BPM e tempo) em vez de cobri-lo. Tocar no cabeçalho continua acertando o cabeçalho, e o botão continua acima da faixa de troca de música do ensaio.
+- **Tom também na leitura Partitura:** a leitura Partitura mostra no cabeçalho o mesmo controle de Tom da Cifra — no computador, **−** e **+** ao lado do tom; no celular, o chip **Tom**. Ao subir ou baixar meio tom, a partitura é redesenhada no novo tom; a TAB mantém as casas do arquivo e avisa **TAB no tom original**.
 - **Pausar o Ouvir da partitura no primeiro toque:** na leitura da música inteira em partitura, apertar o ❚❚ agora pausa na hora, mesmo com a página acompanhando a música — a barra do Ouvir fica fixa abaixo da batida enquanto a pauta rola embaixo, então o botão não sai de debaixo do dedo nem fica coberto pela batida. Se a aba sair da tela enquanto o som ainda carrega, a volta automática é cancelada e a barra volta a mostrar pausado.
 - **Tela cheia no meio da música mantém a linha:** ao entrar e sair da tela cheia com a cifra rolada, a linha que estava sob os olhos continua no mesmo lugar, mesmo com a barra mais justa da tela cheia.
 - **Salvar após arrastar o solo no computador:** ao arrastar um trecho de Guitar Pro para depois da introdução em tela larga, o botão Salvar volta a responder: o menu do trecho não cobre mais a barra de edição.

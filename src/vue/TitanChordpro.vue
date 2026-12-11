@@ -2044,7 +2044,7 @@ const viewHeadBind = computed((): ViewHeadModel => ({
   chartId: screenChartId.value,
   chartLabel: fileCharts.value.find((c) => c.id === screenChartId.value)?.label || '',
   phoneSub: phoneSub.value,
-  hasKey: hasKey.value && !scoreReading.value,
+  hasKey: hasKey.value,
   hasReset: hasReset.value,
   toneLabel: toneLabel.value,
   playingKey: originalKey.value,

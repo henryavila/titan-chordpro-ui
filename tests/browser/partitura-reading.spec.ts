@@ -9,7 +9,9 @@ test('partitura reading drops the chord chart and keeps the staff in musical tim
   await partitura.click()
   await expect(page.locator('[data-titan-chordpro-reading]')).toHaveAttribute('data-titan-chordpro-reading', 'partitura')
   await expect(page.getByText('Linha da cifra com acordes')).toHaveCount(0)
-  await expect(page.locator('[data-transpose-down]')).toHaveCount(0)
+  // The header keeps the key control in the Partitura reading: the musician
+  // transposes the same chart, and the staff follows it.
+  await expect(page.locator('[data-transpose-down]')).toBeVisible()
   await expect(page.locator('[data-fit]')).toHaveCount(0)
   const system = page.locator('[data-score-system]').first()
   await expect(system).toBeVisible()
