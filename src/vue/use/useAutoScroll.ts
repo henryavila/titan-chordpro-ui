@@ -67,6 +67,13 @@ export function useAutoScroll(opts: UseAutoScrollOpts) {
   const scrollRoom = ref(0)
   const mul = ref(1)
   const progress = ref(0)
+  /**
+   * Fraction of the song played, written every animation frame. `progress` is
+   * for the once-a-second readouts; this is the musical clock the Partitura
+   * band and its beat counter read, so a beat shorter than the ETA tick still
+   * shows up in order. It keeps the paused value when the roll stops.
+   */
+  const clock = ref(0)
   const etaLabel = ref('—')
   const idle = ref(false)
 
@@ -100,9 +107,15 @@ export function useAutoScroll(opts: UseAutoScrollOpts) {
     return playhead
   }
 
+  /** Move the musical clock and its frame-precise mirror together. */
+  function setPlayhead(next: number) {
+    playhead = next
+    clock.value = next
+  }
+
   /** Host swapped the chart. The fraction is the saved place, or the top. */
   function parkPlayhead(u: number) {
-    playhead = u
+    setPlayhead(u)
     timeline = null
     progress.value = u
     etaLabel.value = '—'
@@ -110,7 +123,7 @@ export function useAutoScroll(opts: UseAutoScrollOpts) {
 
   /** Transpose jumps back to the top of the song. Eta stays whatever it was. */
   function zeroPlayhead() {
-    playhead = 0
+    setPlayhead(0)
     timeline = null
     progress.value = 0
   }
@@ -336,7 +349,13 @@ export function useAutoScroll(opts: UseAutoScrollOpts) {
     const max0 = Math.max(0, el.scrollHeight - el.clientHeight)
     const mapped = playheadAtScroll(timelineFor(), el.scrollTop, el.clientHeight)
     const atPaperEnd = max0 <= 1 || el.scrollTop >= max0 - 2
-    playhead = el.scrollTop <= 1 ? 0 : Math.min(atPaperEnd ? 1 : 0.999, Math.max(0, mapped))
+    // A score with no scroll room can still roll — the band walks the systems
+    // while the paper stays put. Its scrollTop is always 0, so the paused
+    // fraction is the only place it can resume from; discarding it restarted
+    // the song from bar 1 on every Parar → Rolar.
+    const paused = playhead > 0 && playhead < 1
+    if (max0 <= 1) setPlayhead(paused ? playhead : 0)
+    else setPlayhead(el.scrollTop <= 1 ? 0 : Math.min(atPaperEnd ? 1 : 0.999, Math.max(0, mapped)))
     written = el.scrollTop
     etaTick = -1
     let prev = performance.now()
@@ -349,7 +368,7 @@ export function useAutoScroll(opts: UseAutoScrollOpts) {
         const maxS = Math.max(0, el.scrollHeight - el.clientHeight)
         const atEnd = maxS <= 1 || el.scrollTop >= maxS - 2
         const u = playheadAtScroll(timelineFor(), el.scrollTop, el.clientHeight)
-        playhead = Math.min(atEnd ? 1 : 0.999, Math.max(0, u))
+        setPlayhead(Math.min(atEnd ? 1 : 0.999, Math.max(0, u)))
       }
     }
     el.addEventListener('scroll', userScroll, { passive: true })
@@ -371,7 +390,7 @@ export function useAutoScroll(opts: UseAutoScrollOpts) {
       const dt = Math.min(Math.max((now - prev) / 1000, 0), 0.25)
       prev = now
       const run = runSec(t, dur)
-      if (run > 0 && dt > 0) playhead = Math.min(1, playhead + (dt / run) * mul.value)
+      if (run > 0 && dt > 0) setPlayhead(Math.min(1, playhead + (dt / run) * mul.value))
       const max = el.scrollHeight - el.clientHeight
       const target = Math.max(0, Math.min(max, scrollAtPlayhead(t, playhead, el.clientHeight)))
       // Floor, never round: rounding would put the page half a pixel ahead of
@@ -394,11 +413,12 @@ export function useAutoScroll(opts: UseAutoScrollOpts) {
         // The offer is the end of the paper, not the end of the fraction.
         if (max <= 1 || el.scrollTop >= max - 2) {
           progress.value = 1
+          clock.value = 1
           stopScroll()
           opts.offerNext()
           return
         }
-        playhead = 0.999
+        setPlayhead(0.999)
       }
       raf = requestAnimationFrame(step)
     }
@@ -447,6 +467,7 @@ export function useAutoScroll(opts: UseAutoScrollOpts) {
     scrollRoom,
     mul,
     progress,
+    clock,
     etaLabel,
     idle,
     setSubPixel,

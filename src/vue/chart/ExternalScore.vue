@@ -706,7 +706,7 @@ defineExpose({
           <span v-for="(name, n) in system.noteNames" :key="n" class="titan-chordpro-note-name" :style="{ left: `${name.x}px`, top: `${name.row * 20}px` }">{{ name.text }}</span>
         </div>
         <div v-if="lockScore && bandFor(system)" class="titan-chordpro-notation-staff">
-          <div class="titan-chordpro-score-band" data-score-band :style="{ left: `${bandFor(system)!.left}px`, width: `${bandFor(system)!.width}px` }" />
+          <div class="titan-chordpro-score-band" data-score-band :data-score-playhead="Math.round((props.playhead ?? 0) * 1000)" :style="{ left: `${bandFor(system)!.left}px`, width: `${bandFor(system)!.width}px` }" />
           <div class="titan-chordpro-notation-drawing" v-html="system.content" />
         </div>
         <div v-else v-html="system.content" />

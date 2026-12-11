@@ -79,7 +79,48 @@ test('Rolar stays live on a score that fits and walks the bar band', async ({ pa
     .toBeGreaterThan(1)
 })
 
-test('partitura rail counts the current bar from the score clock', async ({ page }) => {
+test('Rolar resumes from the pause on a score that fits the screen', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.addInitScript(() =>
+    localStorage.setItem('titan-chordpro:user-preferences', JSON.stringify({ metCountIn: false })),
+  )
+  // Five 1/4 bars in one system: no paper to scroll, so the band is the only
+  // place the paused position can live. Parar → Rolar must continue it.
+  await page.goto('/?chart=song-repeat')
+  await page.getByRole('button', { name: 'Partitura da música' }).click()
+  await expect(page.locator('[data-titan-chordpro-reading]')).toHaveAttribute('data-titan-chordpro-reading', 'partitura')
+  await expect.poll(async () => page.locator('[data-score-system]').count()).toBe(1)
+  await expect
+    .poll(async () => Number(await page.locator('[data-score-system]').first().getAttribute('data-score-seconds')))
+    .toBeGreaterThan(0)
+  // The drawn bar holds still while a repeat cycles, so the musical playhead on
+  // the band (ms) is what proves where the roll is — not the bar's x.
+  const playhead = () =>
+    page.locator('[data-score-band]').evaluate((el) => Number(el.getAttribute('data-score-playhead') || 0))
+  const roll = page.getByRole('button', { name: 'Rolar', exact: true }).first()
+  await roll.evaluate((el: HTMLButtonElement) => el.click())
+  await expect(page.getByRole('button', { name: 'Parar', exact: true }).first()).toBeVisible()
+  await expect.poll(async () => page.locator('[data-score-band]').count(), { timeout: 6000 }).toBe(1)
+  // Let it walk a good part of a second, then pause.
+  await page.waitForTimeout(1100)
+  const before = await playhead()
+  expect(before).toBeGreaterThan(0)
+  await page.getByRole('button', { name: 'Parar', exact: true }).first().evaluate((el: HTMLButtonElement) => el.click())
+  await expect(page.getByRole('button', { name: 'Rolar', exact: true }).first()).toBeVisible()
+  await page.waitForTimeout(200)
+  // Pausing keeps the band where it was; it must not fall back to the top.
+  expect(await playhead()).toBeGreaterThan(0)
+  // Resuming picks the song up there instead of starting from bar 1 again.
+  await page.getByRole('button', { name: 'Rolar', exact: true }).first().evaluate((el: HTMLButtonElement) => el.click())
+  await expect(page.getByRole('button', { name: 'Parar', exact: true }).first()).toBeVisible()
+  // Give the resumed roll a second, never more: a restart from bar 1 cannot
+  // cover the paused second in that time, so it cannot fake a resume.
+  await expect
+    .poll(async () => playhead(), { timeout: 1000, intervals: [50, 100, 150] })
+    .toBeGreaterThan(before + 150)
+})
+
+test('partitura rail counts every beat of the current bar in order', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.addInitScript(() =>
     localStorage.setItem('titan-chordpro:user-preferences', JSON.stringify({ metCountIn: false })),
@@ -99,38 +140,47 @@ test('partitura rail counts the current bar from the score clock', async ({ page
   await expect.poll(async () => page.locator('[data-score-band]').count(), { timeout: 6000 }).toBe(1)
 
   const barSec = (4 * 60) / 95
-  type Sample = { bar: string; beat: number }
-  const samples: Sample[] = []
-  const until = Date.now() + barSec * 3400
-  while (Date.now() < until) {
-    const sample = await page.evaluate(() => {
-      const band = document.querySelector<HTMLElement>('[data-score-band]')
-      if (!band) return null
-      const systems = [...document.querySelectorAll('[data-score-system]')]
-      const system = band.closest('[data-score-system]')
-      const bar = `${system ? systems.indexOf(system) : -1}:${Math.round(parseFloat(band.style.left) || 0)}`
+  // Sample on every animation frame from inside the page: a 120ms poll can
+  // miss a beat, and the point here is that NO beat is skipped. The loop
+  // resolves as soon as it has seen one complete bar 1-2-3-4 and the next 1.
+  const seen = await page.evaluate(async (timeoutMs: number) => {
+    const beats: number[] = []
+    const read = () => {
       const cells = [...document.querySelectorAll<HTMLElement>('[data-met-count] .titan-chordpro-met-beat')]
-      return { bar, beat: cells.findIndex((cell) => cell.classList.contains('is-now')) }
+      return cells.findIndex((cell) => cell.classList.contains('is-now'))
+    }
+    const completeBar = (list: number[]) => {
+      for (let i = 0; i + 4 < list.length; i++) {
+        if (list[i] === 0 && list[i + 1] === 1 && list[i + 2] === 2 && list[i + 3] === 3 && list[i + 4] === 0) return true
+      }
+      return false
+    }
+    return await new Promise<number[]>((resolve) => {
+      const start = performance.now()
+      const step = () => {
+        const beat = read()
+        if (beat >= 0 && beats[beats.length - 1] !== beat) beats.push(beat)
+        if (completeBar(beats) || performance.now() - start > timeoutMs) {
+          resolve(beats)
+          return
+        }
+        requestAnimationFrame(step)
+      }
+      requestAnimationFrame(step)
     })
-    if (sample) samples.push(sample)
-    await page.waitForTimeout(120)
-  }
+  }, barSec * 2000)
 
-  expect(samples.length).toBeGreaterThan(4)
-  const firstBar = samples[0]!.bar
-  const withinFirstBar = samples.filter((sample) => sample.bar === firstBar)
-  // The rail moves inside the bar instead of standing on "1".
-  expect(new Set(withinFirstBar.map((sample) => sample.beat)).size).toBeGreaterThan(1)
-  // Exactly when the band reaches another bar, the rail is back on beat 1.
-  let previous = firstBar
-  let transitions = 0
-  for (const sample of samples) {
-    if (sample.bar === previous) continue
-    transitions++
-    expect(sample.beat, `bar ${sample.bar} started on beat ${sample.beat}`).toBe(0)
-    previous = sample.bar
+  // Every beat 1..4 in order inside a bar, then back to 1 on the barline. A
+  // counter stuck on 1 or 2, or one that skips a beat, has no such run.
+  expect(seen.length, `beats seen: ${seen.join(',')}`).toBeGreaterThanOrEqual(5)
+  let run = -1
+  for (let i = 0; i + 4 < seen.length; i++) {
+    if (seen[i] === 0 && seen[i + 1] === 1 && seen[i + 2] === 2 && seen[i + 3] === 3 && seen[i + 4] === 0) {
+      run = i
+      break
+    }
   }
-  expect(transitions).toBeGreaterThan(0)
+  expect(run, `no complete 1-2-3-4-1 run in ${seen.join(',')}`).toBeGreaterThanOrEqual(0)
 })
 
 test('partitura reading without repeats shows no play caption', async ({ page }) => {

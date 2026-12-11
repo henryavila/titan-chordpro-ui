@@ -5,8 +5,18 @@ export type ScoreTiming = {
   text: string
   barCount: number
   seconds: number[]
-  /** Click beats of each shown bar, in excerpt order (4/4 is 4, 6/8 is 2). */
+  /**
+   * Click beats that bar really holds, in excerpt order. A full 4/4 bar is 4
+   * and a 6/8 bar is 2; a pickup counts only the beats it fills, so a
+   * one-quarter anacrusis in 4/4 is 1, not 4.
+   */
   beats: number[]
+  /**
+   * Seconds of one click beat, in excerpt order. A pickup's beat keeps the
+   * duration its time signature gives it, so the count stops on its last beat
+   * instead of squeezing a whole measure into the shorter bar.
+   */
+  beatSeconds: number[]
   /** Plays of each shown bar, in excerpt order. */
   plays: number[]
   /** Click tempo: quarter BPM, or the dotted-quarter BPM in a compound meter. */
@@ -21,30 +31,57 @@ export function timingFromScore(score: model.Score, text: string, start: number,
   const base = Math.max(0, start - 1)
   const slice = score.masterBars.slice(base, last)
   const initial = score.tempo > 0 ? score.tempo : 120
-  const bars: ScoreBarClock[] = slice.map((bar) => {
-    const meter = `${bar.timeSignatureNumerator}/${bar.timeSignatureDenominator}`
-    const ticks = Math.max(0, bar.calculateDuration())
-    const fullTicks = Math.max(0, bar.calculateDuration(false))
-    return {
-      ticks,
-      beats: beatsPerBar(meter),
-      meter,
-      // alphaTab stores tempo positions relative to the full metre, also in a
-      // pickup bar. The clock walks the bar's actual ticks, so convert.
-      tempos: bar.tempoAutomations.map((change) => ({
-        ratio: ticks > 0 && fullTicks > ticks
-          ? Math.min(1, Math.max(0, change.ratioPosition * fullTicks / ticks))
-          : change.ratioPosition,
-        bpm: change.value,
-      })),
-    }
-  })
+  const meters = slice.map((bar) => `${bar.timeSignatureNumerator}/${bar.timeSignatureDenominator}`)
+  const fullBeats = meters.map((meter) => beatsPerBar(meter))
+  const ticks = slice.map((bar) => Math.max(0, bar.calculateDuration()))
+  const fullTicks = slice.map((bar) => Math.max(0, bar.calculateDuration(false)))
+  const bars: ScoreBarClock[] = slice.map((bar, index) => ({
+    ticks: ticks[index] ?? 0,
+    beats: fullBeats[index] ?? 4,
+    meter: meters[index] ?? '4/4',
+    // alphaTab stores tempo positions relative to the full metre, also in a
+    // pickup bar. The clock walks the bar's actual ticks, so convert.
+    tempos: bar.tempoAutomations.map((change) => ({
+      ratio: (ticks[index] ?? 0) > 0 && (fullTicks[index] ?? 0) > (ticks[index] ?? 0)
+        ? Math.min(1, Math.max(0, change.ratioPosition * (fullTicks[index] ?? 0) / (ticks[index] ?? 1)))
+        : change.ratioPosition,
+      bpm: change.value,
+    })),
+  }))
   const clock = scoreClock(bars, initial, order?.filter((index) => index >= base && index < last).map((index) => index - base))
   const moments = clock.moments.map((moment) => ({
     ...moment,
     bpm: marksPerBeat(moment.meter) === 3 ? (moment.bpm * 2) / 3 : moment.bpm,
   }))
-  return { text, barCount, seconds: clock.seconds, beats: bars.map((bar) => bar.beats), plays: clock.plays, moments, start }
+  // A pickup fills less than its written measure: keep the beat its meter
+  // gives it and count only the beats it really reaches (a one-quarter
+  // anacrusis in 4/4 is one beat, not four squeezed into that quarter).
+  const realBeats = slice.map((bar, index) => {
+    const full = fullBeats[index] ?? 4
+    const actual = ticks[index] ?? 0
+    const measure = fullTicks[index] ?? 0
+    if (!(actual > 0) || !(measure > 0)) return full
+    const covered = Math.min(1, actual / measure) * full
+    return Math.max(1, Math.min(full, Math.ceil(covered - 1e-6)))
+  })
+  const beatSeconds = clock.seconds.map((seconds, index) => {
+    const plays = clock.plays[index] ?? 1
+    const perPlay = plays > 0 ? seconds / plays : 0
+    const actual = ticks[index] ?? 0
+    const measure = fullTicks[index] ?? 0
+    const scale = actual > 0 && measure > 0 ? measure / actual : 1
+    return (perPlay * scale) / Math.max(1, fullBeats[index] ?? 4)
+  })
+  return {
+    text,
+    barCount,
+    seconds: clock.seconds,
+    beats: realBeats,
+    beatSeconds,
+    plays: clock.plays,
+    moments,
+    start,
+  }
 }
 
 /** Seconds of one drawn system, indexed from the excerpt's first bar. */
@@ -104,22 +141,22 @@ function barStart(seconds: readonly number[], bar: number): number {
  * The beat rail's position, on the same clock as the band.
  *
  * `seconds[i]` is the whole page time of bar `i`, so a bar with repeats holds
- * the page while its beats cycle once per play. That keeps the click resetting
- * to 1 exactly when the band reaches the next bar, and honours the bar's time
- * signature instead of a song-wide count. `t` is the linear playhead, never a
- * fraction of the scroll.
+ * the page while its beats cycle once per play. `beatSeconds[i]` is the
+ * duration of one click beat as the bar's time signature writes it, which is
+ * what keeps a pickup honest: the bar is shorter, its beat is not, so the
+ * count stops on the beats the bar really has instead of squeezing a full
+ * measure into it. `t` is the linear playhead, never a fraction of the scroll.
  *
- * `anchor` is where this bar entered the rendered page (defaults to its true
- * barline). The band changes bar on the scroll clock's update, which can land
- * inside the new bar; anchoring the first beat there makes the rail read 1 on
- * the same frame the band moves, instead of arriving already on beat 2.
+ * The beat is measured from the bar's true start in the score clock, never
+ * from the first time the page happened to paint that bar: dragging into the
+ * middle of a bar has to read the beat that is sounding there.
  */
 export function scoreRailAt(
   seconds: readonly number[],
   beats: readonly number[],
   plays: readonly number[],
   t: number,
-  anchor?: number,
+  beatSeconds: readonly number[] = [],
 ): ScoreRail {
   const bar = barAt(seconds, t)
   const firstBeats = Math.max(1, Math.round(beats[0] ?? 4))
@@ -128,8 +165,10 @@ export function scoreRailAt(
   const passes = Math.max(1, Math.round(plays[bar] ?? 1))
   const duration = seconds[bar] ?? 0
   if (!(duration > 0)) return { bar, beat: 0, beats: beatsInBar }
-  const offset = Math.max(0, t - (anchor ?? barStart(seconds, bar)))
+  const beatDur = beatSeconds[bar] && beatSeconds[bar]! > 0
+    ? beatSeconds[bar]!
+    : duration / (beatsInBar * passes)
   const cycles = beatsInBar * passes
-  const index = Math.max(0, Math.min(cycles - 1, Math.floor((offset / duration) * cycles)))
+  const index = Math.max(0, Math.min(cycles - 1, Math.floor((t - barStart(seconds, bar)) / beatDur)))
   return { bar, beat: index % beatsInBar, beats: beatsInBar }
 }

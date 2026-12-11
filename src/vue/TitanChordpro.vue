@@ -323,6 +323,7 @@ const {
   scrollRoom,
   mul,
   progress,
+  clock: songClock,
   etaLabel,
   idle,
   setSubPixel,
@@ -1472,7 +1473,7 @@ const {
   adopt: adoptScoreTiming,
   clear: clearScoreTiming,
   momentNow: scoreMomentNow,
-} = useScoreRail({ scoreReading, progress, moments: scoreMoments, fallbackBeat: met.beat, fallbackBeats: met.bar })
+} = useScoreRail({ scoreReading, clock: songClock, scrolling, moments: scoreMoments, fallbackBeat: met.beat, fallbackBeats: met.bar })
 watch(songKey, () => met.loadBpm())
 followNow = () => met.follow.value
 metRunningNow = () => met.running.value
