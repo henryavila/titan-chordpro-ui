@@ -41,6 +41,7 @@ vi.mock('../../src/vue/chart/score-timing', () => ({
   systemSeconds: vi.fn(() => 0),
   systemPlays: vi.fn(() => 0),
   barAt: vi.fn(() => -1),
+  scoreRailAt: vi.fn(() => ({ bar: -1, beat: 0, beats: 4, index: 0 })),
 }))
 
 import { exportExcerptAudio } from '../../src/vue/chart/export-audio'

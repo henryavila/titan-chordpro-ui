@@ -34,6 +34,7 @@ import {
   typeScale,
   usesFlats,
   adjustScrollMultiplier,
+  readingRollEnabled,
   writeMeta,
   writeStrumPatterns,
   AUDIO_ART_DEFAULT_PX,
@@ -131,6 +132,7 @@ import { useEditSession } from './use/useEditSession'
 import { useExport } from './use/useExport'
 import { useNotationPrefs } from './use/useNotationPrefs'
 import { useScoreReading, songListenPlaying, SONG_LISTEN_OFF_LABEL } from './use/useScoreReading'
+import { useScoreRail } from './use/useScoreRail'
 import { mediaSessionArtwork, useMediaSession } from './use/useMediaSession'
 import { defaultArt } from './assets/default-art'
 import type { TitanChordproProps, EditMode, RehearsalFocus, WriteMode } from './public'
@@ -284,7 +286,6 @@ const scoreReadingFlag = ref(false)
 const scoreZoom = ref(0)
 const scoreClockReady = ref(false)
 const loadedBars = ref<number | null>(null)
-const scoreSeconds = ref<number[]>([])
 const scoreMoments = ref<ScoreMoment[]>([])
 const knownScoreBars = ref<Record<string, number>>({})
 const scoreLiveBpm = ref<number | null>(null)
@@ -322,6 +323,7 @@ const {
   scrollRoom,
   mul,
   progress,
+  clock: songClock,
   etaLabel,
   idle,
   setSubPixel,
@@ -704,14 +706,20 @@ const isEmpty = computed(() => !isLoading.value && !liveSource.value.trim())
 const isPopulated = computed(() => !isLoading.value && !isEmpty.value && !fatal.value)
 /**
  * Hard gate: no `{duration:}`, no auto-scroll. A BPM and unmarked chords are
- * not a duration. A chart that fits the frame also has nowhere to go. The
- * button stays live while the scroll runs — that is the only way to stop it.
+ * not a duration. A chart that fits the frame also has nowhere to go — except
+ * in the Partitura reading, where Rolar also drives the bar band and its
+ * repeats, so it stays live and simply stops scrolling. The button stays live
+ * while the scroll runs — that is the only way to stop it.
  */
 const hasDuration = computed(() => hasSongDuration(parsed.value.meta.duration))
 const canScroll = computed(() => {
   if (songListenPlaying.value) return false
-  if (scoreReadingFlag.value) return scoreClockReady.value && scrollRoom.value > 1
-  return hasDuration.value && scrollRoom.value > 1
+  return readingRollEnabled({
+    scoreReading: scoreReadingFlag.value,
+    scoreClockReady: scoreClockReady.value,
+    hasDuration: hasDuration.value,
+    scrollRoom: scrollRoom.value,
+  })
 })
 canScrollNow = () => canScroll.value
 watch(songListenPlaying, (on) => { if (on && scrolling.value) stopScroll() })
@@ -1457,6 +1465,16 @@ const met = useMetronome({
   liveRate: mul,
 })
 metBind = met
+const {
+  seconds: scoreSeconds,
+  barIndex: scoreBarIndex,
+  beatOrdinal: scoreBeatOrdinal,
+  beat: railBeat,
+  beats: railBeats,
+  adopt: adoptScoreTiming,
+  clear: clearScoreTiming,
+  momentNow: scoreMomentNow,
+} = useScoreRail({ scoreReading, clock: songClock, scrolling, moments: scoreMoments, fallbackBeat: met.beat, fallbackBeats: met.bar })
 watch(songKey, () => met.loadBpm())
 followNow = () => met.follow.value
 metRunningNow = () => met.running.value
@@ -1475,7 +1493,7 @@ const scrollTitle = computed(() => {
   if (scrollOff.value) {
     if (scoreReading.value && !scoreClockReady.value) return 'Abrindo a partitura — a rolagem espera o tempo da música'
     if (!scoreReading.value && !hasDuration.value) return 'Sem duração na cifra — a rolagem precisa de {duration:}'
-    return songListenPlaying.value ? SONG_LISTEN_OFF_LABEL : scoreReading.value ? 'A partitura cabe na tela — não há o que rolar' : 'A cifra inteira cabe na tela — não há o que rolar'
+    return songListenPlaying.value ? SONG_LISTEN_OFF_LABEL : 'A cifra inteira cabe na tela — não há o que rolar'
   }
   if (
     met.follow.value &&
@@ -1799,11 +1817,11 @@ function onScoreTiming(payload: ScoreTiming) {
   const songText = song && 'text' in song && typeof song.text === 'string' ? song.text : ''
   if (!song || songText !== payload.text) {
     scoreClockReady.value = false
-    scoreSeconds.value = []
+    clearScoreTiming()
     scoreMoments.value = []
     return
   }
-  scoreSeconds.value = payload.seconds
+  adoptScoreTiming(payload)
   scoreMoments.value = payload.moments
   scoreClockReady.value = payload.seconds.some((sec) => sec > 0)
   void nextTick(() => {
@@ -1812,24 +1830,6 @@ function onScoreTiming(payload: ScoreTiming) {
     if (scrolling.value) reseatScroll()
   })
 }
-
-function scoreMomentNow(): ScoreMoment | null {
-  const list = scoreMoments.value
-  if (!scoreReading.value || !list.length) return null
-  const total = scoreSeconds.value.reduce((sum, sec) => sum + sec, 0)
-  const t = total > 0 ? progress.value * total : 0
-  let current = list[0]!
-  for (const moment of list) {
-    if (moment.at <= t + 1e-4) current = moment
-    else break
-  }
-  return current
-}
-
-const scorePlayhead = computed(() => {
-  const total = scoreReading.value && progress.value > 0 ? scoreSeconds.value.reduce((sum, sec) => sum + sec, 0) : 0
-  return total > 0 ? progress.value * total : 0
-})
 
 function toggleNashville() {
   if (!hasKey.value) return
@@ -2714,7 +2714,7 @@ function syncHeadH() {
 
 watch(hostSource, () => {
   loadedBars.value = null
-  scoreSeconds.value = []
+  clearScoreTiming()
   scoreMoments.value = []
   scoreClockReady.value = false
   syncHostSource()
@@ -2947,7 +2947,8 @@ defineExpose({
           :insert-items="isEdit ? insertItems : []"
           :song-score="scoreReading"
           :score-zoom="scoreZoom"
-          :score-playhead="scorePlayhead"
+          :score-bar="scoreBarIndex"
+          :score-beat="scoreBeatOrdinal"
           :transpose="viewSemis"
           :flats="flats"
           @update:score-zoom="scoreZoom = $event"
@@ -3321,10 +3322,10 @@ defineExpose({
       <span v-if="met.countIn.value" data-met-countin class="titan-chordpro-met-entrada">entrada</span>
       <span data-met-bpm class="titan-chordpro-met-bpm">{{ met.bpm.value }}</span>
       <span
-        v-for="n in met.bar.value"
+        v-for="n in railBeats"
         :key="n"
         class="titan-chordpro-met-beat"
-        :class="{ 'is-now': met.beat.value === n - 1, 'is-one': n === 1 }"
+        :class="{ 'is-now': railBeat === n - 1, 'is-one': n === 1 }"
       >{{ n }}</span>
     </button>
 

@@ -63,6 +63,10 @@ describe('score clock', () => {
     // Bar 0: 2 s at 120, then 4 s at the 60 carried from bar 1.
     expect(clock.seconds.map((sec) => Math.round(sec * 100) / 100)).toEqual([6, 8, 4])
     expect(clock.plays).toEqual([2, 2, 1])
+    // Beat marks are offsets inside the bar, so bar 1 starts its own count at
+    // 0 even though it sounds six seconds into the page.
+    expect(clock.beatMarks[0]!.map((mark) => mark.at)).toEqual([0, 0.5, 1, 1.5, 2, 3, 4, 5])
+    expect(clock.beatMarks[1]!.map((mark) => mark.at)).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
     // Linear page time: the second play of bar 0 starts after its first 2 s.
     expect(clock.moments).toEqual([
       { at: 0, bpm: 120, beats: 4, meter: '4/4' },
@@ -76,6 +80,34 @@ describe('score clock', () => {
     const clock = scoreClock(bars, 120, [0, 2])
     expect(clock.seconds.map((sec) => Math.round(sec * 100) / 100)).toEqual([2, 0, 2])
     expect(clock.plays).toEqual([1, 0, 1])
+    expect(clock.beatMarks[1]).toEqual([])
+  })
+
+  it('places beat marks on the tempo steps, not on an average beat', () => {
+    const ticks = SCORE_TICKS_PER_QUARTER * 4
+    const clock = scoreClock([bar(ticks, [{ ratio: 0.5, bpm: 60 }])], 120)
+    // 2s for the first half at 120, 4s for the second at 60: beats 3 and 4
+    // start at 1s and 2s, not at 1.5s and 2.25s as equal thirds would.
+    expect(clock.beatMarks[0]!.map((mark) => mark.at)).toEqual([0, 0.5, 1, 2])
+    expect(clock.beatMarks[0]!.map((mark) => mark.beat)).toEqual([0, 1, 2, 3])
+  })
+
+  it('restarts beat 1 at each pass and follows that pass tempo', () => {
+    const ticks = SCORE_TICKS_PER_QUARTER * 4
+    const bars = [bar(ticks), bar(ticks, [{ ratio: 0, bpm: 60 }])]
+    const clock = scoreClock(bars, 120, [0, 1, 0])
+    // Bar 1: 2s at 120, then 4s at the 60 carried from bar 2.
+    expect(clock.beatMarks[0]!.map((mark) => mark.at)).toEqual([0, 0.5, 1, 1.5, 2, 3, 4, 5])
+    expect(clock.beatMarks[0]!.map((mark) => mark.beat)).toEqual([0, 1, 2, 3, 0, 1, 2, 3])
+  })
+
+  it('uses the written beat unit for a fractional pickup', () => {
+    const quarter = SCORE_TICKS_PER_QUARTER
+    // Three quarters of a 4/4 bar: three beats, at the written quarter length.
+    const pickup = { ticks: quarter * 3, beats: 3, meter: '4/4', beatTicks: quarter }
+    const clock = scoreClock([pickup], 120)
+    expect(clock.seconds[0]).toBeCloseTo(1.5)
+    expect(clock.beatMarks[0]!.map((mark) => mark.at)).toEqual([0, 0.5, 1])
   })
 
   it('places moments of repeated plays in linear time, sorted', () => {

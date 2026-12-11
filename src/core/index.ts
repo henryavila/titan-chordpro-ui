@@ -101,7 +101,8 @@ export { exportCho, exportChoFile, patchMeta } from './export-cho'
 export type { ExportChoOptions } from './export-cho'
 export { EXPORT_MIME, textExportedFile } from './exported-file'
 export type { ExportedFile, ExportKind } from './exported-file'
-export { calcScrollSpeed, adjustScrollSpeed, adjustScrollMultiplier } from './scroll'
+export { calcScrollSpeed, adjustScrollSpeed, adjustScrollMultiplier, readingRollEnabled } from './scroll'
+export type { ReadingRollGate } from './scroll'
 export {
   ANCHOR_RAMP,
   ANCHOR_RATIO,
@@ -417,4 +418,4 @@ export type { SaveStrumPresetPayload, StrumPreset } from './strum-presets'
 export { inlineScoreFormat, isAlphaTexScore, isInlineScore, isScoreReference, readAlphaTexScore, readScoreReference, resolveScoreSource, writeScoreReference, scoreAutoScale, isTabRhythm, songScoreBlock } from './score-reference'
 export type { AlphaTexScore, InlineScoreFormat, ScoreReference, ScoreSource, TabRhythm } from './score-reference'
 export { SCORE_TICKS_PER_QUARTER, scoreClock } from './score-clock'
-export type { ScoreBarClock, ScoreMoment, ScoreTempoChange } from './score-clock'
+export type { ScoreBarClock, ScoreBeatMark, ScoreMoment, ScoreTempoChange } from './score-clock'

@@ -16,7 +16,7 @@ import ScoreZoom from './ScoreZoom.vue'
 import ScoreOptionsMenu from './ScoreOptionsMenu.vue'
 import ScorePlayerBar from './ScorePlayerBar.vue'
 import { downloadScoreFile } from './download-score'
-import { systemPlays, systemSeconds, barAt, timingFromScore, type ScoreTiming } from './score-timing'
+import { systemPlays, systemSeconds, timingFromScore, type ScoreTiming } from './score-timing'
 import type { NoteNameFormat } from '../public'
 
 const props = withDefaults(
@@ -45,8 +45,10 @@ const props = withDefaults(
     zoom?: number
     /** Host switch for the Ouvir bar (`capabilities.player`). On unless `false`. */
     canListen?: boolean
-    /** Linear page time in seconds (`progress × total`). The band follows it. */
-    playhead?: number
+    /** Excerpt bar under the score clock (integer), 0-based; -1 before the top. */
+    bar?: number
+    /** Whole click beats played (integer, monotonic); the band's musical position. */
+    beat?: number
   }>(),
   { canListen: true },
 )
@@ -142,15 +144,14 @@ const layoutName = computed(() =>
     : !props.preview && fileBreak.value ? 'file-break' : undefined)
 const originalKeyNote = computed(() => !loading.value && !error.value && (props.transpose ?? 0) !== 0 && (view.value === 'tab' || combinedEffective.value))
 const noteLaneHeight = (system: NotationSystem) => `${(system.noteNames.reduce((max, name) => Math.max(max, name.row), 0) + 1) * 20}px`
-/** Master bar (1-based) holding the linear playhead, or -1 at/below the top. */
+/** Master bar (1-based) holding the score clock, or -1 at/below the top. */
 const currentMasterBar = computed(() => {
   if (!props.lockScore) return -1
   // While Ouvir is open the strip and markers follow the player, not Rolar;
-  // closing the bar drops the cursor and hands them back to the Rolar playhead.
+  // closing the bar drops the cursor and hands them back to the Rolar clock.
   if (playback.barOpen.value && playback.cursorBar.value > 0) return playback.cursorBar.value
-  const t = props.playhead ?? 0
-  const excerpt = barAt(barSeconds, t)
-  if (excerpt < 0 || !reference) return -1
+  const excerpt = props.bar ?? -1
+  if (excerpt < 0 || excerpt >= barSeconds.value.length || !reference) return -1
   return reference.start + excerpt
 })
 function bandFor(system: NotationSystem): { left: number; width: number } | null {
@@ -186,7 +187,7 @@ function captionsFor(system: NotationSystem): { items: CaptionItem[]; height: st
 }
 let score: model.Score | null = null
 let reference: ScoreReference | null = null
-let barSeconds: number[] = []
+const barSeconds = ref<number[]>([])
 let barPlays: number[] = []
 let published: ScoreTiming | null = null
 const systems = ref<NotationSystem[]>([])
@@ -228,7 +229,7 @@ async function redraw() {
     systems.value = reference
       ? rendered.map((system) => ({
           ...system,
-          seconds: systemSeconds(barSeconds, reference!.start, system.first, system.last),
+          seconds: systemSeconds(barSeconds.value, reference!.start, system.first, system.last),
           plays: systemPlays(barPlays, reference!.start, system.first, system.last),
         }))
       : rendered
@@ -248,7 +249,7 @@ async function load() {
   abort?.abort()
   score = null
   reference = null
-  barSeconds = []
+  barSeconds.value = []
   barPlays = []
   published = null
   systems.value = []
@@ -282,7 +283,7 @@ async function load() {
       if (disposed || ticket !== generation || !host.value) return
       const timing = timingFromScore(loaded, props.text, reference.start, reference.end, await playOrder(loaded))
       if (disposed || ticket !== generation || !host.value) return
-      barSeconds = timing.seconds
+      barSeconds.value = timing.seconds
       barPlays = timing.plays
       published = timing
     }
@@ -706,7 +707,7 @@ defineExpose({
           <span v-for="(name, n) in system.noteNames" :key="n" class="titan-chordpro-note-name" :style="{ left: `${name.x}px`, top: `${name.row * 20}px` }">{{ name.text }}</span>
         </div>
         <div v-if="lockScore && bandFor(system)" class="titan-chordpro-notation-staff">
-          <div class="titan-chordpro-score-band" data-score-band :style="{ left: `${bandFor(system)!.left}px`, width: `${bandFor(system)!.width}px` }" />
+          <div class="titan-chordpro-score-band" data-score-band :data-score-bar="props.bar ?? -1" :data-score-beat="props.beat ?? -1" :style="{ left: `${bandFor(system)!.left}px`, width: `${bandFor(system)!.width}px` }" />
           <div class="titan-chordpro-notation-drawing" v-html="system.content" />
         </div>
         <div v-else v-html="system.content" />
