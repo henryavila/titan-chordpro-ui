@@ -4778,7 +4778,7 @@ div.titan-chordpro-head-id {
  * `--titan-chordpro-listen-top`), so the page follow never slides ❚❚ under
  * the header where the tap cannot land, and never covers Tom/Capo either.
  * z-11 sits above the notation (cursor z-2) and below the identity chrome
- * (z-12), the song head control (z-13), the beat count (z-15) and the sheets. */
+ * (z-12), the song head control (z-12, below the chrome in source order), the beat count (z-15) and the sheets. */
 .titan-chordpro-listen {
   position: sticky;
   top: var(--titan-chordpro-listen-top, 0px);
