@@ -11,12 +11,13 @@ import { metronomePulseHit, useMetronome } from '../../src/vue/use/useMetronome'
 beforeEach(() => vi.useFakeTimers({ toFake: ['performance', 'requestAnimationFrame', 'cancelAnimationFrame'] }))
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
 
-it('a real scroll event reanchors the score click even when dragged forward within the sounding beat', async () => {
+it('a real scroll event reanchors the score click even when dragged forward across a beat mark', async () => {
   const score = await loadNotation(new Uint8Array(readFileSync('fixtures/notation/full-song.gp')))
   const timing = timingFromScore(score, '', 1, undefined, await playOrder(score))
   const total = timing.seconds.reduce((a, b) => a + b, 0)
   const nextBeat = timing.beatMarks![0]![1]!.at
-  const target = nextBeat * 0.6
+  const target = nextBeat * 1.2
+  const followingBeat = timing.beatMarks![0]![2]!.at
   const el = document.createElement('div')
   const system = document.createElement('div')
   system.dataset.scoreSystem = ''
@@ -63,10 +64,10 @@ it('a real scroll event reanchors the score click even when dragged forward with
     vi.advanceTimersByTime(16)
     expect(played).toHaveLength(0)
     expect(metronomePulseHit(true, met.beat.value, met.beatClock.value)).toBe('')
-    vi.advanceTimersByTime(Math.ceil((nextBeat - target) * 1000))
+    vi.advanceTimersByTime(Math.ceil((followingBeat - target) * 1000))
     expect(played).toHaveLength(1)
-    expect(played[0]! - 32).toBeGreaterThanOrEqual((nextBeat - target) * 1000 - 16)
-    expect(played[0]! - 32).toBeLessThanOrEqual((nextBeat - target) * 1000 + 16)
-    expect(met.beat.value).toBe(1)
+    expect(played[0]! - 32).toBeGreaterThanOrEqual((followingBeat - target) * 1000 - 16)
+    expect(played[0]! - 32).toBeLessThanOrEqual((followingBeat - target) * 1000 + 16)
+    expect(met.beat.value).toBe(2)
   } finally { met.dispose(); scroll.stopScroll() }
 })

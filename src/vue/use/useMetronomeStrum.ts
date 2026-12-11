@@ -4,11 +4,12 @@ import type { useMetronome } from './useMetronome'
 import type { useStrumSound } from './useStrumSound'
 import { effectiveChannels, strumAudibleDuringRun } from './rehearsal-audio'
 
-/** Feed the unchanged Cifra scheduler only while the free clock owns playback. */
+/** Feed the Cifra/Letra batida scheduler; whole-song Partitura never plays strums. */
 export function useMetronomeStrum(deps: {
   met: ReturnType<typeof useMetronome>
   strumSound: ReturnType<typeof useStrumSound>
   strumPattern: Ref<StrumPattern | null | undefined>
+  scoreReading?: Ref<boolean>
 }) {
   watch(
     () => deps.met.running.value,
@@ -16,13 +17,14 @@ export function useMetronomeStrum(deps: {
       // Starting the metronome is a user gesture — unlock AudioContext here so
       // the first strum is not stuck behind a pending resume(). Silent Rolar
       // must not arm the kit.
-      if (on && !deps.met.runSilent.value && deps.strumSound.enabled.value) void deps.strumSound.arm()
+      if (on && !deps.scoreReading?.value && !deps.met.runSilent.value && deps.strumSound.enabled.value) void deps.strumSound.arm()
     },
   )
   watch(
     [
       () => deps.met.beatClock.value,
       () => deps.met.scoreDriven.value,
+      () => deps.scoreReading?.value,
       () => deps.met.running.value,
       () => deps.met.bpm.value,
       () => deps.met.runSilent.value,
@@ -36,7 +38,7 @@ export function useMetronomeStrum(deps: {
         if (!deps.strumSound.previewRunning.value) deps.strumSound.reset()
         return
       }
-      if (deps.met.scoreDriven.value) {
+      if (deps.scoreReading?.value || deps.met.scoreDriven.value) {
         deps.strumSound.reset()
         return
       }

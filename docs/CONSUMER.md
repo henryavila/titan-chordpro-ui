@@ -666,7 +666,7 @@ Nashville e os comentários de ensaio ficam na barra (desktop) ou no menu Mais
 |---|---|---|
 | `lens` | `none` \| `letra` \| `nashville` | Projeção ao abrir. `letra` = só a letra. `none` = cifra. Omitir = última escolha do aparelho |
 | `hideComments` | `boolean` | Esconde `{c:}` de ensaio **só** na leitura |
-| `rehearsalFocus` | `off` \| `batida` | Perfil de chrome **Ensaio Batida** (strip + som da batida no Rolar). Ortogonal a `lens`. Reseta ao trocar de música no setlist, salvo se o host mantiver a prop. |
+| `rehearsalFocus` | `off` \| `batida` | Perfil **Ensaio Batida** (faixa de setas + som da batida no Rolar; na leitura Partitura, sem faixa e com click da pauta). Ortogonal a `lens`. Reseta ao trocar de música no setlist, salvo se o host mantiver a prop. |
 
 `lens` / `hideComments` sobrevivem à troca de música no ensaio (`songs`) e emitem
 `update:lens` / `update:hideComments` (dá para `v-model:lens`). `rehearsalFocus`
@@ -676,7 +676,13 @@ emite `update:rehearsalFocus`. O músico ainda pode mudar pelo interruptor. O
 **Som no ensaio:** no painel Metrônomo a **Fonte** é `Mudo | Click | Batida`
 (prefs `metSound` / `metStrumSound`). O botão **Rolar** fora do Ensaio Batida
 sobe o relógio **sem áudio**, para a Fonte de prática não vazar no palco. Para
-ouvir batida ao rolar: entre em **Ensaio batida** ou inicie pelo metrônomo.
+ouvir batida ao rolar na Cifra ou Letra: entre em **Ensaio batida** ou inicie pelo metrônomo.
+Na leitura **Partitura** da música inteira não há botão Batida, faixa de setas
+nem som de batida. A fonte Batida salva passa a tocar **Click** no tempo da
+pauta, tanto no Ensaio (rotulado **Ensaio com click**) quanto ao iniciar pelo
+painel do metrônomo com a rolagem vinculada. O painel oferece apenas Mudo e
+Click nessa leitura. Ao voltar para Cifra ou Letra, a fonte Batida e a escolha
+de mostrar ou esconder a faixa voltam como estavam.
 
 **Pulso visual:** a coluna 1–2–3–4 à esquerda marca o tempo do compasso. No
 painel, **Faixa do título** faz a barra acender no tempo e apagar no

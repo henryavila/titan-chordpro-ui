@@ -1464,6 +1464,7 @@ const met = useMetronome({
   liveBeats: scoreLiveBeats,
   liveRate: mul,
   scoreSource: () => scoreMetronomeSource(),
+  clickEnabled: (sound) => sound || (scoreReading.value && strumSound.enabled.value),
 })
 metBind = met
 const {
@@ -1485,9 +1486,9 @@ const strumSound = useStrumSound()
 startLinkedNow = () => {
   const silent = shouldRollSilent(rehearsalFocus.value)
   if (!silent) {
-    applySoundSource(scoreReading.value ? 'click' : 'batida', false)
+    applySoundSource('batida', false)
     strumOn.value = true
-    if (strumSound.enabled.value) void strumSound.arm()
+    if (!scoreReading.value && strumSound.enabled.value) void strumSound.arm()
   }
   met.start({ silent })
 }
@@ -1515,7 +1516,7 @@ watch(
   },
   { immediate: true },
 )
-useMetronomeStrum({ met, strumSound, strumPattern })
+useMetronomeStrum({ met, strumSound, strumPattern, scoreReading })
 
 /**
  * Count-in is already a start: the chart has not moved yet, but Rolar has
@@ -1694,7 +1695,7 @@ function setRehearsalFocus(next: RehearsalFocus) {
       strumOn: strumOn.value,
     }
     rehearsalFocus.value = 'batida'
-    applySoundSource(scoreReading.value ? 'click' : 'batida', false)
+    applySoundSource('batida', false)
     strumOn.value = true
   } else {
     rehearsalFocus.value = 'off'
@@ -1707,10 +1708,6 @@ function setRehearsalFocus(next: RehearsalFocus) {
   }
   emit('update:rehearsalFocus', rehearsalFocus.value)
 }
-
-watch(scoreReading, () => {
-  if (rehearsalFocus.value === 'batida') applySoundSource(scoreReading.value ? 'click' : 'batida', false)
-})
 
 function toggleEnsaioBatida() {
   setRehearsalFocus(rehearsalFocus.value === 'batida' ? 'off' : 'batida')
@@ -3299,8 +3296,8 @@ defineExpose({
       :bar="met.bar.value"
       :chart-bpm="met.chartBpm.value"
       :overridden="met.userBpm.value !== null"
-      :sound="met.sound.value"
-      :has-strum="hasStrum"
+      :sound="met.sound.value || (scoreReading && strumSound.enabled.value)"
+      :has-strum="hasStrum && !scoreReading"
       :strum-sound="strumSound.enabled.value"
       :pulse-head="met.pulseHead.value"
       :follow="met.follow.value"

@@ -1,4 +1,4 @@
-import { computed, ref, type Ref } from 'vue'
+import { computed, ref, watch, type Ref } from 'vue'
 import { beatsPerBar, sheetBpm, STORE_KEYS, readStoredJson as readJson, writeStoredJson as writeJson } from '@henryavila/titan-chordpro-ui'
 import type { ChartStore } from '@henryavila/titan-chordpro-ui'
 
@@ -45,6 +45,8 @@ export type MetronomeOpts = {
   liveRate?: Ref<number>
   /** Present only while the Partitura playhead moves; count-in stays free-running. */
   scoreSource?: () => ScoreBeatSource | null
+  /** Reading-specific sound projection; saved sound preferences stay intact. */
+  clickEnabled?: (sound: boolean) => boolean
 }
 
 /**
@@ -81,6 +83,7 @@ export function useMetronome(opts: MetronomeOpts) {
   const scoreDriven = ref(false)
   /** Off until the panel arms it. Rolar still starts the pulse and the count-in. */
   const sound = ref(false)
+  const audibleSound = computed(() => opts.clickEnabled?.(sound.value) ?? sound.value)
   /**
    * This run plays no click (and the viewer should mute strum too).
    * Used when Rolar starts a linked clock outside Ensaio Batida so practice
@@ -156,7 +159,7 @@ export function useMetronome(opts: MetronomeOpts) {
     }
     if (due >= 0) {
       scoreLast = due
-      if (sound.value && !runSilent.value) click(source.marks[due]!.beat === 0)
+      if (audibleSound.value && !runSilent.value) click(source.marks[due]!.beat === 0)
     }
     const current = Math.max(0, scoreNext - 1)
     beat.value = source.marks[current]!.beat
@@ -200,6 +203,10 @@ export function useMetronome(opts: MetronomeOpts) {
       actx = null
     }
   }
+
+  const stopSoundWatch = watch(audibleSound, () => {
+    if (audibleSound.value && running.value && !runSilent.value) ensureAudio()
+  })
 
   function click(accent: boolean) {
     const c = actx
@@ -250,7 +257,7 @@ export function useMetronome(opts: MetronomeOpts) {
     }
     if (now >= nextAt) {
       const b = idx % bar.value
-      if (sound.value && !runSilent.value) click(b === 0)
+      if (audibleSound.value && !runSilent.value) click(b === 0)
       if (followAt >= 0) countIn.value = followAt - idx
       idx++
       // Schedule from the instant the beat was due, unless we fell a whole
@@ -273,7 +280,7 @@ export function useMetronome(opts: MetronomeOpts) {
     releaseScore()
     idx = 0
     nextAt = performance.now()
-    if (sound.value && !runSilent.value) ensureAudio()
+    if (audibleSound.value && !runSilent.value) ensureAudio()
     running.value = true
     beat.value = 0
     beatClock.value = 0
@@ -318,7 +325,7 @@ export function useMetronome(opts: MetronomeOpts) {
   /** Apply Fonte prefs without toggling. */
   function setSound(on: boolean) {
     sound.value = on
-    if (on && running.value && !runSilent.value) ensureAudio()
+    if (audibleSound.value && running.value && !runSilent.value) ensureAudio()
   }
 
   function nudgeBpm(delta: number) {
@@ -367,7 +374,7 @@ export function useMetronome(opts: MetronomeOpts) {
 
   function toggleSound() {
     sound.value = !sound.value
-    if (sound.value && running.value) ensureAudio()
+    if (audibleSound.value && running.value) ensureAudio()
   }
 
   function toggleCountIn() {
@@ -379,6 +386,7 @@ export function useMetronome(opts: MetronomeOpts) {
   }
 
   function dispose() {
+    stopSoundWatch()
     stop()
     if (actx) {
       try {

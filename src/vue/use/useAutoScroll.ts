@@ -435,7 +435,8 @@ export function useAutoScroll(opts: UseAutoScrollOpts) {
    *
    * Audio: outside Ensaio Batida, linked Rolar always starts silent so practice
    * Fonte (Batida/Click) does not leak onto the stage. Inside Ensaio Batida,
-   * Rolar inherits Batida sound. That choice is `startLinked`, not this clock.
+   * Rolar inherits Batida sound, except in whole-song Partitura, which plays
+   * the score-driven click. That choice is `startLinked`, not this clock.
    */
   function toggleScroll() {
     if (scrolling.value || (opts.follow() && opts.metRunning())) {

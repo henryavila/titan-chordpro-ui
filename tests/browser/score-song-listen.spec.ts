@@ -253,32 +253,13 @@ test('ouvir the whole song: faixas mute the reading track and the page follows t
   // The pause travels to the synth worker and back; under a parallel gate
   // that round trip can take seconds, so the budget is generous — the state
   // itself is still what the poll waits for.
-  // ALPHATAB-L4 fix 6: with the batida strip open the sticky bar parks below
-  // it, so the tap must land on ❚❚ itself — never on the strip covering it.
-  // Hit-test with elementFromPoint, then a real pointer click (no
-  // evaluate(el.click()) bypass) proves a finger pauses with a batida visible.
-  await page.locator('[data-strum-btn]').click()
-  await expect(page.locator('[data-strum-dock]')).toBeVisible()
+  // Partitura has no batida controls; a real finger must still hit ❚❚.
+  await expect(page.locator('[data-strum-btn], [data-strum-more], [data-strum-dock]')).toHaveCount(0)
   const pauseBtn = bar.getByRole('button', { name: 'Pausar' })
   await expect(pauseBtn).toBeVisible()
   await expect
     .poll(async () => bar.getAttribute('data-listen-state'), { timeout: 5000 })
     .toBe('playing')
-  const stack = await page.evaluate(() => {
-    const toolbar = document.querySelector('[role="toolbar"][aria-label="Ouvir a partitura"]') as HTMLElement | null
-    const chrome = document.querySelector('.titan-chordpro-chrome') as HTMLElement | null
-    const dock = document.querySelector('[data-strum-dock]') as HTMLElement | null
-    const barRect = toolbar?.getBoundingClientRect()
-    const chromeRect = chrome?.getBoundingClientRect()
-    const dockRect = dock?.getBoundingClientRect()
-    return { barTop: barRect?.top ?? -1, chromeBottom: chromeRect?.bottom ?? -1, dockBottom: dockRect?.bottom ?? -1 }
-  })
-  expect(stack.barTop, `bar top ${stack.barTop} must clear the chrome bottom ${stack.chromeBottom}`).toBeGreaterThanOrEqual(
-    stack.chromeBottom - 2,
-  )
-  expect(stack.barTop, `bar top ${stack.barTop} must clear the batida dock bottom ${stack.dockBottom}`).toBeGreaterThanOrEqual(
-    stack.dockBottom - 2,
-  )
   const hit = await pauseBtn.evaluate((el) => {
     const r = el.getBoundingClientRect()
     const x = r.left + r.width / 2
@@ -757,4 +738,43 @@ test('the follow parks the cursor below the sticky Ouvir bar on phones', async (
   }
 
   expect(errors).toEqual([])
+})
+
+// The strip still exists in Cifra. Keep its stacking contract on a solo card.
+test('Cifra solo Ouvir bar parks below the open batida strip and pause receives a real click', async ({ page }) => {
+  await page.goto('/?chart=song-excerpt&strum=1')
+  await expect(page.locator('[data-titan-chordpro-reading]')).toHaveAttribute('data-titan-chordpro-reading', 'cifra')
+  await expect(page.locator('.titan-chordpro-notation-paper svg').first()).toBeVisible({ timeout: 30000 })
+  await page.getByRole('button', { name: 'Opções de Solo do refrão' }).click()
+  await page.locator('[data-listen]').click()
+  const bar = page.getByRole('toolbar', { name: 'Ouvir o solo' })
+  await expect(bar).toBeVisible()
+  await page.locator('[data-strum-btn]').click()
+  await expect(page.locator('[data-strum-dock]')).toBeVisible()
+  await bar.getByRole('button', { name: 'Tocar' }).click()
+  await expect(bar).toHaveAttribute('data-listen-state', 'playing', { timeout: 30000 })
+  await bar.scrollIntoViewIfNeeded()
+  const stack = await page.evaluate(() => {
+    const toolbar = document.querySelector('[role="toolbar"][aria-label="Ouvir o solo"]') as HTMLElement | null
+    const chrome = document.querySelector('.titan-chordpro-chrome') as HTMLElement | null
+    const dock = document.querySelector('[data-strum-dock]') as HTMLElement | null
+    const barRect = toolbar?.getBoundingClientRect()
+    const chromeRect = chrome?.getBoundingClientRect()
+    const dockRect = dock?.getBoundingClientRect()
+    return { barTop: barRect?.top ?? -1, chromeBottom: chromeRect?.bottom ?? -1, dockBottom: dockRect?.bottom ?? -1 }
+  })
+  expect(stack.barTop, `bar top ${stack.barTop} must clear the chrome bottom ${stack.chromeBottom}`).toBeGreaterThanOrEqual(
+    stack.chromeBottom - 2,
+  )
+  expect(stack.barTop, `bar top ${stack.barTop} must clear the batida dock bottom ${stack.dockBottom}`).toBeGreaterThanOrEqual(
+    stack.dockBottom - 2,
+  )
+  const pause = bar.getByRole('button', { name: 'Pausar' })
+  const hitsPause = await pause.evaluate(el => {
+    const r = el.getBoundingClientRect()
+    return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('button') === el
+  })
+  expect(hitsPause).toBe(true)
+  await pause.click()
+  await expect(bar).toHaveAttribute('data-listen-state', 'paused', { timeout: 15000 })
 })

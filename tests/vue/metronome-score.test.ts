@@ -171,15 +171,16 @@ it('backwards seek does not lose the next pickup downbeat or its repeated one-be
   m.dispose()
 })
 
-it('never feeds batida from score time, then restores the unchanged free-clock scheduler', async () => {
+it.each([true, false])('Partitura never feeds batida, then restores the free-clock scheduler (linked: %s)', async (linked) => {
   const { m, scoreReading } = setup()
+  m.follow.value = linked
   const strumSound = useStrumSound()
   // Spy on the boundary: no score beat may reach the batida scheduler at all.
   const sync = vi.spyOn(strumSound, 'sync')
   const scope = effectScope()
   const pattern = readStrumPatterns(readFileSync('fixtures/sda/005-tua-vontade.cho', 'utf8')).patterns[0]!
   expect(pattern.slots.length).toBeGreaterThan(0)
-  scope.run(() => useMetronomeStrum({ met: m, strumSound, strumPattern: ref(pattern) }))
+  scope.run(() => useMetronomeStrum({ met: m, strumSound, strumPattern: ref(pattern), scoreReading }))
   strumSound.enabled.value = true
   m.start()
   await nextTick()
@@ -187,7 +188,7 @@ it('never feeds batida from score time, then restores the unchanged free-clock s
     vi.advanceTimersByTime(16)
     await nextTick()
   }
-  expect(m.scoreDriven.value).toBe(true)
+  expect(m.scoreDriven.value).toBe(linked)
   expect(sync).not.toHaveBeenCalled()
   expect(strumSound.enabled.value).toBe(true) // reader preference is retained
   scoreReading.value = false
