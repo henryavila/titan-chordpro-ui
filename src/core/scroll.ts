@@ -1,3 +1,28 @@
+/** What the reader is looking at, and whether its clock has paper/time to walk. */
+export type ReadingRollGate = {
+  /** Partitura reading: the playhead also drives the bar band and its repeats. */
+  scoreReading: boolean
+  /** The score clock has real seconds for this excerpt. */
+  scoreClockReady: boolean
+  /** A `{duration:}` is present (Cifra/Letra only). */
+  hasDuration: boolean
+  /** Pixels the column has left to scroll. */
+  scrollRoom: number
+}
+
+/**
+ * Rolar is live only when it has somewhere to go.
+ *
+ * The Partitura reading is the one exception: there, Rolar is also the
+ * playhead that walks the bar band and its repeats, so it stays live on a
+ * score that fits the screen — it moves the band and simply does not scroll.
+ * Cifra/Letra still need paper and a declared duration.
+ */
+export function readingRollEnabled(gate: ReadingRollGate): boolean {
+  if (gate.scoreReading) return gate.scoreClockReady
+  return gate.hasDuration && gate.scrollRoom > 1
+}
+
 export function calcScrollSpeed(
   contentHeight: number,
   durationSeconds: number | null,

@@ -101,7 +101,8 @@ export { exportCho, exportChoFile, patchMeta } from './export-cho'
 export type { ExportChoOptions } from './export-cho'
 export { EXPORT_MIME, textExportedFile } from './exported-file'
 export type { ExportedFile, ExportKind } from './exported-file'
-export { calcScrollSpeed, adjustScrollSpeed, adjustScrollMultiplier } from './scroll'
+export { calcScrollSpeed, adjustScrollSpeed, adjustScrollMultiplier, readingRollEnabled } from './scroll'
+export type { ReadingRollGate } from './scroll'
 export {
   ANCHOR_RAMP,
   ANCHOR_RATIO,

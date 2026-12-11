@@ -41,6 +41,98 @@ test('partitura reading holds repeated bars and labels the repeated line', async
     .toBeGreaterThan(0)
 })
 
+test('Rolar stays live on a score that fits and walks the bar band', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.addInitScript(() =>
+    localStorage.setItem('titan-chordpro:user-preferences', JSON.stringify({ metCountIn: false })),
+  )
+  // Five 1/4 bars in one system: the score fits the screen, so the old gate
+  // greyed Rolar out even though the Partitura reading still has a playhead.
+  await page.goto('/?chart=song-repeat')
+  await page.getByRole('button', { name: 'Partitura da música' }).click()
+  await expect(page.locator('[data-titan-chordpro-reading]')).toHaveAttribute('data-titan-chordpro-reading', 'partitura')
+  await expect.poll(async () => page.locator('[data-score-system]').count()).toBe(1)
+  await expect
+    .poll(async () => Number(await page.locator('[data-score-system]').first().getAttribute('data-score-seconds')))
+    .toBeGreaterThan(0)
+  const roll = page.getByRole('button', { name: 'Rolar', exact: true }).first()
+  await expect(roll).toBeEnabled()
+  await expect(roll).not.toHaveAttribute('title', /cabe na tela/)
+
+  await roll.evaluate((el: HTMLButtonElement) => el.click())
+  await expect(page.getByRole('button', { name: 'Parar', exact: true }).first()).toBeVisible()
+  await expect.poll(async () => page.locator('[data-score-band]').count(), { timeout: 6000 }).toBe(1)
+
+  // The band is the playhead here: even without paper to scroll, it must walk
+  // the bars (this fixture is 1/4 at 120 BPM, so each bar is half a second).
+  const positions = new Set<number>()
+  await expect
+    .poll(
+      async () => {
+        positions.add(
+          await page.locator('[data-score-band]').evaluate((el) => parseFloat((el as HTMLElement).style.left) || 0),
+        )
+        return positions.size
+      },
+      { timeout: 8000 },
+    )
+    .toBeGreaterThan(1)
+})
+
+test('partitura rail counts the current bar from the score clock', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.addInitScript(() =>
+    localStorage.setItem('titan-chordpro:user-preferences', JSON.stringify({ metCountIn: false })),
+  )
+  // full-song.gp: 95 BPM in 4/4, so a bar is 4 × 60 / 95 ≈ 2.526s.
+  await page.goto('/?chart=song-full')
+  await page.getByRole('button', { name: 'Partitura da música' }).click()
+  await expect(page.locator('[data-titan-chordpro-reading]')).toHaveAttribute('data-titan-chordpro-reading', 'partitura')
+  await expect.poll(async () => page.locator('[data-score-system]').count()).toBeGreaterThan(2)
+  await expect
+    .poll(async () => Number(await page.locator('[data-score-system]').first().getAttribute('data-score-seconds')))
+    .toBeGreaterThan(0)
+  await page.getByRole('button', { name: 'Rolar', exact: true }).first().evaluate((el: HTMLButtonElement) => el.click())
+  await expect(page.getByRole('button', { name: 'Parar', exact: true }).first()).toBeVisible()
+  await expect(page.locator('[data-met-count]')).toBeVisible()
+  await expect(page.locator('[data-met-bpm]')).toHaveText('95')
+  await expect.poll(async () => page.locator('[data-score-band]').count(), { timeout: 6000 }).toBe(1)
+
+  const barSec = (4 * 60) / 95
+  type Sample = { bar: string; beat: number }
+  const samples: Sample[] = []
+  const until = Date.now() + barSec * 3400
+  while (Date.now() < until) {
+    const sample = await page.evaluate(() => {
+      const band = document.querySelector<HTMLElement>('[data-score-band]')
+      if (!band) return null
+      const systems = [...document.querySelectorAll('[data-score-system]')]
+      const system = band.closest('[data-score-system]')
+      const bar = `${system ? systems.indexOf(system) : -1}:${Math.round(parseFloat(band.style.left) || 0)}`
+      const cells = [...document.querySelectorAll<HTMLElement>('[data-met-count] .titan-chordpro-met-beat')]
+      return { bar, beat: cells.findIndex((cell) => cell.classList.contains('is-now')) }
+    })
+    if (sample) samples.push(sample)
+    await page.waitForTimeout(120)
+  }
+
+  expect(samples.length).toBeGreaterThan(4)
+  const firstBar = samples[0]!.bar
+  const withinFirstBar = samples.filter((sample) => sample.bar === firstBar)
+  // The rail moves inside the bar instead of standing on "1".
+  expect(new Set(withinFirstBar.map((sample) => sample.beat)).size).toBeGreaterThan(1)
+  // Exactly when the band reaches another bar, the rail is back on beat 1.
+  let previous = firstBar
+  let transitions = 0
+  for (const sample of samples) {
+    if (sample.bar === previous) continue
+    transitions++
+    expect(sample.beat, `bar ${sample.bar} started on beat ${sample.beat}`).toBe(0)
+    previous = sample.bar
+  }
+  expect(transitions).toBeGreaterThan(0)
+})
+
 test('partitura reading without repeats shows no play caption', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.goto('/?chart=song-score')

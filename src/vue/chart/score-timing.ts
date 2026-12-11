@@ -5,6 +5,8 @@ export type ScoreTiming = {
   text: string
   barCount: number
   seconds: number[]
+  /** Click beats of each shown bar, in excerpt order (4/4 is 4, 6/8 is 2). */
+  beats: number[]
   /** Plays of each shown bar, in excerpt order. */
   plays: number[]
   /** Click tempo: quarter BPM, or the dotted-quarter BPM in a compound meter. */
@@ -42,7 +44,7 @@ export function timingFromScore(score: model.Score, text: string, start: number,
     ...moment,
     bpm: marksPerBeat(moment.meter) === 3 ? (moment.bpm * 2) / 3 : moment.bpm,
   }))
-  return { text, barCount, seconds: clock.seconds, plays: clock.plays, moments, start }
+  return { text, barCount, seconds: clock.seconds, beats: bars.map((bar) => bar.beats), plays: clock.plays, moments, start }
 }
 
 /** Seconds of one drawn system, indexed from the excerpt's first bar. */
@@ -79,4 +81,55 @@ export function barAt(seconds: readonly number[], t: number): number {
     start = end
   }
   return last
+}
+
+/** Beat rail of the Partitura reading: the bar and click beat under the playhead. */
+export type ScoreRail = {
+  /** Index of the bar holding `t`, or -1 at/before the top. */
+  bar: number
+  /** Zero-based click beat inside that bar (0 is the downbeat). */
+  beat: number
+  /** Click beats in that bar, from its time signature. */
+  beats: number
+}
+
+/** Start of a bar in linear page time; zero-length bars consume nothing. */
+function barStart(seconds: readonly number[], bar: number): number {
+  let start = 0
+  for (let i = 0; i < bar; i++) start += seconds[i] ?? 0
+  return start
+}
+
+/**
+ * The beat rail's position, on the same clock as the band.
+ *
+ * `seconds[i]` is the whole page time of bar `i`, so a bar with repeats holds
+ * the page while its beats cycle once per play. That keeps the click resetting
+ * to 1 exactly when the band reaches the next bar, and honours the bar's time
+ * signature instead of a song-wide count. `t` is the linear playhead, never a
+ * fraction of the scroll.
+ *
+ * `anchor` is where this bar entered the rendered page (defaults to its true
+ * barline). The band changes bar on the scroll clock's update, which can land
+ * inside the new bar; anchoring the first beat there makes the rail read 1 on
+ * the same frame the band moves, instead of arriving already on beat 2.
+ */
+export function scoreRailAt(
+  seconds: readonly number[],
+  beats: readonly number[],
+  plays: readonly number[],
+  t: number,
+  anchor?: number,
+): ScoreRail {
+  const bar = barAt(seconds, t)
+  const firstBeats = Math.max(1, Math.round(beats[0] ?? 4))
+  if (bar < 0) return { bar, beat: 0, beats: firstBeats }
+  const beatsInBar = Math.max(1, Math.round(beats[bar] ?? firstBeats))
+  const passes = Math.max(1, Math.round(plays[bar] ?? 1))
+  const duration = seconds[bar] ?? 0
+  if (!(duration > 0)) return { bar, beat: 0, beats: beatsInBar }
+  const offset = Math.max(0, t - (anchor ?? barStart(seconds, bar)))
+  const cycles = beatsInBar * passes
+  const index = Math.max(0, Math.min(cycles - 1, Math.floor((offset / duration) * cycles)))
+  return { bar, beat: index % beatsInBar, beats: beatsInBar }
 }
