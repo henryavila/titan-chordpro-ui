@@ -29,6 +29,7 @@ import {
   songsFor,
   versionPair,
 } from './host/charts'
+import { novidadeChart, resolveNovidadeScore } from './host/novidades'
 import { loadScoreImage, loadScoreImages, persistScoreImage } from './host/image-store'
 import {
   DEMO_SUGGESTIONS_KEY, demoOfficialKey, persistDemoSuggestion,
@@ -82,6 +83,10 @@ async function uploadScore(file: File): Promise<{ ref: string }> {
   return { ref: refName }
 }
 const lab = labQuery(typeof location === 'undefined' ? '' : location.search)
+/** AlphaTab feature card: a real fixture chart plus one bundled score directive. Empty string: an empty chart, like `?criar=1`. */
+const novidadeSource = lab.novidade ? novidadeChart(lab.novidade) : null
+/** `?novidade=criar-cifra` authors a missing chart: one empty song, persisted mode. */
+const novidadeNova = novidadeSource === ''
 /** Demo host: the personal overlay stays in ChartStore; the queue is host-owned. */
 const suggestionQueue = ref<Suggestion[]>(readDemoSuggestions())
 function updateSuggestionQueue(queue: Suggestion[]) {
@@ -96,7 +101,8 @@ function saveOfficial(text: string) {
 async function loadDemoAsset(reference: string, kind: 'score' | 'image' | 'audio') {
   const stored = kind === 'audio' ? null : await loadScoreImage(reference)
   if (stored) return { ...stored, filename: reference.split('/').at(-1) }
-  const resolved = kind === 'audio' ? reference : resolveImage(reference)
+  const bundled = kind === 'score' ? resolveNovidadeScore(reference) : undefined
+  const resolved = bundled ?? (kind === 'audio' ? reference : resolveImage(reference))
   const url = new URL(resolved, document.baseURI)
   if (!['http:', 'https:', 'blob:'].includes(url.protocol)) throw new Error('Anexo inválido')
   const response = await fetch(url.href)
@@ -132,11 +138,13 @@ function onSaveStrumPreset(payload: SaveStrumPresetPayload) {
 }
 
 const id = ref(
-  lab.criar
-    ? 'vazio'
-    : lab.song && lab.song in fixtures.value
-      ? lab.song
-      : defaultSongId(fixtures.value),
+  novidadeSource !== null
+    ? `novidade-${lab.novidade}`
+    : lab.criar
+      ? 'vazio'
+      : lab.song && lab.song in fixtures.value
+        ? lab.song
+        : defaultSongId(fixtures.value),
 )
 function withAudio(cho: string, slot = 0) {
   if (!lab.audio || !cho.trim()) return cho
@@ -189,7 +197,11 @@ function withTrackList(cho: string) {
   return next
 }
 
-const initialOfficial = lab.criar ? '' : withAudio(readDemoOfficial(id.value) ?? fixtures.value[id.value] ?? '')
+const initialOfficial = novidadeSource !== null
+  ? withAudio(novidadeSource)
+  : lab.criar
+    ? ''
+    : withAudio(readDemoOfficial(id.value) ?? fixtures.value[id.value] ?? '')
 const source = ref(initialOfficial)
 const officialSource = ref(initialOfficial)
 const version = computed(() => `demo-${hashText(officialSource.value)}`)
@@ -202,10 +214,10 @@ function pick(next: string) {
 
 const listaMode = computed(() => {
   // Authoring a missing chart is one song, not a rehearsal.
-  if (lab.criar || !props.lista) return 'off' as const
+  if (lab.criar || novidadeNova || !props.lista) return 'off' as const
   return lab.carga
 })
-const editMode = writeEditMode(lab)
+const editMode = novidadeNova ? 'persisted' : writeEditMode(lab)
 const actorKey = editMode === 'local' ? 'demo-musico' : undefined
 /** `demanda` and `cache` ask for charts after open; juntas ships `source`. */
 const lazyLista = computed(() => listaMode.value === 'demanda' || listaMode.value === 'cache')
@@ -236,7 +248,7 @@ async function capturedCifra(slug: string): Promise<string | null> {
 }
 
 const needsCorpus =
-  !lab.criar && !lab.cc && (props.lista || !!(lab.song && !(lab.song in fixtures.value)))
+  !lab.criar && !novidadeNova && !lab.cc && (props.lista || !!(lab.song && !(lab.song in fixtures.value)))
 const boot = ref(needsCorpus || !!lab.cc)
 
 /**
@@ -292,7 +304,7 @@ const chartBind = computed(() => ({
   resolveImage,
   uploadImage,
   uploadScore,
-  resolveScore: resolveImage,
+  resolveScore: (src: string) => resolveNovidadeScore(src) ?? resolveImage(src),
   loadBundleAsset: loadDemoAsset,
   persistSuggestion: persistDemoSuggestion,
   suggestionQueue: suggestionQueue.value,

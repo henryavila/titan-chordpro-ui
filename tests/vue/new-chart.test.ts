@@ -5,6 +5,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TitanChordpro } from '../../src/vue'
+import ImportScoreDialog from '../../src/vue/edit/ImportScoreDialog.vue'
 import NewChartDialog from '../../src/vue/edit/NewChartDialog.vue'
 import { memoryStore } from '../../src/core'
 import { loadFixture } from '../helpers/load-fixture'
@@ -52,6 +53,29 @@ describe('a song with no chart', () => {
     const w = viewer({ modes: 'content' })
     expect(w.find('[data-start-import]').exists()).toBe(true)
     expect(w.find('[data-start-blank]').exists()).toBe(true)
+  })
+
+  it('offers Guitar Pro / MusicXML only when the host enables upload', () => {
+    expect(viewer({ modes: 'content' }).find('[data-start-score]').exists()).toBe(false)
+    const w = viewer({
+      modes: 'content',
+      uploadScore: async () => ({ ref: 'stored/solo.gp' }),
+    })
+    expect(w.find('[data-start-score]').exists()).toBe(true)
+    expect(w.find('[data-start-import]').exists()).toBe(true)
+    expect(w.find('[data-start-blank]').exists()).toBe(true)
+  })
+
+  it('score opens the import dialog in edit, on the empty chart', async () => {
+    const w = viewer({
+      modes: 'content',
+      uploadScore: async () => ({ ref: 'stored/solo.gp' }),
+    })
+    await w.get('[data-start-score]').trigger('click')
+    await flushPromises()
+    await nextTick()
+    expect(w.emitted('update:mode')?.at(-1)?.[0]).toBe('edit')
+    expect(w.findComponent(ImportScoreDialog).exists()).toBe(true)
   })
 
   it('canEdit=false closes the door even in content mode', () => {

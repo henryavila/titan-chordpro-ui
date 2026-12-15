@@ -4,6 +4,8 @@
  * derived, and only written down when the fingering was pinned by hand.
  */
 
+import { inlineScoreFormat } from './score-reference'
+
 export const STR_MIDI = [64, 59, 55, 50, 45, 40] as const
 export const STR_LBL = ['e', 'B', 'G', 'D', 'A', 'E'] as const
 export const NAMES = ['c', 'c#', 'd', 'd#', 'e', 'f', 'f#', 'g', 'g#', 'a', 'a#', 'b'] as const
@@ -190,6 +192,9 @@ export function parseScore(text: string | null | undefined): ParsedScore {
 }
 
 function parseInlineScore(src: string): ParsedScore {
+  if (inlineScoreFormat(src) === 'alphatex') {
+    return { meta: { ...DEFAULT_META }, notes: [], from: 'vazio' }
+  }
   const meta = { ...DEFAULT_META }
   const notes: ScoreNote[] = []
   const head = src.match(/\{\s*x_titan_start_of_score\s*:?([^}]*)\}/i)

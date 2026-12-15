@@ -6,14 +6,85 @@ export function isTabRhythm(value: unknown): value is TabRhythm {
 /** External notation stays in its original format; ChordPro stores the excerpt. */
 export type ScoreReference = { src: string; track: number; start: number; end?: number; rhythm?: TabRhythm; name?: string }
 
+export type InlineScoreFormat = 'titan' | 'alphatex'
+
+export type AlphaTexScore = { body: string; name?: string; rhythm?: TabRhythm }
+
+export type ScoreSource =
+  | { kind: 'file'; reference: ScoreReference }
+  | { kind: 'alphatex'; reference: ScoreReference; body: string }
+
 export function isScoreReference(text: string): boolean {
   return /^\s*\{x_titan_score\s*:/i.test(text)
 }
 
-/** Only notation stored in the document belongs in Titan's note editor. */
+export function inlineScoreFormat(text: string): InlineScoreFormat | null {
+  const header = String(text ?? '').split(/\r?\n/)[0] ?? ''
+  const match = header.match(/^\s*\{x_titan_start_of_score\b\s*:?([^}]*)\}\s*$/i)
+  if (!match) return null
+  const attrs = match[1] ?? ''
+  if (/\bsrc\s*=/i.test(attrs)) return null
+  const fmt = attrs.match(/\bformat\s*=\s*(?:"([^"]*)"|([^\s}]+))/i)
+  if (!fmt) return 'titan'
+  const value = (fmt[1] ?? fmt[2] ?? '').trim().toLowerCase()
+  if (value === 'alphatex') return 'alphatex'
+  if (value === 'titan' || value === '') return 'titan'
+  return null
+}
+
+/** Only Titan notation stored in the document belongs in Titan's note editor. */
 export function isInlineScore(text: string): boolean {
-  const header = text.split('\n')[0] ?? ''
-  return /^\s*\{x_titan_start_of_score\b/i.test(header) && !/\bsrc\s*=/i.test(header)
+  return inlineScoreFormat(text) === 'titan'
+}
+
+export function isAlphaTexScore(text: string): boolean {
+  return inlineScoreFormat(text) === 'alphatex'
+}
+
+export function readAlphaTexScore(text: string): AlphaTexScore | null {
+  if (!isAlphaTexScore(text)) return null
+  const lines = String(text ?? '').replace(/\r\n?/g, '\n').split('\n')
+  const header = lines[0] ?? ''
+  let name: string | undefined
+  const nameMatch = header.match(/\bname\s*=\s*("(?:[^"\\]|\\.)*")/)
+  if (nameMatch) {
+    try {
+      const value: unknown = JSON.parse(nameMatch[1]!)
+      if (typeof value === 'string' && value.trim() && !/[\r\n{}]/.test(value)) {
+        name = value.trim()
+      }
+    } catch { /* fallback to default 'Solo' */ }
+  }
+  const rhythmRaw = header.match(/\brhythm\s*=\s*([^\s}]+)/i)?.[1]?.toLowerCase()
+  const rhythm = isTabRhythm(rhythmRaw) ? rhythmRaw : undefined
+  const rest = lines.slice(1)
+  if (rest.length && /^\s*\{\s*x_titan_end_of_score\s*\}\s*$/i.test(rest[rest.length - 1]!)) rest.pop()
+  return {
+    body: rest.join('\n'),
+    ...(name === undefined ? {} : { name }),
+    ...(rhythm === undefined ? {} : { rhythm }),
+  }
+}
+
+export function resolveScoreSource(text: string): ScoreSource {
+  if (isAlphaTexScore(text)) {
+    const alpha = readAlphaTexScore(text)
+    if (!alpha) throw new Error('Notação alphaTex inválida.')
+    return {
+      kind: 'alphatex',
+      reference: {
+        src: '',
+        track: 1,
+        start: 1,
+        ...(alpha.name === undefined ? {} : { name: alpha.name }),
+        ...(alpha.rhythm === undefined ? {} : { rhythm: alpha.rhythm }),
+      },
+      body: alpha.body,
+    }
+  }
+  const reference = readScoreReference(text)
+  if (!reference) throw new Error('Referência do solo inválida.')
+  return { kind: 'file', reference }
 }
 
 export function readScoreReference(text: string): ScoreReference | null {
@@ -93,6 +164,10 @@ export function scoreAutoScale(width: number): number {
 
 /** Readable fallback for exports that do not run a browser engraver. */
 export function scoreReferenceCaption(text: string): string {
+  const alpha = readAlphaTexScore(text)
+  if (alpha) {
+    return `${alpha.name ?? 'Solo'}: notação alphaTex (abra na cifra para ver a partitura)`
+  }
   try {
     const ref = readScoreReference(text)
     if (!ref) return text

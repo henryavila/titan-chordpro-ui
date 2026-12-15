@@ -73,6 +73,13 @@ export type TitanChordproCapabilities = {
    * The instrument switch lives on that screen, not in Mais.
    */
   diagrams?: boolean
+  /**
+   * Listen bar on Guitar Pro / MusicXML solos (and `format=alphatex`
+   * blocks): Ouvir in the solo's ⋯ menu. On unless the host passes `false`.
+   * Needs the alphaTab 1.8.x bundler plugin serving worker and worklet;
+   * without it Ouvir hides itself after the first tap.
+   */
+  player?: boolean
 }
 
 /** Cover or lyric-slide background the host wants in the `.slja`. */

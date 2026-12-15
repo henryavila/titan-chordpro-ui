@@ -1,4 +1,4 @@
-import { isScoreReference, readScoreReference, scoreReferenceCaption } from '../core/score-reference'
+import { isAlphaTexScore, isScoreReference, readAlphaTexScore, readScoreReference, scoreReferenceCaption } from '../core/score-reference'
 import { jsPDF } from 'jspdf'
 import { layoutChartFull } from '../core/layout'
 import { readingWords, type ReadingWord } from '../core/reading-words'
@@ -546,7 +546,7 @@ export async function renderPdf(view: TitanChordproDocument, opts: PdfOptions = 
     }
     if (block.kind === 'score') {
       if (opts.notation === 'none') continue
-      if (isScoreReference(block.text) && opts.notation) {
+      if ((isScoreReference(block.text) || isAlphaTexScore(block.text)) && opts.notation) {
         if (!opts.renderNotation) throw new Error('Forneça renderNotation para desenhar os solos no PDF.')
         const images = await opts.renderNotation(block.text, opts.notation)
         if (!images.length) throw new Error('O solo não produziu um desenho para o PDF.')
@@ -564,7 +564,7 @@ export async function renderPdf(view: TitanChordproDocument, opts: PdfOptions = 
           room(height + 24)
           if (heading || previousPage !== page) {
             face(doc, SANS, 'normal', 8, INK.muted)
-            doc.text(readScoreReference(block.text)?.name ?? 'Solo', ML, y + 9)
+            doc.text(readScoreReference(block.text)?.name ?? readAlphaTexScore(block.text)?.name ?? 'Solo', ML, y + 9)
             y += 16
             heading = false
           }

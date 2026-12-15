@@ -5,6 +5,8 @@ import type { Lens } from '../../src/vue'
 import { TitanChordpro } from '../../src/vue'
 import raw from '../../fixtures/sda/084-escuta-meu-clamor.cho?raw'
 import gpUrl from '../../fixtures/notation/notes.gp?url'
+import fullSongUrl from '../../fixtures/notation/full-song.gp?url'
+import repeatUrl from '../../fixtures/notation/repeat-alternate-endings.gp?url'
 import refAudio from '../../demo/ref-audio.wav?url'
 import refPlayback from '../../demo/ref-audio-playback.wav?url'
 import refArt from '../../demo/ref-audio-art.jpg?url'
@@ -28,9 +30,28 @@ const PLAYED =
   '{title:T}\n{key:G}\n\n{c:Intro}\n[G/D]x///   [D7(4)]x///    [G]x///    [C/E]x/    [D/F#]//\n'
 function pickSource(): string {
   const name = q.get('chart')
+  if (name === 'vazio') return ''
   if (name === 'played') return PLAYED
   if (name === 'song-score') {
     return `{title: Música com pauta}\n{duration: 03:00}\n{tempo: 120}\n{time: 4/4}\n{key: C}\n\n{c:Verso}\n[C]Linha da cifra com acordes\n\n{x_titan_score: src=${JSON.stringify(gpUrl)} track=1 start=1 name="Pauta da música"}\n`
+  }
+  if (name === 'song-repeat') {
+    return `{title: Música com repetição}\n{duration: 03:00}\n{tempo: 120}\n{time: 4/4}\n{key: C}\n\n{c:Verso}\n[C]Linha da cifra com acordes\n\n{x_titan_score: src=${JSON.stringify(repeatUrl)} track=1 start=1 name="Pauta com repetição"}\n`
+  }
+  if (name === 'song-full') {
+    return `{title: Música com refrão}\n{duration: 03:00}\n{tempo: 120}\n{time: 4/4}\n{key: C}\n\n{c:Verso}\n[C]Linha da cifra com acordes\n\n{x_titan_score: src=${JSON.stringify(fullSongUrl)} track=5 start=1 name="Pauta da música"}\n`
+  }
+  if (name === 'alphatex') {
+    return `${raw}\n\n{x_titan_start_of_score: format=alphatex name="Riff alphaTex"}\n\\tempo 92\n:8 5.3 7.3 { b (0 4) } 7.3 5.3 :4 7.3 5.3 | 5.2 { sl } 7.2 :4 5.2 :2 3.2\n{x_titan_end_of_score}\n`
+  }
+  if (name === 'alphatex-erro') {
+    return `${raw}\n\n{x_titan_start_of_score: format=alphatex name="Riff quebrado"}\n0.6\n0.99\n{x_titan_end_of_score}\n`
+  }
+  if (name === 'song-excerpt') {
+    return `{title: Solo do refrão}\n{duration: 03:00}\n{tempo: 120}\n{time: 4/4}\n{key: C}\n\n{c:Verso}\n[C]Linha da cifra com acordes\n\n{x_titan_score: src=${JSON.stringify(fullSongUrl)} track=5 start=46 end=53 name="Solo do refrão"}\n`
+  }
+  if (name === 'song-excerpt-t1') {
+    return `{title: Solo do refrão}\n{duration: 03:00}\n{tempo: 120}\n{time: 4/4}\n{key: C}\n\n{c:Verso}\n[C]Linha da cifra com acordes\n\n{x_titan_score: src=${JSON.stringify(fullSongUrl)} track=1 start=46 end=53 name="Solo do refrão"}\n`
   }
   if (name && name !== '084') {
     const hit = Object.entries(catalog).find(([k]) => k.endsWith(`/${name}`) || k.endsWith(`/${name}.cho`))
@@ -73,6 +94,11 @@ function stampAudio(cho: string, slot = 0): string {
   return setAudioArt(next, { url: refArt, width: AUDIO_ART_MEDIA_PX, height: AUDIO_ART_MEDIA_PX })
 }
 const source = stampAudio(pickSource())
+/** `?strum=1` appends a reader batida so the dock can cover the Ouvir bar. */
+const sourceWithStrum =
+  q.get('strum') === '1' && !source.includes('x_titan_strum')
+    ? `${source}\n{x_titan_strum:bpm=75; meter=6/8; grid=12; label=Padrão; pat=DdUu DdUu DdUu}\n`
+    : source
 const fitDefault = q.get('fit') !== '0'
 const capoQ = q.get('capo')
 const initialCapo = capoQ != null && capoQ !== '' ? Math.max(0, Math.min(9, Number(capoQ))) : undefined
@@ -86,6 +112,17 @@ const defaultAudioArt =
   q.get('artDefault') === '1'
     ? { url: refArt, width: AUDIO_ART_MEDIA_PX, height: AUDIO_ART_MEDIA_PX }
     : undefined
+/** `?gp=1` enables the Guitar Pro / MusicXML insert, kept in memory. */
+const storedScores = new Map<string, string>()
+const uploadScore =
+  q.get('gp') === '1'
+    ? async (file: File) => {
+        const ref = `stored/${file.name}`
+        storedScores.set(ref, URL.createObjectURL(file))
+        return { ref }
+      }
+    : undefined
+const resolveScore = (src: string) => storedScores.get(src) ?? src
 const fonts = ref('fallback')
 async function loadFonts() {
   await Promise.all([import('@fontsource/figtree/400.css'), import('@fontsource/sora/400.css'), import('@fontsource/space-mono/700.css')])
@@ -171,7 +208,7 @@ const zonas = q.get('zonas') === '1'
         : 'flex:1;min-height:0;position:relative'"
     >
       <TitanChordpro
-        :source="source"
+        :source="sourceWithStrum"
         :songs="songs"
         :theme="theme"
         :theme-control="themeControl"
@@ -180,6 +217,8 @@ const zonas = q.get('zonas') === '1'
         :auto-hide="autoHide"
         :edit-mode="editMode"
         :fit-default="fitDefault"
+        :upload-score="uploadScore"
+        :resolve-score="resolveScore"
         :initial-capo="initialCapo"
         :initial-dual="initialDual"
         :default-audio-art="defaultAudioArt"

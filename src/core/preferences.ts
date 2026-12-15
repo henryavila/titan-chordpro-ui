@@ -17,6 +17,11 @@ export type UserPreferences = {
   diagramInstrument?: 'guitar' | 'ukulele' | 'piano'
   tabRhythm?: TabRhythm
   noteNames?: boolean
+  /** Screen-only score display switches, never the exported PDF. */
+  scoreCombined?: boolean
+  scoreSongBook?: boolean
+  scoreSlash?: boolean
+  scoreChordDiagrams?: boolean
   /** Last reading was the whole-song staff, when that song has one. */
   partitura?: boolean
 }
@@ -24,7 +29,7 @@ export type UserPreferences = {
 const themes = new Set(['light', 'dark', 'auto', 'print', 'default', 'stage'])
 const lenses = new Set(['none', 'nashville', 'letra'])
 const instruments = new Set(['guitar', 'ukulele', 'piano'])
-const booleanFields = ['fit', 'metSound', 'metStrumSound', 'metPulseHead', 'metFollow', 'metCountIn', 'hideComments', 'noteNames', 'partitura'] as const
+const booleanFields = ['fit', 'metSound', 'metStrumSound', 'metPulseHead', 'metFollow', 'metCountIn', 'hideComments', 'noteNames', 'partitura', 'scoreCombined', 'scoreSongBook', 'scoreSlash', 'scoreChordDiagrams'] as const
 
 export function readUserPreferences(store: ChartStore): UserPreferences {
   let raw: unknown
@@ -51,7 +56,16 @@ export function updateUserPreferences(store: ChartStore, patch: Partial<UserPref
   return next
 }
 
-export type NotationChoice = { view?: 'tab' | 'score'; collapsed?: boolean }
+export type NotationChoice = {
+  view?: 'tab' | 'score'
+  collapsed?: boolean
+  /** Extra 1-based track indexes drawn with the reference track, in file order. */
+  extraTracks?: number[]
+  /** One system scrolling sideways inside the card (screen only). */
+  singleLine?: boolean
+  /** Bars per line as saved in the file (screen only). */
+  fileBreak?: boolean
+}
 export type NotationPreferences = Record<string, NotationChoice>
 
 export function notationKey(songId: string): string {
@@ -89,6 +103,12 @@ export function readNotationPreferences(store: ChartStore, songId: string): Nota
     const choice: NotationChoice = {}
     if (v.view === 'tab' || v.view === 'score') choice.view = v.view
     if (typeof v.collapsed === 'boolean') choice.collapsed = v.collapsed
+    if (Array.isArray(v.extraTracks)) {
+      const tracks = v.extraTracks.filter((n): n is number => Number.isSafeInteger(n) && (n as number) >= 1)
+      if (tracks.length) choice.extraTracks = tracks
+    }
+    if (v.singleLine === true) choice.singleLine = true
+    if (v.fileBreak === true && v.singleLine !== true) choice.fileBreak = true
     if (Object.keys(choice).length) out[id] = choice
   }
   return out

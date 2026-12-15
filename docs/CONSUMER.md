@@ -666,7 +666,7 @@ Nashville e os comentários de ensaio ficam na barra (desktop) ou no menu Mais
 |---|---|---|
 | `lens` | `none` \| `letra` \| `nashville` | Projeção ao abrir. `letra` = só a letra. `none` = cifra. Omitir = última escolha do aparelho |
 | `hideComments` | `boolean` | Esconde `{c:}` de ensaio **só** na leitura |
-| `rehearsalFocus` | `off` \| `batida` | Perfil de chrome **Ensaio Batida** (strip + som da batida no Rolar). Ortogonal a `lens`. Reseta ao trocar de música no setlist, salvo se o host mantiver a prop. |
+| `rehearsalFocus` | `off` \| `batida` | Perfil **Ensaio Batida** (faixa de setas + som da batida no Rolar; na leitura Partitura, sem faixa e com click da pauta). Ortogonal a `lens`. Reseta ao trocar de música no setlist, salvo se o host mantiver a prop. |
 
 `lens` / `hideComments` sobrevivem à troca de música no ensaio (`songs`) e emitem
 `update:lens` / `update:hideComments` (dá para `v-model:lens`). `rehearsalFocus`
@@ -676,7 +676,13 @@ emite `update:rehearsalFocus`. O músico ainda pode mudar pelo interruptor. O
 **Som no ensaio:** no painel Metrônomo a **Fonte** é `Mudo | Click | Batida`
 (prefs `metSound` / `metStrumSound`). O botão **Rolar** fora do Ensaio Batida
 sobe o relógio **sem áudio**, para a Fonte de prática não vazar no palco. Para
-ouvir batida ao rolar: entre em **Ensaio batida** ou inicie pelo metrônomo.
+ouvir batida ao rolar na Cifra ou Letra: entre em **Ensaio batida** ou inicie pelo metrônomo.
+Na leitura **Partitura** da música inteira não há botão Batida, faixa de setas
+nem som de batida. A fonte Batida salva passa a tocar **Click** no tempo da
+pauta, tanto no Ensaio (rotulado **Ensaio com click**) quanto ao iniciar pelo
+painel do metrônomo com a rolagem vinculada. O painel oferece apenas Mudo e
+Click nessa leitura. Ao voltar para Cifra ou Letra, a fonte Batida e a escolha
+de mostrar ou esconder a faixa voltam como estavam.
 
 **Pulso visual:** a coluna 1–2–3–4 à esquerda marca o tempo do compasso. No
 painel, **Faixa do título** faz a barra acender no tempo e apagar no
@@ -1090,11 +1096,21 @@ Arraste as duas alças para marcar início e fim, ou digite os números exatos.
 O intervalo fica entre 1 e o total de compassos do arquivo; **Selecionar tudo**
 inclui o arquivo inteiro. Os controles ficam ao lado da prévia no computador
 e acima dela no celular, com as ações de salvar e cancelar sempre acessíveis.
+Para montar a cifra a partir do arquivo em vez de guardar um trecho, toque em
+**Criar cifra deste arquivo**: o rascunho usa a letra e os acordes do arquivo já
+aberto, sem enviar nada de novo. Na cifra vazia, a mesma janela abre pelo botão
+**Guitar Pro / MusicXML** da tela inicial, e o rascunho entra direto, sem pergunta.
+Se a cifra só tem cabeçalho, o rascunho entra
+direto; se ela já tem letra ou acordes, o Titan pergunta **Substituir a cifra
+atual pelo rascunho do arquivo?** — **Substituir** troca de uma vez (o Desfazer
+do editor traz a cifra anterior de volta) e **Cancelar** mantém tudo, com a
+janela ainda aberta. Se o arquivo não tem compassos para montar a cifra, a
+janela avisa **O arquivo não traz compassos para montar a cifra.** e nada muda.
 Novos solos começam com **Ritmo na base** selecionado. Na criação ou em
 **Ajustar trecho**, escolha o **Ritmo padrão da TAB**:
 **Ritmo estendido** (hastes até as notas), **Ritmo na base** (hastes somente
 abaixo das cordas) ou **Sem ritmo** (sem hastes e barras de duração).
-Na leitura, a linha do trecho traz o nome, os três pontos e a seta. Um toque no nome ou na seta abre ou recolhe o trecho. Os três pontos abrem **TAB**, **Partitura**, **Ritmo da TAB**, **Notas**, **Zoom** e **Baixar**.
+Na leitura, a linha do trecho traz o nome, os três pontos e a seta. Um toque no nome ou na seta abre ou recolhe o trecho. Os três pontos abrem **TAB**, **Partitura**, **Ritmo da TAB**, **Notas**, **Exibição**, **Zoom** e **Baixar**.
 A escolha de ritmo na leitura vale para os solos neste navegador, persiste entre
 visitas e não altera o source, o estado de edição nem o padrão definido pelo autor.
 **Padrão do trecho** remove a preferência e volta a respeitar cada trecho.
@@ -1107,6 +1123,33 @@ padrão, aparecem como cifras (`C`, `D`, `E`); o consumer pode passar
 O formato é definido pelo consumer; o leitor só liga ou desliga a exibição.
 A escolha de exibir fica no mesmo `STORE_KEYS.prefs` (campo `noteNames`, padrão
 desligado), vale para os solos do leitor e não muda o arquivo nem o PDF.
+Abaixo de **Notas**, o grupo **Exibição** guarda quatro formas de ver o solo,
+todas desligadas no começo: **TAB e Partitura juntas** desenha a pauta e a TAB
+do mesmo trecho juntas (só aparece quando o arquivo tem TAB; enquanto ligada,
+o interruptor TAB/Partitura fica travado). Com ela ligada, transpor a cifra
+não muda o desenho: pauta e TAB ficam no tom do arquivo e, com a cifra fora
+do tom original, o trecho avisa **TAB no tom original** como na TAB sozinha.
+**Cancioneiro** mostra bends, let ring e whammy de forma simplificada, como nos
+songbooks, **Barras de ritmo** soma os riscos de ritmo da guitarra base à
+pauta atual e **Diagramas do arquivo** mostra as formas de acorde guardadas no
+arquivo, sem trazer de volta capa, afinação ou créditos. Abaixo delas, mais três
+formas de ver o trecho, também desligadas no começo. **Mais faixas** lista as
+faixas do arquivo: a faixa do trecho fica marcada e travada em primeiro, e cada
+faixa marcada entra no desenho junto da faixa do trecho, na ordem do arquivo.
+Com os nomes ligados, eles continuam marcando só a faixa do trecho. **Uma linha
+só** desenha o trecho numa linha única que corre para o lado dentro do cartão —
+o cartão mantém a largura e a pauta rola com o dedo ou o trackpad. **Quebra do
+arquivo** mantém os compassos por linha como vieram guardados no arquivo. Uma
+desliga a outra; na leitura Partitura da música inteira, Uma linha só não
+aparece, porque aquela rolagem é vertical. Cada chave vale só
+para a tela e o aparelho lembra a escolha para os próximos solos; o PDF
+continua saindo com a escolha TAB/Partitura/Nenhum de sempre. As escolhas ficam
+no mesmo `STORE_KEYS.prefs` (campos `scoreCombined`, `scoreSongBook`,
+`scoreSlash` e `scoreChordDiagrams`) e não mudam o arquivo. As três formas novas
+ficam guardadas por música e por trecho, junto da escolha TAB/Partitura, em
+`notationKey(songId)` (`titan-chordpro:notation:{songId}`) — nunca na cifra.
+Com **TAB e Partitura juntas** ligada, nada transpõe: pauta e TAB ficam no tom
+do arquivo, com ou sem faixas extras.
 A escolha TAB/Partitura e o estado aberto/recolhido de cada referência ficam em
 `notationKey(songId)` (`titan-chordpro:notation:{songId}`), separados por música e por
 trecho. Passe um `songId` estável; sem ele, o título é usado. Essas escolhas
@@ -1118,11 +1161,23 @@ antes de atualizar o pacote.
 A prévia do editor sempre mostra o padrão que está sendo editado.
 O desenho SVG reorganiza os compassos conforme a largura e mantém escala mínima
 de 110%; um compasso muito denso pode rolar horizontalmente sem diminuir as notas.
-O zoom manual vai até 200%. A notação conserva o tom do arquivo original.
+O zoom manual vai até 200%. A partitura acompanha o tom da cifra: transpor a cifra
+transpõe a pauta dos solos e da leitura Partitura (o capotraste não muda a pauta,
+que mostra o som real; com **TAB e Partitura juntas** o desenho fica no tom do
+arquivo). A TAB mantém as casas do arquivo e, com a cifra fora do
+tom original, avisa **TAB no tom original** abaixo do título do trecho.
 
-Instale o peer opcional `@coderline/alphatab` (>=1.8.4 <2). Ele é carregado apenas
-quando se abre um solo externo. A fonte Bravura acompanha o pacote, sem CDN,
+Instale o peer opcional `@coderline/alphatab` (>=1.8.4 <1.9). Ele é carregado sob
+demanda apenas quando há um solo externo, um bloco `format=alphatex` (na cifra
+ou ao exportar PDF com TAB/Partitura) ou importação de arquivo Guitar
+Pro/MusicXML. A linha 1.9 não é suportada. A fonte Bravura acompanha o pacote, sem CDN,
 worker ou SoundFont. O core continua sem Vue e sem alphaTab em runtime.
+
+**Ouvir (tocador).** Para habilitar a reprodução de áudio dos solos pelo sintetizador do alphaTab, o app consumidor precisa configurar o plugin de bundler do alphaTab na mesma versão `1.8.x` do peer (`@coderline/alphatab-vite` no Vite ou `@coderline/alphatab-webpack` no webpack) para servir o worker e o worklet de áudio. Sem essa configuração (ou quando o navegador não consegue iniciar o worker/worklet), o tocador fica simplesmente indisponível, sem erros na abertura da cifra. O pacote carrega por padrão o SoundFont `sonivox.sf3` sob demanda ao acionar o tocador, e aceita a opção `soundFontUrl` para substituí-lo por outro arquivo `.sf2`/`.sf3`. O SoundFont viaja como arquivo próprio ao lado do pacote (`dist/vue/sonivox.sf3`, com a licença em `dist/vue/sonivox-LICENSE.txt`), nunca embutido no JavaScript: Vite e webpack 5 resolvem o `new URL('./sonivox.sf3', import.meta.url)` do pacote como um recurso e o copiam para a saída. Quem copia `dist/vue` à mão mantém o `.sf3` ao lado do `index.js`, senão o primeiro play não acha o som. Num bundler que não entende `new URL(..., import.meta.url)`, sirva `dist/vue/sonivox.sf3` no servidor do app e passe o endereço em `soundFontUrl`.
+
+Na leitura, o menu dos três pontos de cada solo (Guitar Pro/MusicXML ou `format=alphatex`) mostra **Ouvir** — só em modo leitura, só com o trecho carregado sem erro (enquanto abre, ou se falhar, o item não aparece), nunca na prévia do editor. Tocar em Ouvir abre uma barra compacta logo abaixo do título do trecho: tocar/pausar, velocidade (50, 75 ou 100%), Repetir (o trecho em loop) e Contagem (um compasso de clique antes de começar). Com a barra aberta, uma linha fina acompanha as notas do trecho e, no Sintetizador, tocar numa nota só ouve aquela nota, com o próximo play partindo dali. O som acompanha a transposição da cifra; trocar o tom com a barra aberta recria o tocador parado, e o próximo play já sai no tom novo. Só um solo toca por vez: dar play em outro cartão pausa o primeiro. Se o trecho recarrega (outra referência) com a barra aberta, o ▶ segura carregando até o trecho novo chegar e toca sozinho. O ✕ fecha a barra e o cartão volta a ser como era. Na leitura Partitura da música inteira, os três pontinhos da partitura mostram o mesmo **Ouvir**: a barra abre com um controle a mais, **Faixas**, listando as faixas do arquivo com Solo e Mudo em cada uma (e os atalhos **Só esta faixa** e **Tudo menos esta faixa**, para tocar junto). A música toda toca com o tom da cifra, a faixa do compasso atual segue o tocador em vez do Rolar, e a página acompanha o cursor (se o músico rolar com a mão, a página espera 3 segundos). Enquanto o tocador toca, o Rolar fica desligado e avisa o motivo no nome do botão; ao pausar ou fechar, o Rolar volta como estava, sem começar sozinho. Nada do tocador (worker, worklet, SoundFont) é baixado antes do primeiro play; se o aparelho não consegue iniciar o áudio, a barra avisa e o item some dos cartões pelo resto da sessão. Para desligar: `:capabilities="{ player: false }"`. Nos menus dos solos, onde **Ouvir** aparece, **Baixar áudio do trecho** baixa um `.wav` com o som do tocador na velocidade escolhida (50, 75 ou 100%) — vale também para blocos `format=alphatex` (faixa 1, todos os compassos, com o nome do bloco no arquivo). A Partitura da música inteira tem só o **Ouvir** nos seus três pontinhos, sem o **Baixar áudio do trecho**. Se o aparelho não consegue gerar o som, o menu avisa e nada é baixado.
+
+Quando o arquivo Guitar Pro traz a própria gravação com pontos de sincronia, a barra do Ouvir mostra a escolha **Sintetizador · Gravação** (começa no Sintetizador, e arquivos sem gravação não mostram nada). Com **Gravação**, o ▶ toca o áudio do próprio arquivo do primeiro ao último compasso do trecho, e a linha fina segue a gravação pelos pontos de sincronia. Velocidade e Repetir valem igual; a Contagem fica desligada, e a gravação não acompanha a transposição da cifra — com a cifra fora do tom original, a barra avisa **A gravação toca no tom original**. Com Gravação, tocar numa nota só move o cursor, sem prévia sonora; o próximo ▶ parte dali. Trocar de fonte para o play e mantém o cursor onde estava. As faixas de áudio do host (Cantado, Playback…) não têm pontos de sincronia e continuam sem seguir a partitura.
 
 - `uploadScore(file): Promise<{ ref: string }>` habilita a opção de inserir
   Guitar Pro / MusicXML e escolher um arquivo do aparelho; o host guarda os bytes originais e devolve uma referência permanente.
@@ -1149,12 +1204,47 @@ O source usa uma diretiva única para cada referência externa:
 `{x_titan_score: ...}` não possui conteúdo interno nem tag de fechamento.
 `{x_titan_start_of_score}…{x_titan_end_of_score}` fica reservado à notação escrita dentro da própria cifra.
 
+**Notação alphaTex dentro da cifra (opcional).** Para escrever um trecho em
+[alphaTex](https://alphatab.net/docs/alphatex/introduction) direto no `.cho`
+sem arquivo externo, passe `format=alphatex` na diretiva de abertura (o mesmo
+mecanismo de nome opcional `name="…"` e `rhythm=extended|base|none`):
+
+```chordpro
+{x_titan_start_of_score: format=alphatex name="Riff"}
+\tempo 92
+:8 5.3 7.3 { b (0 4) } 7.3 5.3 :4 7.3 5.3 | 5.2 { sl } 7.2 :4 5.2 :2 3.2
+{x_titan_end_of_score}
+```
+
+- **O que funciona:** leitura com o mesmo quadro e compositor dos solos
+  Guitar Pro (faixa 1, todos os compassos), alternância TAB/Partitura (TAB só
+  aparece quando o texto traz cordas e casas), estilos de ritmo da TAB, nomes
+  das notas, grupo **Exibição ›**, transposição (a Partitura acompanha o tom da
+  cifra; a TAB mantém as casas), escolha TAB/Partitura/Nenhum no PDF, ocultação
+  na lente Só letra e identificação no HTML estático. Erros de sintaxe mostram
+  aviso no próprio quadro com a linha e a coluna do conteúdo do bloco quando o
+  alphaTab 1.8 informa a posição, sem derrubar a cifra.
+- **O que não muda nem entra nesta etapa:** blocos sem `format=alphatex`
+  continuam usando o parser do Titan, VexFlow e o editor visual; blocos
+  `format=alphatex` são editados no código-fonte (não abrem o editor visual de
+  partitura nem a janela de arquivo externo), não ativam a leitura **Só
+  partitura** da música inteira e não exibem os downloads de arquivo original,
+  recorte `.gp` ou MIDI no menu dos três pontos (o **Baixar áudio do trecho**
+  aparece, como nos solos de arquivo).
+
 O atributo opcional `name="Solo de entrada"` (`ScoreReference.name`) identifica
 o trecho na cifra e no PDF. Referências antigas, sem nome, mostram **Solo**.
-Na leitura, o cabeçalho mostra somente esse nome, sem faixa, intervalo ou aviso
-de tom original. Nos três pontos, **Baixar** entrega o arquivo original no aparelho, com esse
+Na leitura, o cabeçalho mostra somente esse nome, sem faixa ou intervalo. Com a
+cifra transposta, a TAB avisa **TAB no tom original** abaixo do título; a
+partitura acompanha o tom da cifra sem aviso. Nos três pontos, **Baixar**
+entrega o arquivo original no aparelho, com esse
 mesmo nome e a extensão do Guitar Pro/MusicXML (`Solo de entrada.gp`). Sem
-nome, o arquivo baixa como `Solo` mais a extensão original. A notação continua no tom do arquivo. A seta no canto do card
+nome, o arquivo baixa como `Solo` mais a extensão original. Logo abaixo,
+**Baixar só o trecho (.gp)** entrega um arquivo novo só com a faixa e os
+compassos do trecho (`Solo de entrada.gp`), para levar o recorte a outro
+programa sem o resto da música, e **Baixar MIDI do trecho** entrega o mesmo
+recorte em MIDI (`Solo de entrada.mid`). O arquivo original e a cifra não
+mudam. A seta no canto do card
 oculta ou mostra o conteúdo, mantendo o título visível; não flutua sobre a cifra.
 O card aproveita uma área mais larga que a coluna da letra no desktop e respeita
 a largura disponível no celular e no componente incorporado.
@@ -1173,7 +1263,7 @@ O arquivo Guitar Pro/MusicXML e suas durações não são modificados. Os helper
 para a notação simplificada do editor; bends, vozes e durações permanecem no
 arquivo. Alterar ou cancelar o trecho não modifica os bytes originais.
 
-Limites desta entrega: a transposição da cifra não transpõe o arquivo externo;
+Limites desta entrega:
 o HTML estático identifica o trecho, sem desenhar a pauta externa.
 A seleção de compassos não fornece sincronização de áudio nem tempo exato para
 a auto-rolagem da cifra. Na lente Só letra, o trecho é ocultado como as outras partituras.
@@ -1183,9 +1273,19 @@ ganha **Partitura**. Essa leitura tira a cifra em texto da página e mostra a
 pauta na largura disponível. O Rolar anda no tempo dos compassos do arquivo
 (andamento e fórmula de compasso), não nas marcas `x///` nem na duração da
 cifra. O clique acompanha o andamento do compasso que está passando, na mesma
-velocidade da rolagem. A− e A+ mudam o zoom da pauta. Transposição, capo,
-graus, comentários e ajuste ao espaço ficam na leitura Cifra, porque não
-alteram o arquivo. Um solo que não cobre o arquivo inteiro não abre esse modo.
+velocidade da rolagem. Se o arquivo tem repetição (reprise, casinhas de 1./2.
+ou D.S./Coda), a pauta desce uma vez só, sem voltar para trás: o compasso
+repetido segura a tela pelo tempo de todas as vezes que toca, e a linha que
+repete avisa acima da pauta quantas vezes ela toca (`Toca 2×`). A− e A+ mudam
+o zoom da pauta. Transpor a cifra transpõe a pauta desta leitura (o capo não
+muda a pauta, que mostra o som real). O controle de tom (− Tom +) também
+aparece no topo desta leitura e transpõe a pauta na hora; os graus, os
+comentários e o ajuste ao espaço ficam na leitura Cifra. Um solo que não cobre o arquivo inteiro não abre esse modo.
+Enquanto o Rolar anda (ou pausado no meio da música), a faixa clara marca o
+compasso que está tocando; no topo, sem rolagem, não há marca. Quando o
+arquivo nomeia trechos, o nome aparece sobre a pauta (por exemplo `Chorus`),
+na mesma linha do `Toca 2×` sem empilhar. Cartões de solo, Cifra, Letra e PDF
+não mudam.
 
 Referência do motor: https://alphatab.net/docs/introduction
 
@@ -1193,27 +1293,30 @@ Referência do motor: https://alphatab.net/docs/introduction
 ### Solos na exportação PDF
 
 Ao tocar **Exportar → Documento PDF**, uma cifra com solos Guitar Pro/MusicXML
-pede **TAB**, **Partitura** ou **Nenhum**, e só baixa após **Gerar PDF**. O desenho
-é preparado para papel, em preto no branco, no tom original do arquivo, com os
-compassos selecionados e quebra de página entre sistemas completos. Não depende
-do zoom, tema ou da parte visível na tela. Em TAB, respeita a preferência pessoal de ritmo ou, sem ela, o padrão de cada trecho. Se um arquivo não tiver TAB, a escolha
+ou com blocos `{x_titan_start_of_score: format=alphatex}` pede **TAB**,
+**Partitura** ou **Nenhum**, e só baixa após **Gerar PDF**. O desenho
+é preparado para papel, em preto no branco, com os
+compassos selecionados e quebra de página entre sistemas completos. A Partitura
+sai no tom em que a cifra está (transpor a cifra transpõe a pauta); a TAB sai
+com as casas do arquivo. Não depende
+do zoom, tema ou da parte visível na tela. Em TAB, respeita a preferência pessoal de ritmo ou, sem ela, o padrão de cada trecho. Se um arquivo — ou um bloco `format=alphatex` sem cordas e casas — não tiver TAB, a escolha
 continua aberta com uma mensagem para escolher Partitura ou Nenhum. Falhas de
 leitura/desenho interrompem o download; não se gera um PDF com o solo faltando.
 Nenhum omite os blocos TAB/partitura. TABs em texto e partituras da sintaxe antiga
-mantêm a exportação anterior quando incluídas; a alternância é dos arquivos
-Guitar Pro/MusicXML.
+mantêm a exportação anterior quando incluídas; a alternância TAB/Partitura vale
+para os arquivos Guitar Pro/MusicXML e para os blocos `format=alphatex`.
 
 Para consumidores sem o componente Vue, `exportPdf(source)` devolve
 `{ bytes, filename, mime, title }`. `renderPdf(view)` continua o writer a
 partir do ViewModel:
 
-- `notation: 'tab' | 'score' | 'none'` seleciona a exportação.
+- `notation: 'tab' | 'score' | 'none'` seleciona a exportação, valendo também para blocos `format=alphatex`.
 - `renderNotation(text, mode)` fornece uma Promise de imagens PNG dos sistemas
   (`{ data: string | Uint8Array, width: number, height: number }[]`). A largura e
   altura usam a mesma unidade; o PDF preserva a proporção e pagina os sistemas.
 - O componente Vue fornece esse renderizador automaticamente. O `/pdf` continua
   utilizável no Node, sem Vue/DOM. Sem `notation`, preserva o comportamento anterior
-  (referência textual); com TAB/Partitura e um solo externo, exige `renderNotation`.
+  (referência textual); com TAB/Partitura e um solo externo ou um bloco `format=alphatex`, exige `renderNotation`.
 - A renderização para papel usa alphaTab Canvas a pelo menos 288 pixels por
   polegada na largura útil A4, enquanto a cifra na tela continua em SVG.
 

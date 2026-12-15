@@ -4508,6 +4508,13 @@ div.titan-chordpro-head-id {
 .titan-chordpro-notation-paper { background: transparent; color: var(--text); overflow-x: auto; border-radius: 6px; }
 .titan-chordpro-note-names { position: relative; height: 20px; color: var(--chord); font: 600 11px/20px sans-serif; white-space: nowrap; }
 .titan-chordpro-note-name { position: absolute; transform: translateX(-50%); }
+.titan-chordpro-external-score .titan-chordpro-score-plays { margin: 0 0 4px; color: var(--muted); font-size: 11px; font-weight: 600; }
+.titan-chordpro-external-score .titan-chordpro-score-captions { position: relative; color: var(--muted); font-size: 11px; font-weight: 600; white-space: nowrap; }
+.titan-chordpro-external-score .titan-chordpro-score-captions .titan-chordpro-score-plays,
+.titan-chordpro-external-score .titan-chordpro-score-marker { position: absolute; margin: 0; color: var(--muted); font-size: 11px; font-weight: 600; line-height: 20px; white-space: nowrap; }
+.titan-chordpro-external-score .titan-chordpro-notation-staff { position: relative; }
+.titan-chordpro-external-score .titan-chordpro-score-band { position: absolute; top: 0; bottom: 0; z-index: 0; pointer-events: none; background: color-mix(in srgb, var(--chord) 14%, transparent); }
+.titan-chordpro-external-score .titan-chordpro-notation-drawing { position: relative; z-index: 1; }
 .titan-chordpro-external-score p { font-size: 13px; line-height: 1.5; }
 .titan-chordpro-score-zoom { position: relative; max-width: 100%; }
 .titan-chordpro-score-zoom-trigger, .titan-chordpro-score-zoom-option {
@@ -4613,15 +4620,32 @@ div.titan-chordpro-head-id {
 
 .titan-chordpro-notation-system { margin: 0 0 8px; }
 .titan-chordpro-notation-system svg { display: block; }
+/* While Ouvir is open the systems anchor the beat cursor (no layout change). */
+.titan-chordpro-notation-systems[data-listen-beats] .titan-chordpro-notation-system { position: relative; }
+.titan-chordpro-external-score .titan-chordpro-listen-cursor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--chord);
+  pointer-events: none;
+  z-index: 2;
+}
 .titan-chordpro-external-score .titan-chordpro-figure-kind { font-size: 12px; white-space: normal; letter-spacing: normal; text-transform: none; }
 
 /* A notation card retains its title when folded; its control never floats. */
 .titan-chordpro-song-score .titan-chordpro-external-score { padding: 0; }
 .titan-chordpro-song-score .titan-chordpro-notation-paper { border-radius: 0; }
 .titan-chordpro-song-read {
+  /* Same level as the score ⋯: the chrome comes later in the DOM and wins
+     the tie, so a staff head scrolled under the sticky header passes below
+     it. It stays above the setlist rails (z-11), which is why the rail case
+     still taps the button. */
   position: relative;
-  z-index: 13;
+  z-index: 12;
   flex: none;
+  align-self: center;
   height: 32px;
   margin: 0 4px;
   padding: 0 10px;
@@ -4638,6 +4662,7 @@ div.titan-chordpro-head-id {
 .titan-chordpro-notation-row { margin-inline: calc(-1 * var(--titan-chordpro-notation-outset, 0px)); margin-bottom: 16px; }
 .titan-chordpro-notation-card { border: 1px solid var(--line-soft); background: var(--veil); overflow: visible; }
 .titan-chordpro-notation-fold { display: flex; align-items: stretch; padding: 0; }
+.titan-chordpro-notation-fold > .titan-chordpro-score-more { align-self: center; flex: none; }
 .titan-chordpro-notation-fold > .titan-chordpro-notation-title {
   flex: 1;
   min-width: 0;
@@ -4650,7 +4675,11 @@ div.titan-chordpro-head-id {
 .titan-chordpro-notation-fold-toggle:focus-visible { outline: 2px solid var(--chord); outline-offset: -2px; }
 .titan-chordpro-notation-fold-toggle > svg { flex: none; }
 .titan-chordpro-notation-fold-toggle[aria-expanded="true"] > svg { transform: rotate(180deg); }
-.titan-chordpro-score-more { position: relative; z-index: 13; flex: none; display: flex; align-items: center; }
+/* The open menu is teleported (z-80 sheet), so this wrapper only orders the
+   closed trigger against chart content. It stays at the chrome level: above
+   it, a heading scrolled under the translucent edit bar would steal the
+   bar's own taps. The chrome comes later in the DOM and wins the tie. */
+.titan-chordpro-score-more { position: relative; z-index: 12; flex: none; display: flex; align-items: center; }
 .titan-chordpro-score-more-trigger { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--muted); cursor: pointer; }
 .titan-chordpro-score-more-trigger:hover { background: var(--hover); color: var(--text); }
 .titan-chordpro-score-more-trigger:focus-visible { outline: 2px solid var(--chord); outline-offset: -2px; }
@@ -4743,6 +4772,135 @@ div.titan-chordpro-head-id {
 .titan-chordpro-score-more-card .titan-chordpro-score-zoom-option { width: 100%; }
 .titan-chordpro-score-more-card .titan-chordpro-insert-where { padding: 8px 10px 2px; }
 .titan-chordpro-score-zoom-option[aria-pressed="true"] { color: var(--chord); font-weight: 600; }
+/* Ouvir bar: compact toolbar under the solo title. It wraps instead of scrolling.
+ * Whole-song reading: sticky just below the top chrome (the same measured
+ * head + chrome pad the page pad and the beat-count strip use, exposed as
+ * `--titan-chordpro-listen-top`), so the page follow never slides ❚❚ under
+ * the header where the tap cannot land, and never covers Tom/Capo either.
+ * z-11 sits above the notation (cursor z-2) and below the identity chrome
+ * (z-12), the song head control (z-12, below the chrome in source order), the beat count (z-15) and the sheets. */
+.titan-chordpro-listen {
+  position: sticky;
+  top: var(--titan-chordpro-listen-top, 0px);
+  z-index: 11;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  max-width: 100%;
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: 13px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--titan-chordpro-font-controls, Sora, system-ui, sans-serif);
+}
+.titan-chordpro-listen button {
+  appearance: none;
+  -webkit-appearance: none;
+  margin: 0;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+.titan-chordpro-listen button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.titan-chordpro-listen button:disabled { opacity: 0.55; cursor: wait; }
+.titan-chordpro-listen-play {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--chord);
+  color: var(--chord-ink);
+}
+.titan-chordpro-listen-caption { font-size: 12px; font-weight: 600; color: var(--muted); }
+.titan-chordpro-listen-speed { display: flex; flex-wrap: wrap; gap: 4px; }
+.titan-chordpro-listen-option {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border-color: var(--line-soft);
+}
+.titan-chordpro-listen-option[aria-checked="true"] { background: var(--chord-soft); border-color: var(--chord-edge); color: var(--chord); }
+.titan-chordpro-listen-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border-color: var(--line-soft);
+}
+.titan-chordpro-listen-toggle[aria-pressed="true"] { background: var(--chord-soft); border-color: var(--chord-edge); color: var(--chord); }
+.titan-chordpro-listen-toggle:disabled { cursor: not-allowed; }
+.titan-chordpro-listen-note { flex: 1 1 100%; margin: 0; font-size: 12px; color: var(--muted); }
+.titan-chordpro-listen-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-left: auto;
+  padding: 0;
+  border-radius: 10px;
+  color: var(--muted);
+}
+.titan-chordpro-listen-close:hover { background: var(--hover); color: var(--text); }
+.titan-chordpro-listen-error { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 13px; }
+/* Whole-song Faixas: the track chooser under the Ouvir bar. It lives inside
+ * the sticky toolbar (never a sibling after it), as a popover anchored below
+ * the controls — so it opens in view wherever the page has followed, without
+ * growing the sticky box the page follow measures. Tall bands scroll inside. */
+.titan-chordpro-listen-tracks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 100%;
+  margin: -4px 0 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: 13px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--titan-chordpro-font-controls, Sora, system-ui, sans-serif);
+  font-size: 13px;
+}
+.titan-chordpro-listen > .titan-chordpro-listen-tracks {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 1;
+  margin: 0;
+  max-height: min(720px, calc(100vh - 220px), calc(100dvh - 220px));
+  overflow-y: auto;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+}
+.titan-chordpro-listen-tracks-row { display: flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; }
+.titan-chordpro-listen-tracks-row .titan-chordpro-listen-caption { flex: 1; min-width: 120px; }
+.titan-chordpro-listen-tracks button {
+  appearance: none;
+  -webkit-appearance: none;
+  margin: 0;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+  min-height: 44px;
+}
+.titan-chordpro-listen-tracks button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .titan-chordpro-notation-card > .titan-chordpro-figure, .titan-chordpro-notation-card > .titan-chordpro-tab { margin: 0 !important; border: 0; background: transparent; box-shadow: none; }
 .titan-chordpro-import-score-name { width: 100%; min-width: 0; min-height: 44px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--canvas); color: var(--text); font: inherit; font-size: 13px; }
 .titan-chordpro-import-score-name:focus-visible { outline: 2px solid var(--chord); outline-offset: 2px; }

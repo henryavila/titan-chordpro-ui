@@ -6,7 +6,13 @@ import {
   type NotationPreferences,
 } from '@henryavila/titan-chordpro-ui'
 
-export type NotationChoicePatch = { view?: 'tab' | 'score'; collapsed?: boolean }
+export type NotationChoicePatch = {
+  view?: 'tab' | 'score'
+  collapsed?: boolean
+  extraTracks?: number[]
+  singleLine?: boolean
+  fileBreak?: boolean
+}
 
 /** This reader's tab/score fold, keyed by song and notation block. */
 export function useNotationPrefs(store: ChartStore, songId: Ref<string>) {
@@ -16,7 +22,13 @@ export function useNotationPrefs(store: ChartStore, songId: Ref<string>) {
     const current = choices.value[id] ?? {}
     const next = { ...current, ...patch }
     const all = { ...choices.value }
-    if (next.view === undefined && next.collapsed !== true) delete all[id]
+    const empty =
+      next.view === undefined &&
+      next.collapsed !== true &&
+      !(next.extraTracks?.length) &&
+      next.singleLine !== true &&
+      next.fileBreak !== true
+    if (empty) delete all[id]
     else all[id] = next
     choices.value = all
     writeNotationPreferences(store, songId.value, all)

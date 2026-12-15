@@ -126,6 +126,33 @@ test('downloads MusicXML with the block name and the original extension', async 
   expect(download.suggestedFilename()).toBe('Melodia.musicxml')
 })
 
+test('downloads only the excerpt as .gp and .mid with the block name', async ({ page }) => {
+  await page.goto('/notation.html?file=notes.gp&name=Solo%20de%20entrada')
+  await expect(page.locator('.titan-chordpro-notation-paper svg').first()).toBeVisible()
+  await openScoreOptions(page, 'Solo de entrada')
+  await expect(page.getByRole('button', { name: 'Baixar só o trecho (.gp)' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Baixar MIDI do trecho' })).toBeVisible()
+  const [gp] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Baixar só o trecho (.gp)' }).click(),
+  ])
+  expect(gp.suggestedFilename()).toBe('Solo de entrada.gp')
+  await openScoreOptions(page, 'Solo de entrada')
+  const [mid] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Baixar MIDI do trecho' }).click(),
+  ])
+  expect(mid.suggestedFilename()).toBe('Solo de entrada.mid')
+  await page.goto('/notation.html?file=notes.gp')
+  await expect(page.locator('.titan-chordpro-notation-paper svg').first()).toBeVisible()
+  await openScoreOptions(page)
+  const [nameless] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Baixar só o trecho (.gp)' }).click(),
+  ])
+  expect(nameless.suggestedFilename()).toBe('Solo.gp')
+})
+
 test('uploads an original Guitar Pro file and stores only its reference', async ({ page }) => {
   await page.goto('/notation.html?edit=1')
   await expect(page.getByRole('button', { name: 'Faixa', exact: true })).toBeVisible()
