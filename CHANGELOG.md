@@ -56,6 +56,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Erro do trecho some ao fechar o menu:** se **Baixar só o trecho (.gp)** ou **Baixar MIDI do trecho** falhava, a mensagem ficava presa no menu dos três pontos. Agora, fechar e abrir de novo mostra o menu limpo, sem precisar recarregar a cifra.
 - **Tocar numa nota anterior antes do play não prende no carregando:** ao pausar no fim do solo, tocar numa nota do começo e apertar o play, a barra sai do **Carregando som…** assim que o som engata dali — antes ela podia ficar presa no carregando com o som tocando.
 - **Exportar com trecho de partitura pede TAB, Partitura ou Nenhum:** o Documento só baixa direto quando a cifra não tem solo nem trecho de partitura; com Guitar Pro, MusicXML ou alphaTex, o painel mostra **Solos e trechos de partitura no PDF** e só baixa em **Gerar PDF**.
+- **Cancelar a sugestão não vira alerta de falha:** ao cancelar ou fechar a janela que abre ao enviar uma sugestão (como o captcha), o envio termina em silêncio, sem o aviso **Não foi possível enviar. Tente de novo.** Quando o envio falha de verdade, o aviso continua.
 
 ## [1.0.0] - 2026-12-05
 
