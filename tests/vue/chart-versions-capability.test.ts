@@ -81,7 +81,7 @@ describe('capabilities.chartVersions', () => {
     await flushPromises()
     // With the menu open, the management actions must not be there: checking
     // after the click below would run against the closed menu and prove nothing.
-    expect(w.get('[data-chart-option="completa"]').exists()).toBe(true)
+    expect(w.find('[data-chart-option="completa"]').exists()).toBe(true)
     for (const action of ACTIONS) expect(w.find(action).exists(), action).toBe(false)
     await w.get('[data-chart-option="completa"]').trigger('click')
     await flushPromises()
