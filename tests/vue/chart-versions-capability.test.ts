@@ -75,9 +75,14 @@ describe('capabilities.chartVersions', () => {
 
   it('false still switches between the versions a file already has, without managing them', async () => {
     const w = await editing(TWO_CHARTS, { chartVersions: false })
+    // The file's default (oferta) is what opens first.
+    expect(w.get('[data-chart-switch]').text()).toContain('Oferta')
     await w.get('[data-chart-switch]').trigger('click')
     await flushPromises()
-    expect(w.text()).toContain('Completa')
+    await w.get('[data-chart-option="completa"]').trigger('click')
+    await flushPromises()
+    expect(w.emitted('update:chartId')).toEqual([['completa']])
+    expect(w.get('[data-chart-switch]').text()).toContain('Completa')
     for (const action of ACTIONS) expect(w.find(action).exists(), action).toBe(false)
   })
 })
