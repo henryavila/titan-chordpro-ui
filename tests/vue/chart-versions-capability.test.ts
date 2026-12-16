@@ -79,10 +79,13 @@ describe('capabilities.chartVersions', () => {
     expect(w.get('[data-chart-switch]').text()).toContain('Oferta')
     await w.get('[data-chart-switch]').trigger('click')
     await flushPromises()
+    // With the menu open, the management actions must not be there: checking
+    // after the click below would run against the closed menu and prove nothing.
+    expect(w.get('[data-chart-option="completa"]').exists()).toBe(true)
+    for (const action of ACTIONS) expect(w.find(action).exists(), action).toBe(false)
     await w.get('[data-chart-option="completa"]').trigger('click')
     await flushPromises()
     expect(w.emitted('update:chartId')).toEqual([['completa']])
     expect(w.get('[data-chart-switch]').text()).toContain('Completa')
-    for (const action of ACTIONS) expect(w.find(action).exists(), action).toBe(false)
   })
 })
