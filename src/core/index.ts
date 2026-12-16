@@ -51,7 +51,7 @@ export {
 } from './preferences'
 export type { UserPreferences, NotationChoice, NotationPreferences } from './preferences'
 
-export { parse, normalizeSource, setKey, transpose } from './parse'
+export { parse, normalizeSource, chartHasBody, setKey, transpose } from './parse'
 export type { ParseOpts } from './parse'
 export {
   ChartEnvelopeError,
@@ -65,6 +65,15 @@ export {
   setDefaultChart,
 } from './charts'
 export type { ChartInfo } from './charts'
+/**
+ * Raw text of the requested chart block — the block that opens when `chartId`
+ * is absent or unknown. The `{start_of_x_chart}` / `{end_of_x_chart}` fences
+ * are not included; `{x_chart_label:}` and `{x_chart_default:}` lines inside
+ * the block stay. No format conversion is applied: the text comes back exactly
+ * as written, except line endings, where `\r\n` and `\r` become `\n`.
+ * A file with no envelope returns in full.
+ */
+export { chartDocument } from './charts'
 export { parseDefineDirective, serializeDefine, writeDefines } from './define'
 export type { ChordDefine, DefineDirective, DefineInstrument, DefineResult } from './define'
 export { parseChordToken } from './parse-chord'
@@ -85,14 +94,15 @@ export type { DiagramDraw, DrawDiagramOpts, FretDot, FretDraw, PianoDraw } from 
 export { renderHtml, isParseFatal } from './render-html'
 export { listThemes, resolveTheme, assertTheme, themeCssVars, accentVars, listAccents, THEME_VARS, cssVarsString } from './themes'
 export type { AccentId, AccentProp } from './themes'
-export { buildChoFilename, buildPdfFilename, buildSljaFilename, buildPpsxFilename, buildScoreFilename } from './filenames'
+export { buildChoFilename, buildPdfFilename, buildSljaFilename, buildPpsxFilename, buildScoreFilename, scoreFilenameStem } from './filenames'
 export { lyricsForSlides, lyricsText, exportLyrics } from './lyrics-for-slides'
 export type { SlideSourceLine, ChartLyrics } from './lyrics-for-slides'
 export { exportCho, exportChoFile, patchMeta } from './export-cho'
 export type { ExportChoOptions } from './export-cho'
 export { EXPORT_MIME, textExportedFile } from './exported-file'
 export type { ExportedFile, ExportKind } from './exported-file'
-export { calcScrollSpeed, adjustScrollSpeed, adjustScrollMultiplier } from './scroll'
+export { calcScrollSpeed, adjustScrollSpeed, adjustScrollMultiplier, readingRollEnabled } from './scroll'
+export type { ReadingRollGate } from './scroll'
 export {
   ANCHOR_RAMP,
   ANCHOR_RATIO,
@@ -281,6 +291,13 @@ export {
   youtubeEmbedUrl,
   youtubeWatchUrl,
 } from './import-chordpro'
+export { importedSongToChordPro } from './import/score-song'
+export type {
+  ImportedBar,
+  ImportedChord,
+  ImportedSong,
+  ImportedSyllable,
+} from './import/score-song'
 export {
   AUDIO_ART_DEFAULT_PX,
   AUDIO_ART_MEDIA_PX,
@@ -303,12 +320,37 @@ export {
 } from './audio-url'
 export type { AudioArt, AudioKind, AudioTracks, RehearsalAudioPatch } from './audio-url'
 export {
+  AUDIO_TRACK_GROUPS_MAX,
+  AUDIO_TRACKS_PER_GROUP_MAX,
+  audioTrackIssuesOf,
+  audioTrackKey,
+  audioTrackLabel,
+  audioTrackListOf,
+  pickAudioTrack,
+  setAudioTracks,
+} from './audio-tracks'
+export type {
+  AudioTrack,
+  AudioTrackIssue,
+  AudioTrackIssueReason,
+  PickAudioTrackOpts,
+} from './audio-tracks'
+export {
   AUDIO_CACHE_MAX_BYTES,
   AUDIO_CACHE_MAX_FILE,
   evictToFit,
   shouldCacheFile,
 } from './audio-cache'
 export type { AudioCacheEntry } from './audio-cache'
+export {
+  AUDIO_PIN_CACHE_NAME,
+  AUDIO_TRACK_CHOICE_KEY,
+  audioPinStorageKey,
+  isAudioPinStale,
+  readAudioPinRecord,
+  readTrackChoice,
+} from './audio-pin'
+export type { AudioPinRecord } from './audio-pin'
 export type {
   CcStrumChoice,
   ChartMeta,
@@ -373,7 +415,7 @@ export type {
 export { applyStrumPreset, draftStrumPreset, listStrumPresets } from './strum-presets'
 export type { SaveStrumPresetPayload, StrumPreset } from './strum-presets'
 
-export { isInlineScore, isScoreReference, readScoreReference, writeScoreReference, scoreAutoScale, isTabRhythm, songScoreBlock } from './score-reference'
-export type { ScoreReference, TabRhythm } from './score-reference'
+export { inlineScoreFormat, isAlphaTexScore, isInlineScore, isScoreReference, readAlphaTexScore, readScoreReference, resolveScoreSource, writeScoreReference, scoreAutoScale, isTabRhythm, songScoreBlock } from './score-reference'
+export type { AlphaTexScore, InlineScoreFormat, ScoreReference, ScoreSource, TabRhythm } from './score-reference'
 export { SCORE_TICKS_PER_QUARTER, scoreClock } from './score-clock'
-export type { ScoreBarClock, ScoreMoment, ScoreTempoChange } from './score-clock'
+export type { ScoreBarClock, ScoreBeatMark, ScoreMoment, ScoreTempoChange } from './score-clock'

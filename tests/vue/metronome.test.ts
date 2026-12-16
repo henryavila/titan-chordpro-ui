@@ -422,7 +422,8 @@ describe('the beat readout hangs off the chart, not the window', () => {
     const w = await viewerAt(1600)
     // A 1600px frame holds a 980px column: leftover is halved on each side.
     const style = w.get('[data-met-count]').attributes('style') ?? ''
-    expect(style).toContain('980px')
+    // jsdom 31 simplifies calc((100% - 980px) / 2 - 28px) to 50% - 518px.
+    expect(style).toContain('max(12px, 50% - 518px)')
     expect(style).toMatch(/left:/)
     expect(style).not.toMatch(/right:\s*16px/)
   })
@@ -612,11 +613,16 @@ describe('Rolar starts the metronome with the chart', () => {
     const pillChord = getComputedStyle(pill).getPropertyValue('--chord').trim()
     const pillEdge = getComputedStyle(pill).getPropertyValue('--chord-edge').trim()
     const pillSoft = getComputedStyle(pill).getPropertyValue('--chord-soft').trim()
+    // jsdom 31 resolves var() inside custom properties, so compare the
+    // resolved downbeat tokens instead of the literal `var(--downbeat)` text.
+    const downbeat = getComputedStyle(head).getPropertyValue('--downbeat').trim()
+    const downbeatInk = getComputedStyle(head).getPropertyValue('--downbeat-ink').trim()
     expect(pillMuted, 'Tom kicker still uses the strip muted (ink on ink)').not.toBe(headMuted)
-    expect(pillMuted).toMatch(/--downbeat(?!-ink)/)
-    expect(pillChord).toBe('var(--downbeat)')
-    expect(pillSoft).toBe('var(--downbeat-ink)')
-    expect(pillEdge, 'split vanished into the pill fill').toMatch(/--downbeat(?!-ink)/)
+    expect(pillMuted).toContain(downbeat)
+    expect(pillMuted).not.toContain(downbeatInk)
+    expect(pillChord).toBe(downbeat)
+    expect(pillSoft).toBe(downbeatInk)
+    expect(pillEdge, 'split vanished into the pill fill').toContain(downbeat)
     expect(getComputedStyle(key).color).not.toBe(getComputedStyle(pill).backgroundColor)
     expect(getComputedStyle(tom).color).not.toBe(getComputedStyle(pill).backgroundColor)
   })

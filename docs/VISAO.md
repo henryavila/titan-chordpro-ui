@@ -12,7 +12,7 @@
 |---|---|
 | **Problema** | Músicos precisam de uma **UI ChordPro profissional**: **ler** (transpor, rolar, exportar, tema) **e editar** (corrigir pós-gen/import e criar do zero). Reuso em SDA / futuro `titan-chordpro` é **canal**, não o problema. |
 | **In-scope** | Camada **autossuficiente** de **1 cifra**: ChordPro (engine também aceita OnSong) → superfície **view + edit**; standalone demo ou **embutida** (`sda-v2` primeiro). Editor: in-place, meta, source+preview, WYSIWYG, TAB, imagens — mapa completo com **gates de entrega** (ver design do editor). |
-| **Out-of-scope** | Collab realtime; multicifra; shell de app / login / nav; player áudio sync; shell do app `titan-chordpro`; geração áudio→ChordPro (`titan-chordpro-gen`). |
+| **Out-of-scope** | Collab realtime; multicifra; shell de app / login / nav; player áudio sync (fora da gravação embutida no Guitar Pro — ver abaixo); shell do app `titan-chordpro`; geração áudio→ChordPro (`titan-chordpro-gen`). |
 | **Done-when (esta fase)** | Visão + naming + design do editor alinhados; implementação segue SPEC + gates E0–E4. |
 | **Stakes (caros de reverter)** | (1) Binding Vue-first: um `<TitanChordpro>`, duas composições (ficha na página **ou** rota `100dvh`); **iframe cancelado**. (2) Contrato ViewModel / HTML de **leitura**. (3) **Source ChordPro como SoT de edição** + contrato host (`source` out, mode, dirty, media). |
 | **Fontes** | Esta visão; `docs/NAMING.md`; design do editor; `fixtures/`; researches OnSong / auto-ajuste; `SPEC.md` como catálogo técnico. |
@@ -50,8 +50,8 @@ ChordPro (1 string)
 | Seletor de tema | ✅ | |
 | Multi-cifra (qual versão ativa) | ❌ | ✅ passa 1 string |
 | Shell, login, navegação | ❌ | ✅ |
-| Player áudio sincronizado | ❌ | ✅ |
-| Áudio de referência (cantado / playback, sem sync; Central de Mídia; no set, anterior/próxima no aparelho) | ✅ | fornece URLs + capa (`setRehearsalAudio`) |
+| Player áudio sincronizado | ✅ a gravação embutida no arquivo Guitar Pro (o Ouvir segue ela) | ✅ o resto (faixas do host, sem sync) |
+| Áudio de referência (faixas em grupos, uma faixa por música no aparelho, sem sync; Central de Mídia; no set, anterior/próxima no aparelho) | ✅ | fornece URLs + capa (`setAudioTracks`) |
 | Edição (source SoT; gates E0–E4) | ✅ | recebe `source` atualizado / dirty / media |
 | Diagramas de acorde (violão, ukulele, piano) | ✅ modal no acorde; instrumento na prefs | pode desligar (`capabilities.diagrams: false`) |
 
@@ -74,7 +74,7 @@ ChordPro (1 string)
 9. **Cifra ou letra** — o músico troca no interruptor. O host pode abrir já na letra (link de cantor) ou já na cifra.
 10. **Metrônomo** — click, tap tempo, contagem de entrada, vinculado à rolagem. A coluna à esquerda marca o tempo do compasso (1 no contraste do tema, os demais na cor do acorde). Com a faixa do título, o pulso marca tempo e contratempo: acende na cabeça, apaga no meio.
 
-11. **Solos de arquivos musicais** — trechos de Guitar Pro/MusicXML dentro da cifra, com seleção de faixa e compassos, alternância TAB/Partitura, três apresentações de TAB, zoom, notas e download do arquivo original no menu dos três pontos da linha do nome; um toque no nome abre ou recolhe o trecho. O leitor pode ligar **Notas**: rótulos musicais acima da TAB ou da partitura, com escolha pessoal persistida no navegador. O consumer escolhe cifras (`C`, `D`…) por padrão ou solfejo (`Dó`, `Ré`…). Trechos têm nome (padrão Solo), card amplo e controle no canto para ocultar o conteúdo mantendo o título. A escolha TAB/Partitura e o estado aberto/recolhido persistem por música e por trecho como preferências do leitor, sem modificar a cifra, as sugestões ou o PDF. Arquivo original preservado pelo host; sem conversão para imagem. Quando o arquivo cobre a música inteira, o leitor pode escolher **Partitura** no interruptor de leitura: a cifra em texto sai, a pauta ocupa a página e a rolagem segue o tempo dos compassos do arquivo. Detalhes e limites em `CONSUMER.md`, “Solos em Guitar Pro / MusicXML”. Padrão de desenho: [`NOTACAO-VISUAL.md`](NOTACAO-VISUAL.md) — mínima com haste única de 50% da semínima na base, inalterada ao estender.
+11. **Solos de arquivos musicais** — trechos de Guitar Pro/MusicXML dentro da cifra, com seleção de faixa e compassos, alternância TAB/Partitura, três apresentações de TAB, zoom, notas e download do arquivo original no menu dos três pontos da linha do nome; um toque no nome abre ou recolhe o trecho. O leitor pode ligar **Notas**: rótulos musicais acima da TAB ou da partitura, com escolha pessoal persistida no navegador. O consumer escolhe cifras (`C`, `D`…) por padrão ou solfejo (`Dó`, `Ré`…). Trechos têm nome (padrão Solo), card amplo e controle no canto para ocultar o conteúdo mantendo o título. A escolha TAB/Partitura e o estado aberto/recolhido persistem por música e por trecho como preferências do leitor, sem modificar a cifra, as sugestões ou o PDF. Arquivo original preservado pelo host; sem conversão para imagem. Quando o arquivo cobre a música inteira, o leitor pode escolher **Partitura** no interruptor de leitura: a cifra em texto sai, a pauta ocupa a página e a rolagem segue o tempo dos compassos do arquivo. Detalhes e limites em `CONSUMER.md`, “Solos em Guitar Pro / MusicXML”. Padrão de desenho: [`NOTACAO-VISUAL.md`](NOTACAO-VISUAL.md) — mínima com haste única de 50% da semínima na base, inalterada ao estender. Quando o arquivo Guitar Pro traz a própria gravação com pontos de sincronia, o Ouvir oferece **Gravação** ao lado de **Sintetizador** e a linha fina segue a gravação; as faixas de áudio do host continuam sem sincronia.
 
 ### 4.2 Edição (edit) — mapa + gates
 
@@ -160,7 +160,7 @@ Mesmo não sendo SoT de produto, o SPEC ainda lista comportamentos testáveis ú
 
 - **Design do editor:** aprovado via brainstorm → `projects/titan-chordpro-ui/editor/design.md`.
 - **Próximo:** `project new plan editor` (ou equivalente) a partir do design Approved; scaffold core+Vue; gates E0→…  
-- Non-goals permanentes: multicifra, shell Titan neste repo, áudio sync, collab.
+- Non-goals permanentes: multicifra, shell Titan neste repo, áudio sync fora da gravação embutida no arquivo, collab.
 
 **Não entrar com:** implementação SDA; inventar fixtures; tratar SPEC §3 como lei de UI.
 

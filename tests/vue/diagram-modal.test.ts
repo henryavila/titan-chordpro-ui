@@ -244,7 +244,8 @@ describe('diagram modal', () => {
     expect(atRelease).toBe(0)
     pointer('pointermove', 48, 280)
     await flushPromises()
-    expect((panel as HTMLElement).style.transform).toBe('translate3d(0, 200px, 0)')
+    // jsdom 31 canonicalizes unitless zeros to 0px in translate3d.
+    expect((panel as HTMLElement).style.transform).toBe('translate3d(0px, 200px, 0px)')
     expect(Number((w.get('[data-diagram-modal]').attributes('style') ?? '').match(/--diagram-blur:\s*([\d.]+)px/)?.[1])).toBe(0)
     const scrim = getComputedStyle(w.get('[data-diagram-scrim]').element).opacity
     expect(Number(scrim)).toBeLessThan(1)

@@ -72,3 +72,28 @@ describe('sendSuggestion when the device is offline', () => {
     expect(h.toasts).toEqual(['Sugestão enviada'])
   })
 })
+
+describe('sendSuggestion when the host rejects', () => {
+  it('stays quiet when the person cancelled the suggestion', async () => {
+    const setSending = vi.fn()
+    const h = host({
+      persist: () => async () => {
+        throw Object.assign(new Error('cancelado'), { name: 'AbortError' })
+      },
+      setSending,
+    })
+    await sendSuggestion(h)
+    expect(h.toasts).toEqual([])
+    expect(setSending).toHaveBeenCalledWith(false)
+  })
+
+  it('toasts the failure when the send really failed', async () => {
+    const h = host({
+      persist: () => async () => {
+        throw new Error('offline')
+      },
+    })
+    await sendSuggestion(h)
+    expect(h.toasts).toEqual(['Não foi possível enviar. Tente de novo.'])
+  })
+})

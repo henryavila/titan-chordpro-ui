@@ -1,9 +1,11 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import { alphaTab } from '@coderline/alphatab-vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { fileURLToPath } from 'node:url'
 import { demoBootHtmlPlugin } from './demo/boot-html'
 import { previewDirPlugin } from './demo/preview-plugin'
+import { titanSonivox } from './scripts/vite-sonivox'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 /** Static demo for Cloudflare Workers (`pnpm build:pages` → `dist-demo/`). */
@@ -13,6 +15,8 @@ export default defineConfig({
   plugins: [
     demoBootHtmlPlugin(),
     vue(),
+    alphaTab({ assetOutputDir: false }),
+    titanSonivox(),
     previewDirPlugin(),
     ...(pages
       ? [
@@ -56,7 +60,7 @@ export default defineConfig({
   build: {
     outDir: pages ? '../dist-demo' : 'dist',
     emptyOutDir: true,
-    rollupOptions: {
+    rolldownOptions: {
       input: {
         index: `${root}demo/index.html`,
         standalone: `${root}demo/standalone.html`,

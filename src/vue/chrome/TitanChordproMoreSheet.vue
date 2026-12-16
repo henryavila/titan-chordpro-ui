@@ -50,7 +50,7 @@ const emit = defineEmits<{
       ><TitanChordproIcon :name="hideComments ? 'eyeOff' : 'eye'" :size="18" /><span class="titan-chordpro-more-copy">Comentários</span><span>{{ hideComments ? 'ocultos' : 'visíveis' }}</span></button>
       <button data-met-btn class="titan-chordpro-surface-btn titan-chordpro-more-item" :class="{ 'is-chord': metRunning }" @click="emit('metronome')"><TitanChordproIcon name="metronome" :size="18" /><span class="titan-chordpro-more-copy">Metrônomo</span><span>{{ metBpm }} BPM{{ metRunning ? ' · tocando' : '' }}</span></button>
       <button
-        v-if="hasStrum"
+        v-if="hasStrum && !scoreReading"
         class="titan-chordpro-surface-btn titan-chordpro-more-item"
         :class="{ 'is-chord': strumOn }"
         data-strum-more
@@ -63,7 +63,7 @@ const emit = defineEmits<{
         data-ensaio-batida
         :aria-pressed="ensaioBatida ? 'true' : 'false'"
         @click="emit('toggleEnsaioBatida')"
-      ><TitanChordproIcon name="guitar" :size="18" /><span class="titan-chordpro-more-copy">{{ ensaioBatida ? 'Sair do ensaio' : 'Ensaio batida' }}</span><span>{{ ensaioBatida ? 'ativo' : 'praticar batida' }}</span></button>
+      ><TitanChordproIcon name="guitar" :size="18" /><span class="titan-chordpro-more-copy">{{ ensaioBatida ? 'Sair do ensaio' : scoreReading ? 'Ensaio com click' : 'Ensaio batida' }}</span><span>{{ ensaioBatida ? 'ativo' : scoreReading ? 'praticar com click' : 'praticar batida' }}</span></button>
       <button class="titan-chordpro-surface-btn titan-chordpro-more-item" @click="emit('export')"><TitanChordproIcon name="download" :size="18" /><span class="titan-chordpro-more-copy">Exportar</span><span>ChordPro, PDF ou slides</span></button>
       <template v-if="showMine">
         <button class="titan-chordpro-surface-btn titan-chordpro-more-item" data-more-original @click="emit('toggleOriginal')">

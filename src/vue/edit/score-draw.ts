@@ -3,7 +3,7 @@
  * selection and clickable notes) and the reading surface.
  *
  * VexFlow is optional: a host that never shows a `{x_titan_start_of_score}` block should not have
- * to ship an engraver. It is looked for on `window.Vex` (a CDN tag) and, when
+ * to ship an engraver. It is looked for on `window.Vex.Flow` / `window.VexFlow` (a CDN tag) and, when
  * that is absent, imported from the package if it happens to be installed.
  * Without either, the caller falls back to showing the source text.
  */
@@ -17,12 +17,17 @@ type Vex = any
 let cached: Vex | null = null
 let pending: Promise<Vex | null> | null = null
 
-/** VexFlow if it is already on the page — no await, for a synchronous redraw. */
+function globalVex(): Vex | null {
+  const w = globalThis as unknown as { Vex?: { Flow?: Vex }; VexFlow?: Vex }
+  return w.VexFlow ?? w.Vex?.Flow ?? null
+}
+
+/** Ready for a synchronous redraw. V5 must finish loading its fonts first. */
 export function vexNow(): Vex | null {
   if (cached) return cached
-  const w = globalThis as unknown as { Vex?: { Flow?: Vex } }
-  const flow = w.Vex?.Flow
-  if (flow) cached = flow
+  const flow = globalVex()
+  // V4 embeds glyph paths and needs no asynchronous font preparation.
+  if (flow && !flow.loadFonts) cached = flow
   return cached
 }
 
@@ -30,9 +35,12 @@ export function loadVex(): Promise<Vex | null> {
   const now = vexNow()
   if (now) return Promise.resolve(now)
   if (pending) return pending
-  pending = import(/* @vite-ignore */ 'vexflow')
-    .then((m: any) => {
-      cached = m?.Flow ?? m?.Vex?.Flow ?? m?.default?.Flow ?? m ?? null
+  const global = globalVex()
+  pending = (global ? Promise.resolve(global) : import(/* @vite-ignore */ 'vexflow')
+    .then((m: any) => m?.VexFlow ?? m?.Flow ?? m?.Vex?.Flow ?? m?.default?.Flow ?? m?.default ?? m ?? null))
+    .then(async (flow: Vex) => {
+      await flow?.loadFonts?.('Bravura', 'Academico')
+      cached = flow
       return cached
     })
     .catch(() => null)
@@ -80,8 +88,12 @@ export function drawScore(host: HTMLElement | null, notes: ScoreNote[], opts: Dr
   ctx.setFillStyle(ink)
   ctx.setStrokeStyle(ink)
   const total = beatsOf(notes) || perBar
+  // V5 requires integer meter values, including for a phrase ending on an
+  // eighth/sixteenth. Both option spellings keep the same duration on V4/V5.
+  const numBeats = Number.isInteger(total) ? total : total * 4
+  const beatValue = Number.isInteger(total) ? 4 : 16
   const mk = (arr: unknown[]) =>
-    new V.Voice({ num_beats: total, beat_value: 4 }).setStrict(false).addTickables(arr)
+    new V.Voice({ num_beats: numBeats, beat_value: beatValue, numBeats, beatValue }).setStrict(false).addTickables(arr)
   const styleFor = (c: any) => (c.i === opts.playIdx || c.i === opts.sel ? selS : inkS)
   const mkNote = (c: any, clef: string) => {
     if (c.n.rest) {
@@ -187,7 +199,7 @@ export function drawScore(host: HTMLElement | null, notes: ScoreNote[], opts: Dr
   fm.format(vs, W - 120)
   if (v1) v1.draw(ctx, stave)
   if (v2) v2.draw(ctx, tabstave)
-  if (v1) for (const t of ties) new V.StaveTie({ first_note: t.first, last_note: t.last }).setContext(ctx).draw()
+  if (v1) for (const t of ties) new V.StaveTie({ first_note: t.first, last_note: t.last, firstNote: t.first, lastNote: t.last }).setContext(ctx).draw()
 
   // Bar number above the barline, the way printed music does it.
   const anchor = stave || tabstave
@@ -210,10 +222,10 @@ export function drawScore(host: HTMLElement | null, notes: ScoreNote[], opts: Dr
   })
   ctx.restore()
 
-  // VexFlow writes the tab numbers in Arial: move them to the app's mono.
+  // V4 uses Arial and V5 uses Academico for TAB numbers; keep the app's mono.
   try {
     host.querySelectorAll('text').forEach((t) => {
-      if ((t.getAttribute('font-family') ?? '').includes('Arial')) {
+      if (/^\s*['"]?(Arial|Academico)\b/.test(t.getAttribute('font-family') ?? '')) {
         t.setAttribute('font-family', "'Space Mono', monospace")
         t.setAttribute('font-weight', '700')
       }

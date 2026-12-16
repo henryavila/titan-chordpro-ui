@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
-import { readScoreReference, writeScoreReference, isTabRhythm } from '@henryavila/titan-chordpro-ui'
+import { chartHasBody, importedSongToChordPro, readScoreReference, writeScoreReference, isTabRhythm } from '@henryavila/titan-chordpro-ui'
+import { scoreToImportedSong, pickLyricsTrack } from './score-to-song'
 import { excerptTrack, loadNotation } from '../chart/notation-loader'
 import type { model } from '@coderline/alphatab'
 import type { TabRhythm } from '@henryavila/titan-chordpro-ui'
@@ -16,8 +17,10 @@ const props = defineProps<{
   theme?: 'light' | 'dark'
   resolveScore?: (src: string) => string
   uploadScore?: (file: File) => Promise<{ ref: string }>
+  /** A replace confirm sits above the dialog: Escape must not close it meanwhile. */
+  confirming?: boolean
 }>()
-const emit = defineEmits<{ save: [text: string]; saveSong: [text: string]; close: [] }>()
+const emit = defineEmits<{ save: [text: string]; saveSong: [text: string]; createChart: [text: string]; close: [] }>()
 const dialog = ref<HTMLElement | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 const src = ref('')
@@ -133,8 +136,24 @@ async function save(asSong = false) {
   } catch (e) { if (ticket === generation) error.value = e instanceof Error ? e.message : 'Não foi possível guardar o solo.' }
   finally { if (ticket === generation) busy.value = false }
 }
+/**
+ * The file already open becomes a draft chart: chords and lyrics from the
+ * track that sings, clock and metadata from the converter. Nothing is
+ * uploaded — the host emits `createChart` with the draft text.
+ */
+function createChart() {
+  if (!score.value || busy.value) return
+  error.value = ''
+  try {
+    const song = scoreToImportedSong(score.value, pickLyricsTrack(score.value))
+    if (!song.bars.length) throw new Error('O arquivo não traz compassos para montar a cifra.')
+    const text = importedSongToChordPro(song)
+    if (!chartHasBody(text)) throw new Error('O arquivo não traz compassos para montar a cifra.')
+    emit('createChart', text)
+  } catch (e) { error.value = e instanceof Error ? e.message : 'Não foi possível montar a cifra.' }
+}
 function keydown(e: KeyboardEvent) {
-  if (e.key === 'Escape' && !busy.value) emit('close')
+  if (e.key === 'Escape' && !busy.value && !props.confirming) emit('close')
   if (e.key !== 'Tab') return
   const elements = Array.from(dialog.value?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), [tabindex="0"]') ?? []).filter(el => el.tabIndex >= 0 && !el.hidden && el.getClientRects().length > 0)
   const first = elements[0]; const last = elements.at(-1)
@@ -202,6 +221,7 @@ onUnmounted(() => { generation++; controller?.abort(); clear(); previousFocus?.f
       <footer class="titan-chordpro-import-score-actions">
         <span v-if="preview">{{ end - start + 1 }} {{ end === start ? 'compasso selecionado' : 'compassos selecionados' }}</span>
         <button type="button" class="titan-chordpro-modal-btn" :disabled="busy" @click="emit('close')">Cancelar</button>
+        <button v-if="score" type="button" class="titan-chordpro-modal-btn" :disabled="busy" @click="createChart">Criar cifra deste arquivo</button>
         <button type="button" class="titan-chordpro-modal-btn" :disabled="busy || !preview" @click="save(true)">Ler só a partitura</button>
         <button type="submit" class="titan-chordpro-modal-btn titan-chordpro-modal-btn--primary" :disabled="busy || !preview">Salvar trecho na cifra</button>
       </footer>

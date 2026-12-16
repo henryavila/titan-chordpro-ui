@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
-import { audioArtOf, audioTracksOf, normalizeSource, readScoreReference, writeScoreReference } from '../../src/core'
+import { audioArtOf, audioTrackListOf, audioTracksOf, normalizeSource, readScoreReference, writeScoreReference } from '../../src/core'
 import { exportChartBundle, importChartBundle } from '../../src/bundle'
 import { crc32 } from '../../src/slides/zip'
 import { unzip } from '../../src/bundle/unzip'
@@ -325,5 +325,59 @@ describe('importChartBundle', () => {
     ])
     await expect(importChartBundle(asAudio, { persistAsset })).rejects.toThrow('página')
     expect(persistAsset).not.toHaveBeenCalled()
+  })
+
+  it('round-trips 10 reference tracks in 3 groups, keeping group and name', async () => {
+    const groups: Array<[string, string[]]> = [
+      ['Violão', ['Base', 'Solo', 'Dedilhado', 'Ritmo']],
+      ['Teclas', ['Pad', 'Piano', 'Órgão', 'Cordas']],
+      ['Voz', ['Guia', 'Coral']],
+    ]
+    const urls = Array.from({ length: 10 }, (_, i) => `https://media.example/faixa-${i + 1}.wav`)
+    let n = 0
+    const source = [
+      '{title: Faixas}',
+      ...groups.flatMap(([group, names]) =>
+        names.map(name => `{x_titan_audio_track: ${group} | ${name} | ${urls[n++]}}`)),
+      '{x_titan_audio_sung: https://media.example/voz.wav}',
+      '{x_titan_audio_playback: https://media.example/base.wav}',
+    ].join('\n')
+    const original = audioTrackListOf(source)
+    expect(original).toHaveLength(10)
+    const packed = await exportChartBundle(source, { loadAsset: async (ref: string) => ({ bytes: new TextEncoder().encode(`audio-for:${ref}`) }) })
+    const exportedMembers = await unzip(packed.bytes)
+    const exported = new TextDecoder().decode(exportedMembers.get(packed.chart)!)
+    const localByUrl = new Map<string, string>()
+    const exportedLines = exported.split('\n').filter(line => line.includes('x_titan_audio_track'))
+    expect(exportedLines).toHaveLength(10)
+    original.forEach((track, i) => {
+      const local = exportedLines[i]!.split('|').pop()!.replace(/\}\s*$/, '').trim()
+      expect(local).toMatch(/^audios\/audio-\d+\.wav$/)
+      expect(new TextDecoder().decode(exportedMembers.get(local)!)).toBe(`audio-for:${track.url}`)
+      localByUrl.set(track.url, local)
+    })
+    const imported = await importChartBundle(packed.bytes, {
+      persistAsset: async (asset) => ({ ref: `https://host.example/${asset.path}` }),
+    })
+    expect(imported.assets.filter(asset => asset.roles.includes('track'))).toHaveLength(10)
+    expect(imported.assets.find(asset => asset.roles.includes('track'))!.kind).toBe('audio')
+    expect(audioTrackListOf(imported.source)).toEqual(
+      original.map(track => ({
+        group: track.group,
+        name: track.name,
+        url: `https://host.example/${localByUrl.get(track.url)}`,
+      })),
+    )
+    expect(audioTracksOf(imported.source).sung).toMatch(/^https:\/\/host\.example\/audios\//)
+    expect(audioTracksOf(imported.source).playback).toMatch(/^https:\/\/host\.example\/audios\//)
+  })
+
+  it('refuses a host ref that is not playable for a track', async () => {
+    const packed = await exportChartBundle(
+      '{x_titan_audio_track: Violão | Base | https://media.example/guia.wav}',
+      { loadAsset: async () => ({ bytes: audio }) },
+    )
+    await expect(importChartBundle(packed.bytes, { persistAsset: async () => ({ ref: 'storage/faixa.mp3' }) })).rejects.toThrow('player')
+    await expect(importChartBundle(packed.bytes, { persistAsset: async () => ({ ref: 'file:///tmp/faixa.mp3' }) })).rejects.toThrow('player')
   })
 })

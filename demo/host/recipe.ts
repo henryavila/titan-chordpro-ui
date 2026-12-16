@@ -12,7 +12,7 @@ export function publicHref(href: string, base = import.meta.env.BASE_URL || '/')
 
 export type Surface = 'standalone' | 'site'
 export type ListaMode = 'off' | 'juntas' | 'demanda' | 'cache'
-export type DemoGroupId = 'incorporar' | 'editar' | 'criar' | 'acento' | 'host'
+export type DemoGroupId = 'alphatab' | 'incorporar' | 'editar' | 'criar' | 'acento' | 'host'
 
 export type DemoPage = {
   id: 'standalone' | 'standalone-lista' | 'site' | 'site-lista'
@@ -58,6 +58,11 @@ export const PAGES: readonly DemoPage[] = [
 
 export const GROUPS: readonly DemoGroup[] = [
   {
+    id: 'alphatab',
+    title: 'Novidades do alphaTab',
+    lead: 'Estes cartões abrem os recursos novos de Guitar Pro e MusicXML, um por vez.',
+  },
+  {
     id: 'incorporar',
     title: 'Incorporar',
     lead: 'Standalone = a cifra é a tela. No shell = o consumer envolve. A apresentação é a lista ao vivo (`songs`), não outro componente.',
@@ -86,6 +91,153 @@ export const GROUPS: readonly DemoGroup[] = [
 
 export const DEMOS: readonly DemoEntry[] = [
   {
+    id: 'novidade-ritornelo',
+    href: '/standalone.html?novidade=ritornelo',
+    group: 'alphatab',
+    kicker: 'Partitura',
+    title: 'Ritornelo na leitura Partitura',
+    blurb: 'Toque em Partitura, procure o Toca 4× sobre o trecho repetido e aperte Rolar: a página espera cada volta.',
+    call: `<TitanChordpro
+  :source="novidade"
+  song-id="novidade-ritornelo"
+  edit-mode="local"
+/>`,
+  },
+  {
+    id: 'novidade-trecho',
+    href: '/standalone.html?novidade=trecho',
+    group: 'alphatab',
+    kicker: 'Solo',
+    title: 'Baixar só o trecho e MIDI',
+    blurb: 'Abra o solo, toque nos três pontinhos e baixe o Baixar só o trecho (.gp) ou o Baixar MIDI do trecho.',
+    call: `<TitanChordpro
+  :source="novidade"
+  song-id="novidade-trecho"
+  edit-mode="local"
+/>`,
+  },
+  {
+    id: 'novidade-transpor',
+    href: '/standalone.html?novidade=transpor',
+    group: 'alphatab',
+    kicker: 'Solo',
+    title: 'Transpor a partitura',
+    blurb: 'Toque no + do Tom para transpor: na Partitura as notas acompanham o tom; na TAB as casas ficam e o cartão avisa "TAB no tom original".',
+    call: `<TitanChordpro
+  :source="novidade"
+  song-id="novidade-transpor"
+  edit-mode="local"
+/>`,
+  },
+  {
+    id: 'novidade-compasso',
+    href: '/standalone.html?novidade=compasso',
+    group: 'alphatab',
+    kicker: 'Partitura',
+    title: 'Compasso atual e marcadores',
+    blurb: 'Toque em Partitura, aperte Rolar e acompanhe a pauta: a faixa clara segue o compasso que está tocando e o nome Chorus aparece sobre o refrão.',
+    call: `<TitanChordpro
+  :source="novidade"
+  song-id="novidade-compasso"
+  edit-mode="local"
+/>`,
+  },
+  {
+    id: 'novidade-exibicao',
+    href: '/standalone.html?novidade=exibicao',
+    group: 'alphatab',
+    kicker: 'Solo',
+    title: 'Exibição: formas de ver',
+    blurb: 'Abra o solo, toque nos três pontinhos, abra Exibição e ligue cada chave: TAB com partitura, Cancioneiro, Barras de ritmo e Diagramas do arquivo.',
+    call: `<TitanChordpro
+  :source="novidade"
+  song-id="novidade-exibicao"
+  edit-mode="local"
+/>`,
+  },
+  {
+    id: 'novidade-exibicao-layouts',
+    href: '/standalone.html?novidade=exibicao-layouts',
+    group: 'alphatab',
+    kicker: 'Solo',
+    title: 'Exibição: layouts',
+    blurb: 'Abra o solo, toque nos três pontinhos e abra Exibição: marque outra faixa em Mais faixas, ligue Uma linha só e arraste a pauta para o lado, depois troque por Quebra do arquivo.',
+    call: `<TitanChordpro
+  :source="novidade"
+  song-id="novidade-exibicao-layouts"
+  edit-mode="local"
+/>`,
+  },
+  {
+    id: 'novidade-criar-cifra',
+    href: '/standalone.html?novidade=criar-cifra',
+    group: 'alphatab',
+    kicker: 'Guitar Pro · MusicXML',
+    title: 'Criar cifra do arquivo',
+    blurb: 'Cifra nova a partir de um arquivo: na tela vazia, toque em Guitar Pro / MusicXML, escolha o arquivo e toque em Criar cifra deste arquivo — a letra e os acordes entram direto, sem pergunta.',
+    call: `<TitanChordpro
+  :source="novidade"
+  song-id="novidade-criar-cifra"
+  edit-mode="persisted"
+  :upload-score="uploadScore"
+/>`,
+    extra: [
+      { href: '/notation/beat-lyrics.gp', label: 'Baixar beat-lyrics.gp para testar' },
+    ],
+  },
+  {
+    id: 'novidade-alphatex',
+    href: '/standalone.html?novidade=alphatex',
+    group: 'alphatab',
+    kicker: 'alphaTex',
+    title: 'Notação alphaTex na cifra',
+    blurb: 'Cifra com notação alphaTex escrita direto no texto: TAB com bend e slide, Partitura, transposição e PDF sem arquivo externo.',
+    call: `<TitanChordpro
+  :source="novidade"
+  song-id="novidade-alphatex"
+  edit-mode="local"
+/>`,
+  },
+  {
+    id: 'novidade-ouvir',
+    href: '/standalone.html?novidade=ouvir',
+    group: 'alphatab',
+    kicker: 'Solo',
+    title: 'Ouvir o solo',
+    blurb: 'Abra o solo, toque nos três pontinhos e em Ouvir: a barra toca o trecho, com velocidade, repetição e contagem. Uma linha fina acompanha as notas, e tocar numa nota só ouve aquela nota. Em ⋯ → Baixar áudio do trecho, o mesmo som sai em WAV na velocidade que você escolher.',
+    call: `<TitanChordpro
+  :source="novidade"
+  song-id="novidade-ouvir"
+  edit-mode="local"
+/>`,
+  },
+  {
+    id: 'novidade-gravacao',
+    href: '/standalone.html?novidade=gravacao',
+    group: 'alphatab',
+    kicker: 'Solo',
+    title: 'Partitura seguindo a gravação',
+    blurb: 'Abra o solo e toque em ⋯ → Ouvir → Gravação: a barra toca a gravação do próprio arquivo, do primeiro ao quarto compasso, e a linha fina segue a gravação pelos pontos de sincronia. A Contagem fica desligada e, com a cifra transposta, a barra avisa que a gravação toca no tom original.',
+    call: `<TitanChordpro
+  :source="novidade"
+  song-id="novidade-gravacao"
+  edit-mode="local"
+/>`,
+  },
+  {
+    id: 'novidade-ouvir-partitura',
+    href: '/standalone.html?novidade=ouvir-partitura',
+    group: 'alphatab',
+    kicker: 'Partitura',
+    title: 'Ouvir a música na leitura Partitura',
+    blurb: 'Toque em Partitura para ler a música inteira e, nos três pontinhos, em Ouvir: a música toda toca com Faixas (solo e mudo por faixa) e a página acompanha o cursor. O Rolar volta quando a música pausa.',
+    call: `<TitanChordpro
+  :source="novidade"
+  song-id="novidade-ouvir-partitura"
+  edit-mode="local"
+/>`,
+  },
+  {
     id: 'standalone',
     href: '/standalone.html',
     group: 'incorporar',
@@ -102,6 +254,7 @@ export const DEMOS: readonly DemoEntry[] = [
       { href: '/standalone.html?lens=letra', label: 'Letra (cantor)' },
       { href: '/standalone.html?song=013-ele-vive-em-mim', label: 'Partitura e TAB' },
       { href: '/standalone.html?audio=1', label: 'Cantado e playback' },
+      { href: '/standalone.html?audio=faixas', label: 'Faixas em grupos' },
       { href: '/standalone.html?audio=1&capa=0', label: 'Arte genérica' },
       { href: '/standalone.html?song=100-nasce-em-mim&audio=1', label: 'Nasce em Mim (65 BPM, 2:41)' },
       { href: '/media.html', label: 'Central de Mídia (1024)' },
@@ -139,6 +292,7 @@ export const DEMOS: readonly DemoEntry[] = [
       { href: '/standalone-lista.html?lens=letra', label: 'Letra (cantor)' },
       { href: '/standalone-lista.html?ensaio=demanda', label: 'Fontes sob demanda' },
       { href: '/standalone-lista.html?audio=1', label: 'Áudio na lista' },
+      { href: '/standalone-lista.html?audio=faixas', label: 'Faixas na lista' },
     ],
   },
   {
@@ -340,6 +494,7 @@ const INTENT = new Set([
   'lens',
   'comentarios',
   'cc',
+  'novidade',
 ])
 
 /** Old `/` + query bookmarks land on the matching named page. */
@@ -386,14 +541,16 @@ export type LabQuery = {
   hideComments: boolean
   /** Paint swipe rails in the rehearsal chart. */
   zonas: boolean
-  /** Stamp rehearsal audio on the demo chart: one track, both, or none. */
-  audio: false | 'cantado' | 'playback' | 'ambos'
+  /** Stamp rehearsal audio on the demo chart: one track, both, track list, or none. */
+  audio: false | 'cantado' | 'playback' | 'ambos' | 'faixas'
   /** When false (`capa=0`), skip cover so the packaged generic art shows. */
   capa: boolean
   /** Captured Cifra Club page slug under tests/helpers/cifraclub-pages/. */
   cc: string | null
   /** Two-song rehearsal: one envelope, one plain file. */
   par: boolean
+  /** AlphaTab feature card: which bundled `{x_titan_score:}` chart to open. */
+  novidade: string | null
 }
 
 function parseEditMode(raw: string | null): EditMode | null {
@@ -435,6 +592,7 @@ export function labQuery(search: string): LabQuery {
     capa: p.get('capa') !== '0',
     cc: p.get('cc'),
     par: p.get('par') === '1',
+    novidade: p.get('novidade'),
   }
 }
 
@@ -442,6 +600,7 @@ function parseDemoAudio(raw: string | null): LabQuery['audio'] {
   if (raw === '1' || raw === 'ambos') return 'ambos'
   if (raw === 'cantado' || raw === 'sung') return 'cantado'
   if (raw === 'playback') return 'playback'
+  if (raw === 'faixas') return 'faixas'
   return false
 }
 

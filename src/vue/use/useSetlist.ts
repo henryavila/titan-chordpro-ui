@@ -309,5 +309,6 @@ export function useSetlist(opts: SetlistOpts) {
     items, noHit, showSearch,
     posLabel, noPrev, noNext, nextTitle, prevTitle, nextChip, nextChipShort, headLabel, seenLabel,
     go, prefetch, retry, takeRestore, open, close, offerNext, dismissEnd,
+    sourceAt,
   }
 }

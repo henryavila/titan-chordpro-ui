@@ -11,7 +11,7 @@ aplicativo Titan. A exportação não altera o source do consumer.
 | Letra, acordes, seções, comentários, marcas `x///`, ritmo, `{define}`, TAB em texto e partitura própria | ChordPro | `.cho` UTF-8, preservando o conteúdo |
 | Guitar Pro / MusicXML | `{x_titan_score: src="…" track=… start=… end=…}` + `resolveScore` | Arquivo original em `solos/`; referência relativa no `.cho`; faixa e compassos preservados |
 | Imagens da cifra | `{image:…}` / `{img:…}` + `resolveImage` | Arquivo original em `imagens/`; referência relativa no `.cho` |
-| Cantado e playback | `{x_titan_audio_sung:…}`, `{x_titan_audio_playback:…}` | Arquivos completos em `audios/`; referência relativa no `.cho` |
+| Cantado, playback e faixas | `{x_titan_audio_sung:…}`, `{x_titan_audio_playback:…}`, `{x_titan_audio_track: Grupo \| Nome \| URL}` | Arquivos completos em `audios/`; referência relativa no `.cho` |
 | Capa da música | `{x_titan_audio_art:…}` e dimensões | Imagem local; dimensões preservadas |
 | Capa do player vinda do consumer | `defaultAudioArt`, quando há áudio sem capa própria | Incluída como imagem e materializada no `.cho` exportado |
 | Capa padrão do player | Recurso empacotado no Titan | Incluída quando for a capa efetivamente usada pelo áudio |
@@ -81,7 +81,7 @@ const imported = await importChartBundle(file.bytes, {
 {
   path: string                 // caminho dentro do ZIP, ex. solos/solo-1.gpx
   kind: 'score' | 'image' | 'audio'
-  roles: string[]              // notation, sung, playback, audio-cover, slide-cover…
+  roles: string[]              // notation, sung, playback, track, audio-cover, slide-cover…
   bytes: Uint8Array
   contentType: string
   filename: string
@@ -90,8 +90,8 @@ const imported = await importChartBundle(file.bytes, {
 }
 ```
 
-Devolve `{ ref }` — o valor que a cifra passa a usar. Cantado, playback e capa
-do player precisam de um endereço que o player aceite (`https://…` ou caminho
+Devolve `{ ref }` — o valor que a cifra passa a usar. Cantado, playback, faixas
+e capa do player precisam de um endereço que o player aceite (`https://…` ou caminho
 `/…`; também `audios/…` e `imagens/…`). `storage/…` e `file://…` fazem a
 importação falhar.
 
@@ -111,9 +111,9 @@ headless devem passar suas capas/fundos se fizerem parte da apresentação.
 
 A importação **não tem tela no Titan**. O consumer escolhe o arquivo `.zip`, chama
 `importChartBundle` e implementa `persistAsset`: guarda os bytes (Guitar Pro/GPX,
-MusicXML, imagens, cantado, playback, capas) e devolve a referência que a cifra
+MusicXML, imagens, cantado, playback, faixas, capas) e devolve a referência que a cifra
 deve passar a usar. O pacote reescreve o ChordPro, inclusive trechos ocultos com
-`#~` e o mesmo arquivo usado em cantado e playback. YouTube e origem voltam do
+`#~` e o mesmo arquivo usado em cantado, playback e faixas. YouTube e origem voltam do
 `ORIGEM.txt` para as diretivas, salvo `restoreProvenance: false`. Sem `persistAsset`,
 ou se um anexo faltar, o tipo não bater ou a gravação falhar, a importação para
 e não devolve uma cifra pela metade.

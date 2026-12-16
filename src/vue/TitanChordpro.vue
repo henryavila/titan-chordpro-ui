@@ -1,7 +1,5 @@
 <script setup lang="ts">
-import { provide } from 'vue'
-import { createTabRhythmPreference, tabRhythmKey } from './use/useTabRhythm'
-import { createNoteNamesPreference, noteNamesKey } from './use/useNoteNames'
+import { provideReadingPreferences } from './use/useReadingPreferences'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   blockSpan,
@@ -36,19 +34,14 @@ import {
   typeScale,
   usesFlats,
   adjustScrollMultiplier,
+  readingRollEnabled,
   writeMeta,
   writeStrumPatterns,
   AUDIO_ART_DEFAULT_PX,
-  AUDIO_KIND_LABEL,
   audioArtOf,
   audioArtistOf,
   resolveRehearsalArt,
-  audioKindsOf,
-  audioTracksOf,
-  rehearsalAudioUrls,
-  defaultAudioKind,
   displaySongTitle,
-  type AudioKind,
   STORE_KEYS,
   browserStore,
   readUserPreferences,
@@ -86,6 +79,7 @@ import ChordDialog from './edit/ChordDialog.vue'
 import ImagePicker from './edit/ImagePicker.vue'
 import ScoreEditor from './edit/ScoreEditor.vue'
 import ImportScoreDialog from './edit/ImportScoreDialog.vue'
+import CreateChartConfirm from './edit/CreateChartConfirm.vue'
 import NewChartDialog from './edit/NewChartDialog.vue'
 import MetaDialog from './edit/MetaDialog.vue'
 import MyVersionPanel from './overlay/MyVersionPanel.vue'
@@ -112,15 +106,15 @@ import TitanChordproEditDock from './chrome/TitanChordproEditDock.vue'
 import TitanChordproEndOffer from './chrome/TitanChordproEndOffer.vue'
 import TitanChordproSwipeVeil from './chrome/TitanChordproSwipeVeil.vue'
 import { useBlockEdit } from './use/useBlockEdit'
+import { useCreateChart } from './use/useCreateChart'
 import { useFullscreen, warnIfHostBlocksFullscreen } from './use/useFullscreen'
 import { pinWouldFillViewport } from './use/viewportPin'
 import { useMetronome, metronomePulseHit } from './use/useMetronome'
 import { useStrumSound } from './use/useStrumSound'
+import { useMetronomeStrum } from './use/useMetronomeStrum'
 import {
-  effectiveChannels,
   prefsFromSource,
   shouldRollSilent,
-  strumAudibleDuringRun,
   type SoundSource,
 } from './use/rehearsal-audio'
 import { useOverlay } from './use/useOverlay'
@@ -129,16 +123,18 @@ import { useSongSwipe } from './use/useSongSwipe'
 import { SWIPE_EDGE_PX, SWIPE_FADE_MS, swipeRailPx } from './use/song-swipe'
 import { useSurfaceGuard } from './use/useSurfaceGuard'
 import { useWakeLock } from './use/useWakeLock'
-import { useAudioRef } from './use/useAudioRef'
-import { fillAudioCache } from './use/audio-cache'
+import { useAudioHost } from './use/useAudioHost'
+import { useAudioPrefetch } from './use/useAudioPrefetch'
 import { useOnline } from './use/useOnline'
 import { useAutoScroll } from './use/useAutoScroll'
 import { useChromeLayout } from './use/useChromeLayout'
 import { useEditSession } from './use/useEditSession'
 import { useExport } from './use/useExport'
 import { useNotationPrefs } from './use/useNotationPrefs'
+import { useScoreReading, songListenPlaying, SONG_LISTEN_OFF_LABEL } from './use/useScoreReading'
+import { useScoreRail } from './use/useScoreRail'
 import { mediaSessionArtwork, useMediaSession } from './use/useMediaSession'
-import defaultArt from './assets/audio-ref-default.jpg'
+import { defaultArt } from './assets/default-art'
 import type { TitanChordproProps, EditMode, RehearsalFocus, WriteMode } from './public'
 import { resolveEditMode } from './public'
 import { applyThemeVars, cycleTheme, themeIcon, themeLabel } from './use/useTheme'
@@ -264,9 +260,7 @@ const store: ChartStore = {
   remove: (k) => (props.storage ?? deviceStore).remove(k),
 }
 
-const tabRhythmPreference = createTabRhythmPreference(store)
-provide(tabRhythmKey, tabRhythmPreference)
-provide(noteNamesKey, createNoteNamesPreference(store))
+const tabRhythmPreference = provideReadingPreferences(store)
 
 const root = ref<HTMLElement | null>(null)
 const scroller = ref<HTMLElement | null>(null)
@@ -292,7 +286,6 @@ const scoreReadingFlag = ref(false)
 const scoreZoom = ref(0)
 const scoreClockReady = ref(false)
 const loadedBars = ref<number | null>(null)
-const scoreSeconds = ref<number[]>([])
 const scoreMoments = ref<ScoreMoment[]>([])
 const knownScoreBars = ref<Record<string, number>>({})
 const scoreLiveBpm = ref<number | null>(null)
@@ -330,6 +323,8 @@ const {
   scrollRoom,
   mul,
   progress,
+  clock: songClock,
+  seekVersion: songSeekVersion,
   etaLabel,
   idle,
   setSubPixel,
@@ -522,7 +517,6 @@ const effTheme = computed<'light' | 'dark'>(() =>
       : 'light',
 )
 const liveSource = computed(() => working.value)
-const audioKind = ref<AudioKind>('sung')
 const fileCharts = computed(() => {
   try {
     return listCharts(normalizeSource(liveSource.value || hostSource.value))
@@ -536,25 +530,6 @@ const screenChartId = computed(() => {
   if (requested && charts.some((c) => c.id === requested)) return requested
   return charts.find((c) => c.isDefault)?.id || charts[0]?.id || 'default'
 })
-const audioTracks = computed(() => {
-  if (isEdit.value) return { sung: null, playback: null }
-  try {
-    return audioTracksOf(parse(liveSource.value, { chartId: screenChartId.value }).source)
-  } catch {
-    return { sung: null, playback: null }
-  }
-})
-const audioKinds = computed(() => audioKindsOf(audioTracks.value))
-watch(
-  audioTracks,
-  (t) => {
-    const fallback = defaultAudioKind(t)
-    if (!fallback) return
-    if (!t[audioKind.value]) audioKind.value = fallback
-  },
-  { immediate: true },
-)
-const audioUrl = computed(() => audioTracks.value[audioKind.value])
 const CHART_ENVELOPE_PT: Record<string, string> = {
   'chart file has text outside chart blocks': 'Há texto fora dos blocos de cifra.',
   'x_chart_default names a different chart': 'A cifra padrão aponta para outra cifra.',
@@ -668,8 +643,8 @@ function onChartAdd(opts: { id: string; label: string }) {
   const next = addChart(session.getSource(), fromId, opts)
   if (next === session.getSource()) return
   session.replace(next)
-  musicianChartId.value = opts.id
   touch()
+  selectChart(opts.id)
   const from = fileCharts.value.find((c) => c.id === fromId)?.label || fromId
   toastMsg(`Versão ${opts.label} criada a partir de ${from}`)
 }
@@ -687,8 +662,8 @@ function onChartDelete() {
   const next = deleteChart(session.getSource(), id)
   if (next === session.getSource()) return
   session.replace(next)
-  musicianChartId.value = null
   touch()
+  selectChart(screenChartId.value)
 }
 function onChartDefault() {
   const id = screenChartId.value
@@ -710,7 +685,6 @@ const audioArt = computed(() => {
 })
 const audioTitle = computed(() => displaySongTitle(parsed.value.meta.title))
 const audioArtist = computed(() => audioArtistOf(parsed.value.meta))
-const audioAlbum = computed(() => AUDIO_KIND_LABEL[audioKind.value])
 const audioArtwork = computed(() => {
   const resolved = resolveRehearsalArt(audioArtOf(liveSource.value), props.defaultAudioArt)
   if (resolved?.url) {
@@ -732,35 +706,24 @@ const isLoading = computed(() => props.loading)
 const isEmpty = computed(() => !isLoading.value && !liveSource.value.trim())
 const isPopulated = computed(() => !isLoading.value && !isEmpty.value && !fatal.value)
 /**
- * Zen only fades the chrome. The page pad stays put — reclaiming the band
- * used to shove the line under the eye. Idle auto-hide follows the same rule.
- */
-const {
-  phone,
-  compact,
-  bp,
-  pageMax,
-  padX,
-  chromePad,
-  chromeTop,
-  padBottom,
-  countLeft,
-  countTop,
-  dockCtrlH,
-  dockTypeW,
-  dockPlayLabeled,
-} = useChromeLayout({ width, fs, scrolling, visibleDockBottom, headH })
-/**
  * Hard gate: no `{duration:}`, no auto-scroll. A BPM and unmarked chords are
- * not a duration. A chart that fits the frame also has nowhere to go. The
- * button stays live while the scroll runs — that is the only way to stop it.
+ * not a duration. A chart that fits the frame also has nowhere to go — except
+ * in the Partitura reading, where Rolar also drives the bar band and its
+ * repeats, so it stays live and simply stops scrolling. The button stays live
+ * while the scroll runs — that is the only way to stop it.
  */
 const hasDuration = computed(() => hasSongDuration(parsed.value.meta.duration))
 const canScroll = computed(() => {
-  if (scoreReadingFlag.value) return scoreClockReady.value && scrollRoom.value > 1
-  return hasDuration.value && scrollRoom.value > 1
+  if (songListenPlaying.value) return false
+  return readingRollEnabled({
+    scoreReading: scoreReadingFlag.value,
+    scoreClockReady: scoreClockReady.value,
+    hasDuration: hasDuration.value,
+    scrollRoom: scrollRoom.value,
+  })
 })
 canScrollNow = () => canScroll.value
+watch(songListenPlaying, (on) => { if (on && scrolling.value) stopScroll() })
 const scrollOff = computed(() => !canScroll.value && !scrolling.value)
 const meta = computed(() => parsed.value.meta)
 applyChartTone = (tune) => {
@@ -795,7 +758,22 @@ const strumDock = ref<HTMLElement | null>(null)
 const strumH = ref(0)
 let strumRo: ResizeObserver | null = null
 const hasStrum = computed(() => !!strumPattern.value?.slots.length)
-const strumVisible = computed(() => strumOn.value && !!strumPattern.value && !isEdit.value)
+const strumVisible = computed(() => strumOn.value && !!strumPattern.value && !isEdit.value && !scoreReadingFlag.value)
+/** Zen only fades the chrome. The page pad stays put — reclaiming the band
+ * used to shove the line under the eye. Idle auto-hide follows the same rule. */
+const {
+  phone,
+  compact,
+  bp,
+  pageMax,
+  padX,
+  chromePad,
+  chromeTop,
+  padBottom,
+  countLeft,
+  countTop, listenTop,
+  dockCtrlH, dockTypeW, dockPlayLabeled,
+} = useChromeLayout({ width, fs, scrolling, visibleDockBottom, headH, strumVisible, strumH })
 watch(hasStrum, (ok) => {
   if (!ok) {
     strumOn.value = false
@@ -998,10 +976,38 @@ offerNextNow = () => setlist.offerNext()
 const audioIdentity = computed(
   () => (setlist.on.value ? (setlist.current.value?.id ?? '') : props.songId || ''),
 )
-const audioKey = computed(
-  () => `${audioTracks.value.sung ?? ''}|${audioTracks.value.playback ?? ''}`,
-)
-const audio = useAudioRef(audioUrl, { identity: audioIdentity })
+const isOnline = useOnline(computed(() => props.online))
+const audioChartSource = computed(() => {
+  if (isEdit.value) return ''
+  try {
+    return parse(liveSource.value, { chartId: screenChartId.value }).source
+  } catch {
+    return ''
+  }
+})
+const audioHost = useAudioHost({
+  source: audioChartSource,
+  songId: audioIdentity,
+  online: isOnline,
+  title: audioTitle,
+  artist: audioArtist,
+  art: audioArt,
+  toast: toastMsg,
+})
+const {
+  bind: audioRefBind,
+  tracksOpen: audioTracksOpen,
+  audio,
+  url: audioUrl,
+  key: audioKey,
+  album: audioAlbum,
+  selectTrack: selectAudioTrack,
+  trackChoice: audioChoice,
+  openingTrackOf: audioOpeningOf,
+  tracksOf: audioTracksOf,
+  probeUrls: probeAudioCache,
+  onPin,
+} = audioHost
 
 /**
  * What TitanChordpro is reading. In a rehearsal the list decides; otherwise the
@@ -1013,16 +1019,15 @@ const hostSource = computed(() =>
 )
 hostSourceOf = () => hostSource.value
 
-watch(
-  () => (setlist.on.value ? setlist.cacheSources.value : [hostSource.value]),
-  (sources) => {
-    for (const src of sources) {
-      if (!src) continue
-      for (const url of rehearsalAudioUrls(src)) void fillAudioCache(url)
-    }
-  },
-  { immediate: true },
-)
+useAudioPrefetch({
+  setlist,
+  prefetchAll: () => props.prefetchAll === true,
+  hostSource: () => hostSource.value,
+  screenChartId: () => screenChartId.value,
+  chartPicked: (id, programmed) => (id && chartPick[id]?.programmed === String(programmed ?? '').trim() ? chartPick[id]?.chosen : undefined),
+  choice: audioChoice, openingTrackOf: audioOpeningOf,
+  tracksOf: audioTracksOf, probeUrls: probeAudioCache, online: isOnline,
+})
 
 /** A song of the list still on its way: empty, but not "no chart loaded". */
 const songLoading = computed(
@@ -1034,7 +1039,6 @@ const songLoading = computed(
  * nothing is selected, which is not the same as a song that lacks a chart.
  */
 const listEmpty = computed(() => Array.isArray(props.songs) && props.songs.length === 0)
-const isOnline = useOnline(computed(() => props.online))
 const suggestNeedsNet = computed(() => !!props.persistSuggestion && !isOnline.value)
 
 /** The offer sits above the dock, and the dock grows while the chart scrolls. */
@@ -1171,6 +1175,8 @@ const {
 } = useExport({
   source: () => (ov.exportOrig.value ? ov.official.value : liveSource.value),
   semitones: () => offset.value,
+  transpose: () => viewSemis.value,
+  flats: () => flats.value,
   capo: () => capo.value,
   title: () => meta.value.title,
   key: () => shownKey.value || null,
@@ -1458,8 +1464,21 @@ const met = useMetronome({
   liveBpm: scoreLiveBpm,
   liveBeats: scoreLiveBeats,
   liveRate: mul,
+  scoreSource: () => scoreMetronomeSource(),
+  clickEnabled: (sound) => sound || (scoreReading.value && strumSound.enabled.value),
 })
 metBind = met
+const {
+  metronomeSource: scoreMetronomeSource,
+  seconds: scoreSeconds,
+  barIndex: scoreBarIndex,
+  beatOrdinal: scoreBeatOrdinal,
+  beat: railBeat,
+  beats: railBeats,
+  adopt: adoptScoreTiming,
+  clear: clearScoreTiming,
+  momentNow: scoreMomentNow,
+} = useScoreRail({ scoreReading, clock: songClock, seekVersion: songSeekVersion, scrolling, moments: scoreMoments, fallbackBeat: met.beat, fallbackBeats: met.bar })
 watch(songKey, () => met.loadBpm())
 followNow = () => met.follow.value
 metRunningNow = () => met.running.value
@@ -1470,7 +1489,7 @@ startLinkedNow = () => {
   if (!silent) {
     applySoundSource('batida', false)
     strumOn.value = true
-    if (strumSound.enabled.value) void strumSound.arm()
+    if (!scoreReading.value && strumSound.enabled.value) void strumSound.arm()
   }
   met.start({ silent })
 }
@@ -1478,7 +1497,7 @@ const scrollTitle = computed(() => {
   if (scrollOff.value) {
     if (scoreReading.value && !scoreClockReady.value) return 'Abrindo a partitura — a rolagem espera o tempo da música'
     if (!scoreReading.value && !hasDuration.value) return 'Sem duração na cifra — a rolagem precisa de {duration:}'
-    return scoreReading.value ? 'A partitura cabe na tela — não há o que rolar' : 'A cifra inteira cabe na tela — não há o que rolar'
+    return songListenPlaying.value ? SONG_LISTEN_OFF_LABEL : 'A cifra inteira cabe na tela — não há o que rolar'
   }
   if (
     met.follow.value &&
@@ -1487,7 +1506,7 @@ const scrollTitle = computed(() => {
   ) {
     return 'Rolar · sem som (espaço) — use o metrônomo ou Ensaio batida para ouvir'
   }
-  if (rehearsalFocus.value === 'batida') return 'Rolar com batida (espaço)'
+  if (rehearsalFocus.value === 'batida' && !scoreReading.value) return 'Rolar com batida (espaço)'
   return 'Auto-rolagem (espaço)'
 })
 /** Decode the kit as soon as a chart has batida, or the editor opens to create one. */
@@ -1498,53 +1517,7 @@ watch(
   },
   { immediate: true },
 )
-watch(
-  () => met.running.value,
-  (on) => {
-    // Starting the metronome is a user gesture — unlock AudioContext here so
-    // the first strum is not stuck behind a pending resume(). Silent Rolar
-    // must not arm the kit.
-    if (on && !met.runSilent.value && strumSound.enabled.value) void strumSound.arm()
-  },
-)
-watch(
-  [
-    () => met.beatClock.value,
-    () => met.running.value,
-    () => met.bpm.value,
-    () => met.runSilent.value,
-    () => met.countIn.value,
-    strumPattern,
-    () => strumSound.enabled.value,
-    () => met.sound.value,
-  ],
-  () => {
-    if (!met.running.value) {
-      if (!strumSound.previewRunning.value) strumSound.reset()
-      return
-    }
-    const ch = effectiveChannels({
-      sound: met.sound.value,
-      strumSound: strumSound.enabled.value,
-      rollSilent: met.runSilent.value,
-    })
-    // Count-in bar is click/visual only — batida stays mute until the chart joins.
-    if (
-      !strumAudibleDuringRun({
-        strumSound: ch.strum,
-        rollSilent: false,
-        countIn: met.countIn.value,
-      })
-    ) {
-      if (met.countIn.value > 0) strumSound.reset()
-      return
-    }
-    // View playback follows the saved chart pattern (not the draft).
-    // BPM feeds attack lookahead so the strum peak lands on the highlight.
-    strumSound.sync(met.beatClock.value, strumPattern.value, met.bar.value, met.bpm.value)
-  },
-)
-
+useMetronomeStrum({ met, strumSound, strumPattern, scoreReading })
 
 /**
  * Count-in is already a start: the chart has not moved yet, but Rolar has
@@ -1555,7 +1528,7 @@ const rollLive = computed(
   () => scrolling.value || (met.follow.value && met.running.value && canScroll.value),
 )
 const chromeHidden = computed(
-  () => (zen.value || (rollLive.value && idle.value)) && !sheet.value && !isEdit.value,
+  () => (zen.value || (rollLive.value && idle.value)) && !sheet.value && !audioTracksOpen.value && !isEdit.value,
 )
 watch(chromeHidden, (gone) => {
   if (gone && !zen.value && !idleSeen) {
@@ -1590,7 +1563,7 @@ const rootHitClass = computed(() => {
   return metHit.value === '1' ? 'titan-chordpro-met-hit-1' : 'titan-chordpro-met-hit-n'
 })
 const dockPlayLabel = computed(() => (dockPlayLabeled.value ? (rollLive.value ? 'Parar' : 'Rolar') : ''))
-const dockPlayName = computed(() => (rollLive.value ? 'Parar' : 'Rolar'))
+const dockPlayName = computed(() => (songListenPlaying.value ? SONG_LISTEN_OFF_LABEL : rollLive.value ? 'Parar' : 'Rolar'))
 const metPulseTitle = computed(() =>
   met.follow.value && rollLive.value ? 'Parar o metrônomo e a rolagem (M)' : 'Parar o metrônomo (M)',
 )
@@ -1775,41 +1748,23 @@ function setLens(value: Lens) {
   emit('update:lens', value)
 }
 
-function showCifra() {
-  partituraOn.value = false
-  setLens(chordLens.value)
-}
-
-function showLetra() {
-  partituraOn.value = false
-  setLens('letra')
-}
-
-function showPartitura() {
-  if (!partituraAvailable.value) return
-  partituraOn.value = true
-}
-
-function toggleReading() {
-  if (scoreReading.value) showCifra()
-  else if (lens.value === 'letra') showCifra()
-  else showLetra()
-}
-
-const SCORE_ZOOMS = [0, 1.1, 1.3, 1.5, 2] as const
-function stepScoreZoom(dir: -1 | 1) {
-  const at = SCORE_ZOOMS.indexOf(scoreZoom.value as (typeof SCORE_ZOOMS)[number])
-  const i = at < 0 ? 0 : at
-  scoreZoom.value = SCORE_ZOOMS[Math.max(0, Math.min(SCORE_ZOOMS.length - 1, i + dir))]!
-}
-function smallerReading() {
-  if (scoreReading.value) stepScoreZoom(-1)
-  else bias.value = Math.max(-3, bias.value - 1)
-}
-function biggerReading() {
-  if (scoreReading.value) stepScoreZoom(1)
-  else bias.value = Math.min(5, bias.value + 1)
-}
+const {
+  showCifra,
+  showLetra,
+  showPartitura,
+  toggleReading,
+  smallerReading,
+  biggerReading,
+} = useScoreReading({
+  partituraOn,
+  partituraAvailable,
+  scoreReading,
+  lens,
+  chordLens,
+  setLens,
+  scoreZoom,
+  bias,
+})
 
 function onScoreTiming(payload: ScoreTiming) {
   knownScoreBars.value = { ...knownScoreBars.value, [payload.text]: payload.barCount }
@@ -1821,11 +1776,11 @@ function onScoreTiming(payload: ScoreTiming) {
   const songText = song && 'text' in song && typeof song.text === 'string' ? song.text : ''
   if (!song || songText !== payload.text) {
     scoreClockReady.value = false
-    scoreSeconds.value = []
+    clearScoreTiming()
     scoreMoments.value = []
     return
   }
-  scoreSeconds.value = payload.seconds
+  adoptScoreTiming(payload)
   scoreMoments.value = payload.moments
   scoreClockReady.value = payload.seconds.some((sec) => sec > 0)
   void nextTick(() => {
@@ -1833,19 +1788,6 @@ function onScoreTiming(payload: ScoreTiming) {
     syncScrollRoom()
     if (scrolling.value) reseatScroll()
   })
-}
-
-function scoreMomentNow(): ScoreMoment | null {
-  const list = scoreMoments.value
-  if (!scoreReading.value || !list.length) return null
-  const total = scoreSeconds.value.reduce((sum, sec) => sum + sec, 0)
-  const t = total > 0 ? progress.value * total : 0
-  let current = list[0]!
-  for (const moment of list) {
-    if (moment.at <= t + 1e-4) current = moment
-    else break
-  }
-  return current
 }
 
 function toggleNashville() {
@@ -2048,20 +1990,6 @@ const fsTitle = computed(() => {
   return fs.value ? 'Sair do modo imersivo' : 'Modo imersivo'
 })
 
-const audioRefBind = computed(() => ({
-  playing: audio.playing.value,
-  current: audio.current.value,
-  duration: audio.duration.value,
-  error: audio.error.value,
-  title: audioTitle.value,
-  artist: audioArtist.value,
-  art: audioArt.value?.url,
-  artWidth: audioArt.value?.width,
-  artHeight: audioArt.value?.height,
-  kind: audioKind.value,
-  kinds: audioKinds.value,
-}))
-
 const viewHeadBind = computed((): ViewHeadModel => ({
   variant: (phone.value ? 'phone' : 'wide') as 'phone' | 'wide',
   pageMax: columnMax.value,
@@ -2075,7 +2003,7 @@ const viewHeadBind = computed((): ViewHeadModel => ({
   chartId: screenChartId.value,
   chartLabel: fileCharts.value.find((c) => c.id === screenChartId.value)?.label || '',
   phoneSub: phoneSub.value,
-  hasKey: hasKey.value && !scoreReading.value,
+  hasKey: hasKey.value,
   hasReset: hasReset.value,
   toneLabel: toneLabel.value,
   playingKey: originalKey.value,
@@ -2229,12 +2157,13 @@ const moreSheetBind = computed((): MoreSheetModel => ({
  */
 /**
  * A song with no chart, for whoever may write for everyone: importing is the
- * normal way in, blank is for whoever already has it in their head. What comes
- * out of the dialog becomes the chart of the system, and the editor opens on it.
+ * normal way in, blank is for whoever has it in their head, score opens the same
+ * import dialog straight into edit. What comes out becomes the chart of the system.
  */
 const novaOpen = ref(false)
 const novaStart = ref<'import' | 'blank'>('import')
-function startNew(kind: 'import' | 'blank') {
+function startNew(kind: 'import' | 'blank' | 'score') {
+  if (kind === 'score') { beginEdit('persisted'); externalEd.value = { text: '' }; return }
   novaStart.value = kind
   novaOpen.value = true
 }
@@ -2297,17 +2226,18 @@ function onFixTune() {
 type ScoreEdit = { li0: number; li1: number; kind: 'score' | 'tab'; text: string; fresh: boolean }
 const scoreEd = ref<ScoreEdit | null>(null)
 const externalEd = ref<{ text: string; li0?: number; li1?: number } | null>(null)
+const createChart = useCreateChart({ getSource: session.getSource, replace: session.replace, touch, editor: externalEd })
 clearScoreEditors = () => {
   scoreEd.value = null
-  externalEd.value = null
+  createChart.close()
 }
-watch(() => props.source, () => { externalEd.value = null })
+watch(() => props.source, () => { createChart.close() })
 function saveExternalScore(text: string, asSong = false) {
   const edit = externalEd.value
   if (!edit) return
   if (edit.li0 === undefined) bedit.insertScore(text)
   else bedit.replaceSpan(edit.li0, edit.li1!, text, 'Solo atualizado')
-  externalEd.value = null
+  createChart.close()
   if (!asSong) return
   partituraOn.value = true
   exitEdit()
@@ -2493,7 +2423,8 @@ function onKey(e: KeyboardEvent) {
   else if (k === 'a' || k === 'A') toggleFit()
   else if (k === 'c' || k === 'C') capoOpen.value = !capoOpen.value
   else if (k === 'Escape') {
-    if (novaOpen.value) novaOpen.value = false
+    if (audioTracksOpen.value) audioTracksOpen.value = false // topmost sheet closes, nothing else
+    else if (novaOpen.value) novaOpen.value = false
     else if (ov.myPanel.value) ov.closeMy()
     else if (ov.queueOpen.value) ov.closeQueue()
     else if (capoOpen.value) capoOpen.value = false
@@ -2606,7 +2537,7 @@ let swipeGen = 0
 const swipeBlocked = computed(
   () =>
     isEdit.value ||
-    sheet.value ||
+    sheet.value || audioTracksOpen.value ||
     moreOpen.value ||
     setlist.listOpen.value ||
     !!scoreEd.value ||
@@ -2740,7 +2671,7 @@ function syncHeadH() {
 
 watch(hostSource, () => {
   loadedBars.value = null
-  scoreSeconds.value = []
+  clearScoreTiming()
   scoreMoments.value = []
   scoreClockReady.value = false
   syncHostSource()
@@ -2776,6 +2707,7 @@ watch(hintFit, (v) => {
   // The hint's clock only starts once it is actually on screen.
   if (v && !hintT) hintT = window.setTimeout(() => dismissHint(), 9000)
 })
+watch(isEdit, (on) => { if (on) audioTracksOpen.value = false }) // the card unmounts in edit
 watch(sheet, async (open) => {
   if (open) {
     lastFocus = document.activeElement as HTMLElement
@@ -2939,7 +2871,7 @@ defineExpose({
       '--titan-chordpro-met-hit': metHitMs,
       '--titan-chordpro-swipe-edge': `${SWIPE_EDGE_PX}px`,
       '--titan-chordpro-swipe-rail': `${swipeRailPx(width)}px`,
-      '--titan-chordpro-swipe-rail-bottom': `${swipeRailBottom}px`,
+      '--titan-chordpro-swipe-rail-bottom': `${swipeRailBottom}px`, '--titan-chordpro-listen-top': listenTop,
     }"
     @pointerdown="songSwipe.onDown"
   >
@@ -2958,6 +2890,7 @@ defineExpose({
           :notation-choices="notationChoices"
           @toggle-notation="toggleNotation"
           @score-view-change="(bi, view) => { const id = notationIds[bi]; if (id) saveNotationChoice(id, { view }) }"
+          @score-layout-change="(bi, patch) => { const id = notationIds[bi]; if (id) saveNotationChoice(id, patch) }"
           :resolve-image="resolveImage"
           :resolve-score="resolveScore"
           :note-name-format="noteNameFormat"
@@ -2971,12 +2904,17 @@ defineExpose({
           :insert-items="isEdit ? insertItems : []"
           :song-score="scoreReading"
           :score-zoom="scoreZoom"
+          :score-bar="scoreBarIndex"
+          :score-beat="scoreBeatOrdinal"
+          :transpose="viewSemis"
+          :flats="flats"
           @update:score-zoom="scoreZoom = $event"
           @score-timing="onScoreTiming"
           @read-song-score="readSongScore"
           @revert-line="ov.revertLine"
           @edit-score="openScore"
           :diagrams="props.capabilities?.diagrams !== false && activeLens !== 'letra' && !isEdit && !scoreReading"
+          :player="props.capabilities?.player !== false"
           @diagram="openDiagram"
         />
         </div>
@@ -2989,7 +2927,7 @@ defineExpose({
       :song-loading="songLoading"
       :list-empty="listEmpty"
       :is-empty="isEmpty"
-      :can-start-new="canStartNew"
+      :can-start-new="canStartNew" :can-upload-score="!!props.uploadScore"
       :fatal="fatal || ''"
       :is-loading="isLoading"
       :fail-title="setlist.current.value?.title || ''"
@@ -3129,10 +3067,12 @@ defineExpose({
         v-if="audioUrl"
         :key="audioKey"
         v-bind="audioRefBind"
+        v-model:list-open="audioTracksOpen"
         @toggle="audio.toggle"
         @skip="audio.skip"
         @seek="audio.seek"
-        @kind="audioKind = $event"
+        @track="selectAudioTrack"
+        @pin="onPin"
       />
     </TitanChordproWideDock>
 
@@ -3160,11 +3100,13 @@ defineExpose({
         :key="audioKey"
         v-bind="audioRefBind"
         inline
+        v-model:list-open="audioTracksOpen"
         :chrome-gone="chromeHidden"
         @toggle="audio.toggle"
         @skip="audio.skip"
         @seek="audio.seek"
-        @kind="audioKind = $event"
+        @track="selectAudioTrack"
+        @pin="onPin"
         @reveal="showChrome"
       />
     </TitanChordproPhoneDock>
@@ -3228,8 +3170,10 @@ defineExpose({
     />
 
     <ImportScoreDialog v-if="isEdit && externalEd" :text="externalEd.text" :theme="effTheme"
-      :resolve-score="resolveScore" :upload-score="props.uploadScore"
-      @save="saveExternalScore" @save-song="text => saveExternalScore(text, true)" @close="externalEd = null" />
+      :resolve-score="resolveScore" :upload-score="props.uploadScore" :confirming="createChart.pending.value !== null"
+      @save="saveExternalScore" @save-song="text => saveExternalScore(text, true)" @create-chart="createChart.create" @close="createChart.close" />
+    <CreateChartConfirm v-if="isEdit && externalEd" :draft="createChart.pending.value"
+      @cancel="createChart.cancel" @confirm="createChart.confirm" />
     <div v-if="isEdit && scoreEd" class="titan-chordpro-score-modal" role="dialog" aria-modal="true" aria-label="Editor de partitura">
       <ScoreEditor
         :title="meta.title || 'Partitura'"
@@ -3335,10 +3279,10 @@ defineExpose({
       <span v-if="met.countIn.value" data-met-countin class="titan-chordpro-met-entrada">entrada</span>
       <span data-met-bpm class="titan-chordpro-met-bpm">{{ met.bpm.value }}</span>
       <span
-        v-for="n in met.bar.value"
+        v-for="n in railBeats"
         :key="n"
         class="titan-chordpro-met-beat"
-        :class="{ 'is-now': met.beat.value === n - 1, 'is-one': n === 1 }"
+        :class="{ 'is-now': railBeat === n - 1, 'is-one': n === 1 }"
       >{{ n }}</span>
     </button>
 
@@ -3351,8 +3295,8 @@ defineExpose({
       :bar="met.bar.value"
       :chart-bpm="met.chartBpm.value"
       :overridden="met.userBpm.value !== null"
-      :sound="met.sound.value"
-      :has-strum="hasStrum"
+      :sound="met.sound.value || (scoreReading && strumSound.enabled.value)"
+      :has-strum="hasStrum && !scoreReading"
       :strum-sound="strumSound.enabled.value"
       :pulse-head="met.pulseHead.value"
       :follow="met.follow.value"

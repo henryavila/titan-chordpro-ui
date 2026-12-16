@@ -2,13 +2,14 @@ import { computed, ref } from 'vue'
 import {
   AUDIO_ART_DEFAULT_PX,
   audioArtOf,
-  audioTracksOf,
+  audioTrackListOf,
   buildPdfFilename,
   buildPpsxFilename,
   buildSljaFilename,
   EXPORT_MIME,
   exportCho,
   exportChoFile,
+  isAlphaTexScore,
   isScoreReference,
   layoutChartFull,
   parse,
@@ -20,13 +21,17 @@ import {
 import type { BundleExtra } from '@henryavila/titan-chordpro-ui/bundle'
 import type { SlideImage } from '../public'
 import { downloadExportedFile, runExportJob, type ExportJob } from '../export/run-export'
-import defaultArt from '../assets/audio-ref-default.jpg'
+import { defaultArt } from '../assets/default-art'
 
 export type UseExportOpts = {
   /** Reader's chart, or the official one when export asks for it. */
   source: () => string
   semitones: () => number
   capo: () => number
+  /** Transposition the notation staff follows (view mode; 0 in edit). */
+  transpose: () => number
+  /** Spelling of the transposed key at the tritone (6 sharps or 6 flats). */
+  flats: () => boolean
   /** Raw `{title:}` — callers apply `??` or `||` the way each export already did. */
   title: () => string | undefined
   key: () => string | null
@@ -71,7 +76,7 @@ export function useExport(opts: UseExportOpts) {
   }
 
   const exportHasNotation = computed(() =>
-    layoutChartFull(parse(opts.source())).blocks.some((b) => b.kind === 'score' && isScoreReference(b.text)),
+    layoutChartFull(parse(opts.source())).blocks.some((b) => b.kind === 'score' && (isScoreReference(b.text) || isAlphaTexScore(b.text))),
   )
 
   function doExportCho() {
@@ -109,8 +114,7 @@ export function useExport(opts: UseExportOpts) {
     try {
       const { exportChartBundle } = await import('@henryavila/titan-chordpro-ui/bundle')
       const extras: BundleExtra[] = []
-      const tracks = audioTracksOf(source)
-      if ((tracks.sung || tracks.playback) && !audioArtOf(source)) {
+      if (audioTrackListOf(source).length > 0 && !audioArtOf(source)) {
         const art = hostArt
         extras.push({
           role: 'audio-cover',
@@ -172,7 +176,7 @@ export function useExport(opts: UseExportOpts) {
           notation,
           renderNotation: async (text, mode) => {
             const { renderPdfNotation } = await import('../chart/pdf-notation')
-            return renderPdfNotation(text, mode, opts.resolveScore(), opts.tabRhythm())
+            return renderPdfNotation(text, mode, opts.resolveScore(), opts.tabRhythm(), opts.transpose(), opts.flats())
           },
           personal: opts.personal(),
           accent: opts.accent(),

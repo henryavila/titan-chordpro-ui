@@ -240,6 +240,15 @@ export const ICONS = {
     { tag: 'path', attrs: { d: 'M12 9v4' } },
     { tag: 'path', attrs: { d: 'M12 17h.01' } },
   ],
+  wifiOff: [
+    { tag: 'path', attrs: { d: 'M12 20h.01' } },
+    { tag: 'path', attrs: { d: 'M8.5 16.429a5 5 0 0 1 7 0' } },
+    { tag: 'path', attrs: { d: 'M5 12.859a10 10 0 0 1 5.17-2.69' } },
+    { tag: 'path', attrs: { d: 'M19 12.859a10 10 0 0 0-2.007-1.523' } },
+    { tag: 'path', attrs: { d: 'M2 8.82a15 15 0 0 1 4.177-2.643' } },
+    { tag: 'path', attrs: { d: 'M22 8.82a15 15 0 0 0-11.288-3.764' } },
+    { tag: 'path', attrs: { d: 'm2 2 20 20' } },
+  ],
   check: [{ tag: 'path', attrs: { d: 'M6.4 12.3 10.2 16.5 17.6 7.8' } }],
   play: [{ tag: 'polygon', attrs: { points: '6 3 20 12 6 21 6 3', fill: 'currentColor', stroke: 'none' } }],
   pause: [
@@ -342,6 +351,7 @@ export const PICKED_ICONS = [
   'fileInput',
   'filePlus',
   'alertTri',
+  'wifiOff',
   'check',
   'play',
   'pause',

@@ -38,6 +38,10 @@ export const STORE_KEYS = {
   actorName: 'titan-chordpro:actor-name',
   /** Prefix of the reader's personal version: `titan-chordpro:my:{songId}:{chartId}`. */
   overlayPrefix: 'titan-chordpro:my:',
+  /** Pinned audio record per song: `titan-chordpro:audio-pin:{songId}`. */
+  audioPinPrefix: 'titan-chordpro:audio-pin:',
+  /** Last chosen audio track (group + name), shared across songs. */
+  audioTrackChoice: 'titan-chordpro:audio-track',
 } as const
 
 /**

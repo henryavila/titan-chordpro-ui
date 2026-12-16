@@ -16,3 +16,5 @@
 
 14. **Padrão visual da TAB:** siga [`docs/NOTACAO-VISUAL.md`](docs/NOTACAO-VISUAL.md). Mínima = uma haste com 50% da semínima na base; no estendido, a mínima não cresce. Não substituir por haste dupla do LilyPond nem usar o default do motor como especificação.
 15. **Solution identity:** Vue export `<TitanChordpro>`, parsed model `TitanChordproDocument` / `TitanChordproSection` / `TitanChordproLine`, controller `createTitanChordproController`, CSS/DOM namespace `titan-chordpro-*`, stored-key namespace `titan-chordpro:`. Keep the repo, npm package and CLI named `titan-chordpro-ui`. Do not export old component/type/controller aliases or emit old CSS/DOM names. Keep `view`/`edit`, `x_titan_*` and `x///` unchanged. Validate with `pnpm build`, `pnpm typecheck`, `pnpm test` and browser tests before claiming the rename complete.
+
+16. **Estado atual e próximo passo:** leia [`docs/HANDOFF-ALPHATAB-2026-12-15.md`](docs/HANDOFF-ALPHATAB-2026-12-15.md) antes de qualquer trabalho no tocador, na leitura Partitura ou no alphaTab (onde fica cada coisa, como rodar o gate e as falhas conhecidas).

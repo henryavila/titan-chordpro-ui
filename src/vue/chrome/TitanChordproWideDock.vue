@@ -8,6 +8,7 @@ import TitanChordproIconButton from '../ui/TitanChordproIconButton.vue'
 import TitanChordproFitHint from '../ui/TitanChordproFitHint.vue'
 import TitanChordproSpeedHud from '../ui/TitanChordproSpeedHud.vue'
 import TitanChordproSetlistNav from '../ui/TitanChordproSetlistNav.vue'
+import { songListenPlaying, SONG_LISTEN_OFF_LABEL } from '../use/useScoreReading'
 import type { WideDockModel } from './dock-model'
 
 defineProps<WideDockModel>()
@@ -107,7 +108,7 @@ const emit = defineEmits<{
         :off="scrollOff"
         labeled
         :label="rollLive ? 'Parar' : 'Rolar'"
-        :name="rollLive ? 'Parar' : 'Rolar'"
+        :name="songListenPlaying ? SONG_LISTEN_OFF_LABEL : rollLive ? 'Parar' : 'Rolar'"
         :title="scrollTitle"
         @click="emit('toggleScroll')"
       />
@@ -155,7 +156,7 @@ const emit = defineEmits<{
         @click="emit('toggleMet')"
       >{{ metRunning ? `${metBpm} BPM` : 'Metrônomo' }}</TitanChordproBarButton>
       <TitanChordproBarButton
-        v-if="hasStrum"
+        v-if="hasStrum && !scoreReading"
         data-strum-btn
         title="Batida"
         toggle
@@ -166,8 +167,8 @@ const emit = defineEmits<{
         v-if="hasStrum"
         data-ensaio-batida
         icon="guitar"
-        :label="ensaioBatida ? 'Sair do ensaio' : 'Ensaio batida'"
-        title="Ensaio batida"
+        :label="ensaioBatida ? 'Sair do ensaio' : scoreReading ? 'Ensaio com click' : 'Ensaio batida'"
+        :title="scoreReading ? 'Ensaio com click' : 'Ensaio batida'"
         toggle
         :pressed="ensaioBatida ? 'chord' : false"
         @click="emit('toggleEnsaioBatida')"

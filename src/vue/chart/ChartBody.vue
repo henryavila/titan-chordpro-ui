@@ -8,6 +8,7 @@ import type { ScoreTiming } from './score-timing'
 import type { NoteNameFormat } from '../public'
 import {
   canFold,
+  isAlphaTexBlock,
   isExternalScore,
   isSongStaff,
   notationTitle,
@@ -66,8 +67,18 @@ const props = withDefaults(
     insertItems?: Array<{ icon: TitanChordproIconName; label: string; go: () => void }>
     /** The page is this staff. No excerpt card, and the view stays on the partitura. */
     songScore?: boolean
+    /** Chart transposition in semitones (view mode; 0 in edit). The staff follows; TAB keeps the file's frets. */
+    transpose?: number
+    /** Spelling of the transposed key at the tritone (6 sharps or 6 flats). */
+    flats?: boolean
     /** Zoom of that staff. 0 is automatic. */
     scoreZoom?: number
+    /** Excerpt bar under the score clock (integer), shown as a band only on that staff. */
+    scoreBar?: number
+    /** Whole click beats played (integer, monotonic); the band's musical position. */
+    scoreBeat?: number
+    /** Host switch for the Ouvir bar on solo excerpts. On unless `false`. */
+    player?: boolean
   }>(),
   {
     resolveImage: (src: string) => src,
@@ -81,6 +92,9 @@ const props = withDefaults(
     diagrams: true,
     insertItems: () => [],
     songScore: false,
+    transpose: 0,
+    flats: false,
+    player: true,
   },
 )
 
@@ -89,6 +103,7 @@ const emit = defineEmits<{
   editScore: [bi: number]
   toggleNotation: [bi: number]
   scoreViewChange: [bi: number, view: 'tab' | 'score']
+  scoreLayoutChange: [bi: number, patch: { extraTracks?: number[]; singleLine?: boolean; fileBreak?: boolean }]
   diagram: [payload: { shapeName: string; concert: string; capoFret: number }]
   scoreTiming: [payload: ScoreTiming]
   'update:scoreZoom': [value: number]
@@ -106,6 +121,21 @@ function isFolded(i: number): boolean {
 function preferredView(i: number): 'tab' | 'score' | undefined {
   const id = props.notationIds?.[i]
   return id ? props.notationChoices?.[id]?.view : undefined
+}
+function preferredExtraTracks(i: number): number[] | undefined {
+  const id = props.notationIds?.[i]
+  const list = id ? props.notationChoices?.[id]?.extraTracks : undefined
+  return list?.length ? [...list] : undefined
+}
+function preferredSingleLine(i: number): boolean | undefined {
+  const id = props.notationIds?.[i]
+  const value = id ? props.notationChoices?.[id]?.singleLine : undefined
+  return value === true ? true : undefined
+}
+function preferredFileBreak(i: number): boolean | undefined {
+  const id = props.notationIds?.[i]
+  const value = id ? props.notationChoices?.[id]?.fileBreak : undefined
+  return value === true ? true : undefined
 }
 
 const scoreHosts = shallowReactive<Record<number, ScoreHost | undefined>>({})
@@ -169,7 +199,9 @@ useChartBodyEffects(props, bodyEl)
           <ChartSongStaffHead
             v-if="!edit && isSongStaff(songScore, block)"
             :title="notationTitle(block)"
+            :can-listen="scoreHosts[i]?.canListen ?? false"
             @read-song="emit('readSongScore', i)"
+            @listen="scoreHosts[i]?.openListen()"
           />
           <ChartNotationFold
             v-else-if="!edit && canFold(block)"
@@ -178,6 +210,7 @@ useChartBodyEffects(props, bodyEl)
             :folded="isFolded(i)"
             :controls-id="domId(block)"
             :external="isExternalScore(block)"
+            :alpha-tex="isAlphaTexBlock(block)"
             :host="scoreHosts[i]"
             :text="scoreText(block)"
             :resolve-score="resolveScore"
@@ -221,10 +254,19 @@ useChartBodyEffects(props, bodyEl)
             :theme="theme"
             :note-name-format="noteNameFormat"
             :preferred-view="preferredView(i)"
+            :preferred-extra-tracks="preferredExtraTracks(i)"
+            :preferred-single-line="preferredSingleLine(i)"
+            :preferred-file-break="preferredFileBreak(i)"
             :lock-score="isSongStaff(songScore, block)"
+            :can-listen="player"
+            :transpose="transpose"
+            :flats="flats"
             :zoom="scoreZoom"
+            :bar="isSongStaff(songScore, block) ? scoreBar : undefined"
+            :beat="isSongStaff(songScore, block) ? scoreBeat : undefined"
             :bind="(el) => bindScore(i, el)"
             @view-change="emit('scoreViewChange', i, $event)"
+            @layout-change="emit('scoreLayoutChange', i, $event)"
             @edit-score="emit('editScore', i)"
             @timing="emit('scoreTiming', $event)"
             @update:zoom="emit('update:scoreZoom', $event)"

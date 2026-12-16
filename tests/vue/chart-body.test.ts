@@ -255,12 +255,14 @@ describe('ChartBody images and editor marks', () => {
       expect(img.style.maxWidth).toBe('640px')
       expect(img.style.width).toBe('100%')
       expect(img.style.filter).toContain('invert')
-      expect(img.parentElement?.style.background).toBe('transparent')
+      // jsdom 31 serializes the `background: transparent` shorthand as `none`;
+      // `backgroundColor` still reports the transparent mat the rule sets.
+      expect(img.parentElement?.style.backgroundColor).toBe('transparent')
       await w.setProps({ theme: 'light' })
       await nextTick()
       await nextTick()
       expect(img.style.filter).toBe('')
-      expect(img.parentElement?.style.background).toMatch(/#FFFFFF|rgb\(255,\s*255,\s*255\)/)
+      expect(img.parentElement?.style.backgroundColor).toMatch(/#FFFFFF|rgb\(255,\s*255,\s*255\)/)
     } finally {
       HTMLCanvasElement.prototype.getContext = original
     }

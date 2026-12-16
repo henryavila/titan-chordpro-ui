@@ -50,9 +50,10 @@ test('compact setlist stays above a simulated soft keyboard', async ({ page }) =
   await expect(page.locator('[data-setlist-item]').first()).toBeVisible()
 
   // Searching lifts the sheet to the top — overlay keyboards often never resize visualViewport.
+  // Chrome 159 serializes the computed `flex-start` alignment as `flow-start`.
   await expect
     .poll(async () => page.locator('[data-setlist-overlay]').evaluate((el) => getComputedStyle(el).alignItems))
-    .toBe('flex-start')
+    .toMatch(/^(flex-start|flow-start)$/)
   const lifted = await page.evaluate(() => {
     const root = document.querySelector('.titan-chordpro-root') as HTMLElement
     const dialog = document.querySelector('[aria-label="Lista do ensaio"]') as HTMLElement
