@@ -47,6 +47,11 @@ export function suggestButtonLabel(sending: boolean, confirming: boolean): strin
   return sending ? 'Enviando…' : confirming ? 'Confirmar — enviar' : 'Sugerir alteração ao responsável'
 }
 
+/** The site rejects with an AbortError when the person cancels the dialog. */
+function isCancelled(err: unknown): boolean {
+  return typeof err === 'object' && err !== null && (err as { name?: unknown }).name === 'AbortError'
+}
+
 function queueGroupKey(s: Suggestion, chart: string | null): string {
   const id = String(s.chartId ?? '').trim()
   return chart ? `${s.songId}\u001f${id || 'default'}` : s.songId
@@ -325,8 +330,8 @@ export async function sendSuggestion(host: SuggestHost): Promise<void> {
     }
     host.closePanel()
     host.toast('Sugestão enviada')
-  } catch {
-    host.toast('Não foi possível enviar. Tente de novo.')
+  } catch (err) {
+    if (!isCancelled(err)) host.toast('Não foi possível enviar. Tente de novo.')
   } finally {
     host.setSending(false)
   }
