@@ -153,6 +153,7 @@ export type {
   ScorePlayer,
   ScorePlayerOptions,
   ScorePlayerPosition,
+  ScorePlayerSource,
   ScorePlayerState,
 } from './score-player'
 `,
