@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-18
+
 ### Added
 - **App que guarda cada arranjo como uma cifra:** o editor pode deixar de mostrar o chip Versão e as ações Nova versão, Renomear, Apagar e Tornar padrão (`capabilities.chartVersions: false`). Quem edita para todos mexe só na cifra aberta; as outras formas da música ficam no próprio app. Uma cifra que já tem versões continua trocando entre elas.
 - **Notação alphaTex escrita dentro da cifra:** um trecho `{x_titan_start_of_score: format=alphatex}…{x_titan_end_of_score}` é desenhado como tablatura e partitura com o mesmo visual dos solos de Guitar Pro, sem precisar de arquivo externo. Nos três pontos do trecho ficam TAB e Partitura, ritmo da TAB, nomes das notas, Exibição e zoom; a escolha TAB/Partitura/Nenhum para o papel fica em Exportar → Documento PDF. Ao transpor a cifra, a partitura acompanha o tom e a TAB mantém as casas. Se o texto em alphaTex tiver erro de sintaxe, o quadro mostra o motivo e a posição sem tirar o restante da cifra do ar. Blocos antigos sem `format=alphatex` continuam funcionando igual, e o editor visual não abre para esse formato (a edição é feita no código-fonte).
@@ -333,7 +335,8 @@ Quando a página do Cifra Club não vem (o site responde bloqueado), a demo busc
 - **Import Cifra Club:** ignora tablaturas `.tabs`, não perde rótulos de seção no `.kvMV` aninhado, normaliza Intro → INTRODUÇÃO.
 - **Metrônomo:** só o tempo 1 usa a cor do tema; 2–4 pulsam com `--beat-rest` no claro e no escuro.
 
-[Unreleased]: https://github.com/henryavila/titan-chordpro-ui/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/henryavila/titan-chordpro-ui/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/henryavila/titan-chordpro-ui/releases/tag/v1.1.0
 [1.0.0]: https://github.com/henryavila/titan-chordpro-ui/releases/tag/v1.0.0
 [0.10.0]: https://github.com/henryavila/titan-chordpro-ui/releases/tag/v0.10.0
 [0.9.0]: https://github.com/henryavila/titan-chordpro-ui/releases/tag/v0.9.0
